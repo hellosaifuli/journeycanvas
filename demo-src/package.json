@@ -1,0 +1,12 @@
+{
+  "name": "journey-canvas-demo",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": {
+    "@storybook/icons": "^2.2.0",
+    "esbuild": "^0.28.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

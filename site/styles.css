@@ -17,19 +17,21 @@
   --hand:"Shantell Sans","Comic Sans MS",cursive;
   --pad:clamp(80px,10vw,160px); --out:cubic-bezier(.2,.8,.2,1); --back:cubic-bezier(.3,1.6,.5,1);
 }
-*{box-sizing:border-box;min-width:0}
+/* What sits in the demo window keeps to the addon’s own styles, so these leave it alone */
+*{box-sizing:border-box}
+:where(:not(.host *)){min-width:0}
 html{scroll-behavior:smooth;scroll-padding-top:68px}
 body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 var(--body);overflow-x:clip}
 h1,h2,h3,p,ul,ol,dl,dd{margin:0}
-h1,h2{font-family:var(--display);font-weight:700;letter-spacing:-.035em;text-wrap:balance}
+h1,h2:where(:not(.host *)){font-family:var(--display);font-weight:700;letter-spacing:-.035em;text-wrap:balance}
 h1{font-size:clamp(39px,5vw,72px);line-height:1.02;max-width:9.7em}
 @media(max-width:599px){h1{font-size:clamp(32px,10.2vw,39px)}}
 @media(min-width:600px) and (max-width:900px){h1{max-width:none}}
-h2{font-size:clamp(33px,4.500vw,66px);line-height:1.05}
-h3{font-size:19px;line-height:1.3;font-weight:600}
-p{text-wrap:pretty}
-a{color:inherit;text-underline-offset:3px}
-:focus-visible{outline:3px solid var(--blue);outline-offset:3px;border-radius:8px}
+h2:where(:not(.host *)){font-size:clamp(33px,4.500vw,66px);line-height:1.05}
+h3:where(:not(.host *)){font-size:19px;line-height:1.3;font-weight:600}
+p:where(:not(.host *)){text-wrap:pretty}
+a:where(:not(.host *)){color:inherit;text-underline-offset:3px}
+:focus-visible:where(:not(.host *)){outline:3px solid var(--blue);outline-offset:3px;border-radius:8px}
 [hidden]{display:none!important}
 .wrap{max-width:1480px;margin:auto;padding-inline:max(18px,3.4vw)}
 .wrap.wide{max-width:1480px}
@@ -102,16 +104,16 @@ main{position:relative}
 .pic .duo{width:92px;top:30px}.pic .duo.one{left:calc(50% - 64px)}.pic .duo.two{left:calc(50% + 62px)}
 .pic .bar{position:absolute;left:calc(50% - 18px);top:78px;width:34px;height:7px;background:var(--g)}.pic .bar.v{left:calc(50% + 58px);top:150px;width:7px;height:14px}
 .pic .none{position:absolute;left:calc(50% + 16px);top:163px;width:92px;height:70px;border:2.500px dashed var(--red);border-radius:12px;background:#fff;color:var(--red);font:700 24px/40px var(--body);text-align:center}
-.pic .vpin{left:calc(50% + var(--x));top:var(--y)}.pic .ptr{position:absolute;left:calc(50% + 24px);top:146px;width:34px}
+.pic .vpin{left:calc(50% + var(--x));top:var(--y)}.pic .stamp{position:absolute;left:50%;top:92px;translate:-50% 0}
+.pic .ver{--w:72px;position:absolute;left:calc(50% + var(--n)*(var(--w) + 12px));top:38px;width:var(--w);translate:-50% 0}@media(min-width:901px) and (max-width:1200px){.pic .ver{--w:54px;top:56px}}
 /* One strand carries each old problem over to its answer */
 .line{height:18px;margin-left:12px;background:var(--g)}
 .shift.wait .line{clip-path:inset(0 100% 0 0)}.shift.wait .new{background:#fff}
 .shift.wait .pic{filter:grayscale(1) brightness(1.080)}
-.shift.wait .pop{scale:0}.shift.wait .ptr{translate:46px 34px;opacity:0}
+.shift.wait .pop{scale:0}
 .shift.go .line{clip-path:inset(0);transition:clip-path .5s var(--out)}
 .shift.go .new,.shift.go .pic{transition:background .3s .35s,filter .3s .35s}
 .shift.go .pop{transition:scale .4s var(--back);transition-delay:calc(.55s + var(--d,0)*.16s)}
-.shift.go .ptr{transition:translate .6s var(--out) .6s,opacity .2s .6s}
 
 /* Agent: the one dark section, because this part happens in a terminal */
 .agent{padding:var(--pad) 0;background:var(--ink);color:var(--white)}

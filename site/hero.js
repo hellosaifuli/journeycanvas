@@ -1,13 +1,14 @@
 /* Hero: four loose screens lie among five loose strands. Throw them at the canvas and it all becomes one journey. */
 (() => {
-  const { $, s, node, still, seen, render } = JC, hero = document.querySelector('.ha'), layer = $('loose'), fan = hero.querySelector('.fan'), ab = $('ab');
+  const { $, still, seen, host } = JC, hero = document.querySelector('.ha'), layer = $('loose'), fan = hero.querySelector('.fan'), ab = $('ab');
   const order = ['explore', 'search', 'event', 'tickets'], cards = {};
-  const HEAD = 28;                                       // the name strip on top of a loose screen
+  const HEAD = 28, NAME = { explore: 'Explore', search: 'Search', event: 'Event', tickets: 'Tickets' };   // HEAD: the name strip on top of a loose screen
+  const size = () => { const w = innerWidth <= 640 ? 86 : 112; return [w, w * 812 / 375 + HEAD]; };
   let on = false, idle = 0, flying = false;
 
   const at = el => { const h = hero.getBoundingClientRect(), r = el.getBoundingClientRect(); return { x: r.left - h.left, y: r.top - h.top, w: r.width, h: r.height }; };
   function rest(k, i) {                                 // where a loose screen lies: scattered, high and low by turns
-    const w = node[k].offsetWidth, h = node[k].offsetHeight + HEAD, b = at(fan), low = i % 2;
+    const [w, h] = size(), b = at(fan), low = i % 2;
     const f = Math.min(1.25, b.h * .74 / h, b.w * .3 / w), step = (b.w - w * f) / 3;
     return { x: b.x + w * f / 2 + i * step - w / 2, y: (low ? b.y + b.h - h * f / 2 : b.y + h * f / 2) - h / 2, r: [-9, 6, -5, 9][i], f };
   }
@@ -15,28 +16,26 @@
     if (!on) return;
     order.forEach((k, i) => {
       const c = cards[k]; if (!c || c.fly || c.held) return;
-      c.style.width = node[k].offsetWidth + 'px'; c.style.height = node[k].offsetHeight + HEAD + 'px';
+      const [w, h] = size(); c.style.width = w + 'px'; c.style.height = h + 'px';
       if (!c.dropped) Object.assign(c, rest(k, i)); set(c);
     });
   }
   const set = c => { c.style.translate = `${c.x}px ${c.y}px`; c.style.rotate = c.r + 'deg'; c.style.scale = c.f; };
 
-  function fly(k, delay = 0) {
-    const c = cards[k]; if (!c || c.fly) return Promise.resolve();
-    clearTimeout(idle); c.fly = true;
-    return new Promise(done => setTimeout(() => {
-      if (!cards[k]) return done();
-      const t = at(node[k]), top = Math.min(c.y, t.y) - 46, w = c.offsetWidth;
-      const a = c.animate([
-        { translate: `${c.x}px ${c.y}px`, rotate: c.r + 'deg', scale: c.f, easing: 'cubic-bezier(.3,0,.6,1)' },
-        { translate: `${c.x + (t.x - c.x) * .45}px ${top}px`, rotate: -c.r * .6 + 'deg', scale: 1.06, offset: .42, easing: 'cubic-bezier(.4,0,.5,1)' },
-        { translate: `${t.x + (t.w - w) / 2}px ${t.y - HEAD}px`, rotate: '0deg', scale: 1 }
-      ], { duration: 640, fill: 'forwards' });
-      const land = () => { if (cards[k]) { drop(k); JC.place(k); } done(); };
-      a.onfinish = land; a.oncancel = done;
-    }, delay));
+  async function fly(k, delay = 0) {
+    const c = cards[k]; if (!c || c.fly) return;
+    clearTimeout(idle); c.fly = true; await JC.ready(); await JC.wait(delay); if (!cards[k]) return;
+    /* The picture has to land exactly on the screen that is waiting for it, hidden, on the canvas */
+    const h = hero.getBoundingClientRect(), t = JC.face(k), w = c.offsetWidth, f = t.width / w, x = t.left - h.left - (w - t.width) / 2, y = t.top - h.top + c.offsetHeight * f / 2 - HEAD * f - c.offsetHeight / 2, top = Math.min(c.y, y) - 46;
+    const a = c.animate([
+      { translate: `${c.x}px ${c.y}px`, rotate: c.r + 'deg', scale: c.f, easing: 'cubic-bezier(.3,0,.6,1)' },
+      { translate: `${c.x + (x - c.x) * .45}px ${top}px`, rotate: -c.r * .6 + 'deg', scale: Math.max(c.f, f) * 1.05, offset: .42, easing: 'cubic-bezier(.4,0,.5,1)' },
+      { translate: `${x}px ${y}px`, rotate: '0deg', scale: f }
+    ], { duration: 640, fill: 'forwards' });
+    await a.finished.catch(() => {}); drop(k);
   }
-  const drop = k => { cards[k]?.remove(); delete cards[k]; if (!Object.keys(cards).length) tidy(); };
+  const loose = () => Object.keys(cards);
+  const drop = k => { if (!cards[k]) return; cards[k].remove(); delete cards[k]; JC.hide(loose()); JC.guide(); if (!loose().length) tidy(); };
   async function all() {
     if (flying) return; flying = true;
     await Promise.all(order.filter(k => cards[k]).map((k, i) => fly(k, i * 230)));
@@ -45,8 +44,8 @@
   const tidy = () => { clearTimeout(idle); ab.classList.add('joined'); line.join(); };   // every screen is on the canvas: the strands become one line
 
   function make(k) {
-    const c = document.createElement('div'), img = node[k].querySelector('img').cloneNode();
-    c.className = 'card'; c.dataset.k = k; img.alt = ''; c.innerHTML = `<b>${node[k].querySelector('.name').textContent}</b><svg viewBox="0 0 60 40" aria-hidden="true"><path d="M2 8C26 6 20 34 50 30"/><circle cx="52" cy="30" r="5"/></svg>`;
+    const c = document.createElement('div'), img = Object.assign(new Image(375, 812), { src: `demo/app/${k}.webp`, draggable: false });
+    c.className = 'card'; c.dataset.k = k; img.alt = ''; c.innerHTML = `<b>${NAME[k]}</b><svg viewBox="0 0 60 40" aria-hidden="true"><path d="M2 8C26 6 20 34 50 30"/><circle cx="52" cy="30" r="5"/></svg>`;
     c.append(img); layer.append(c); cards[k] = c;
     c.addEventListener('pointerdown', e => {
       if (e.button || c.fly) return; clearTimeout(idle);
@@ -57,10 +56,10 @@
       const move = v => {
         far ||= Math.hypot(v.clientX - x0, v.clientY - y0) > 5; if (!far) return;
         c.classList.add('held'); c.x = v.clientX - sx; c.y = v.clientY - sy; c.r = Math.max(-14, Math.min(14, (v.clientX - lx) * 1.4)); lx = v.clientX; set(c);
-        $('view').classList.toggle('hot', over(v));
+        host.classList.toggle('hot', over(v));
       };
       const up = v => {
-        c.removeEventListener('pointermove', move); c.held = false; c.classList.remove('held'); $('view').classList.remove('hot');
+        c.removeEventListener('pointermove', move); c.held = false; c.classList.remove('held'); host.classList.remove('hot');
         if (!far || over(v)) return void fly(k);
         c.dropped = true; c.r = 4; set(c);
       };
@@ -105,9 +104,10 @@
   }, { area: hero, after: (...a) => trip && ride(...a) });
 
   if (still) return void tidy();        // no flights: the screens are already in place
-  on = true; s.out = new Set(order); render(); order.forEach(make); lay();
-  Object.assign(JC, { placeAll: all, send: fly, land: k => { drop(k); JC.place(k); }, force: () => { s.out.clear(); order.forEach(drop); } });
+  on = true; order.forEach(make); lay();
+  Object.assign(JC, { placeAll: all, loose: () => loose().length > 0, dropLoose: () => order.forEach(drop) }); JC.guide();
+  JC.follow(() => { if (!host.classList.contains('flying')) order.filter(k => cards[k] && JC.card(k)).forEach(drop); });   // somebody added this one from the sidebar
   const auto = () => { idle = setTimeout(() => { if (!document.hidden) all(); else auto(); }, 4200); };
   auto();
-  seen($('canvas'), () => { if (scrollY > 60) all(); else addEventListener('scroll', all, { once: true, passive: true }); }, .45);
+  seen(host, () => { if (scrollY > 60) all(); else addEventListener('scroll', all, { once: true, passive: true }); }, .4);
 })();
