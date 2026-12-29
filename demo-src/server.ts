@@ -1,6 +1,6 @@
 /** Answers the page the way the addon's dev server does (src/preset.ts), but keeps the journeys in memory instead of in files. */
-import { applyPatch, emptyJourney, makeApproval, slugify } from 'addon/journey';
-import type { Journey, Patch, Size } from 'addon/journey';
+import { SIZES, applyPatch, emptyJourney, freeSpot, makeApproval, slugify } from 'addon/journey';
+import type { Journey, Patch, Screen, Size } from 'addon/journey';
 import { EVENT } from 'addon/protocol';
 import { cleanAddress } from 'addon/store';
 import type { AgentNote, Pointer } from 'addon/protocol';
@@ -19,6 +19,10 @@ const prints = () => Object.fromEntries(Object.keys(read().internal_index.entrie
 const heard = new Set<() => void>();
 export const onChange = (f: () => void) => { heard.add(f); };
 export const journey = (slug: string) => journeys[slug];
+export const everything = () => journeys;
+/** The addon puts a new screen beside another one, or below what lies there already. This asks it for a place at x and y in the same way. */
+const NEXT = freeSpot({ ...emptyJourney('', 'phone'), screens: [{ id: '', x: 0, y: 0 }] }).x - SIZES.phone.card.width;
+export const freePlace = (j: Journey, x: number, y: number, more: Screen[] = []) => freeSpot({ ...j, screens: [...j.screens, ...more] }, j.size, { id: '', x: x - SIZES[j.size].card.width - NEXT, y });
 
 function tell(slug: string, j: Journey | null, ask?: string) {
   if (j) journeys = { ...journeys, [slug]: j }; else { const { [slug]: _, ...rest } = journeys; journeys = rest; }

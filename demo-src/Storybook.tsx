@@ -20,7 +20,7 @@ export function Storybook({ round }: { round: number }) {
   useEffect(() => { if (sheet) root.current?.querySelector<HTMLElement>('.sb-close')?.focus({ preventScroll: true }); else if (was.current) menu.current?.focus({ preventScroll: true }); was.current = sheet; }, [sheet]);
   return (
     <div className="sb" ref={root} data-sheet={sheet || undefined} onKeyDown={(e) => { if (sheet && e.key === 'Escape') { e.stopPropagation(); setSheet(false); } }}>
-      <Sidebar story={story} onClose={() => setSheet(false)} />
+      <Sidebar key={round} story={story} onClose={() => setSheet(false)} />
       <div className="sb-main" inert={sheet}>{path.startsWith(PAGE_URL) ? <Page key={round} /> : <Preview story={story} />}</div>
       <button ref={menu} type="button" className="sb-menu" aria-expanded={sheet} inert={sheet} onClick={() => setSheet(true)}><MenuIcon size={14} />EventBookings stories</button>
       {sheet && <div className="sb-veil" onClick={() => setSheet(false)} />}
@@ -95,6 +95,8 @@ function Sidebar({ story, onClose }: { story: string; onClose: () => void }) {
   const searchKeys = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') { if (find) { e.stopPropagation(); setFind(''); } else box.current?.blur(); }
     else if (e.key === 'Enter') { if (hits[at]) pick(hits[at]); }
+    // The list has to be back before the browser looks for the next place to go to.
+    else if (e.key === 'Tab') setTyping(false);
     else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length) { e.preventDefault(); setAt((i) => (e.key === 'ArrowDown' ? i + 1 : Math.max(i, 0) - 1 + hits.length) % hits.length); }
   };
   const marked = (text: string): ReactNode => (words.length ? text.split(new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'i')).map((t, i) => (i % 2 ? <mark key={i}>{t}</mark> : t)) : text);

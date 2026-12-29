@@ -22,14 +22,19 @@ const j = () => demo.journey(SLUG), patch = p => j() && demo.patch(SLUG, p);
 const card = k => j()?.screens.find(s => s.story === STORY[k] || (k === 'soldout' && s.id === 'soldout'));
 const line = id => { const [a, b] = LINES[id], from = card(a)?.id, to = card(b)?.id; return from && to && j().links.find(l => l.from === from && l.to === to); };
 const until = async (test, ms = 3000) => { const end = performance.now() + ms; for (;;) { const v = test(); if (v || performance.now() > end) return v; await wait(16); } };
+/* A change is on the canvas a moment after it is in the journey */
+const there = k => q(`[data-screen="${card(k)?.id}"]`), shown = keys => until(() => keys.every(there));
 
 /* ---------- Things a teammate or an agent changes. They reach the page the way a real change does ---------- */
+/* A screen gets its own place, or the next free one when something lies there. Its id is its short name, unless somebody gave that screen another story */
 function putScreens(keys) {
-  const at = AT(), screens = Object.fromEntries(keys.filter(k => !card(k)).map(k => [k, { id: k, x: at[k][0], y: at[k][1], ...(k === 'soldout' && !built() ? { missing: 'Sold out', note: 'An event can sell out, but there’s no screen for it.' } : { story: STORY[k] }) }]));
+  const at = AT(), screens = {};
+  for (const k of keys) if (j() && !card(k)) { const id = freeId(k, j().screens); screens[id] = { id, ...demo.freePlace(j(), ...at[k], Object.values(screens)), ...(k === 'soldout' && !built() ? { missing: 'Sold out', note: 'An event can sell out, but there’s no screen for it.' } : { story: STORY[k] }) }; }
   if (Object.keys(screens).length) patch({ screens });
 }
+const freeId = (id, list) => list.some(x => x.id === id) ? freeId(id + '2', list) : id;
 function putLines(ids) {
-  const links = Object.fromEntries(ids.filter(id => !line(id) && card(LINES[id][0]) && card(LINES[id][1])).map(id => { const [a, b, label] = LINES[id]; return [id, { id, from: card(a).id, to: card(b).id, label }]; }));
+  const links = Object.fromEntries(ids.filter(id => !line(id) && card(LINES[id][0]) && card(LINES[id][1])).map(name => { const [a, b, label] = LINES[name], id = freeId(name, j().links); return [id, { id, from: card(a).id, to: card(b).id, label }]; }));
   if (Object.keys(links).length) patch({ links });
 }
 const built = () => demo.stories().includes(STORY.soldout);
@@ -56,6 +61,7 @@ function complete() {
 }
 function finish() {
   if (!built()) demo.setStories(BUILT);
+  putScreens(['soldout']); putLines(['nx']);
   const c = card('soldout'); if (c?.missing) patch({ screens: { [c.id]: { ...c, missing: undefined, note: undefined, story: STORY.soldout } } });
 }
 
@@ -86,41 +92,62 @@ async function look(keys, most = 1, ms = still ? 0 : 550) {
 }
 
 /* ---------- The page keeps scrolling past the canvas until somebody zooms in on it ---------- */
-const spread = () => { const c = q('.jc-canvas'), b = all('.jc-card').map(x => x.getBoundingClientRect()); return c && b.length && { c: c.getBoundingClientRect(), t: Math.min(...b.map(r => r.top)), b: Math.max(...b.map(r => r.bottom)), l: Math.min(...b.map(r => r.left)), r: Math.max(...b.map(r => r.right)) }; };
+/* Where the screens are on the canvas. It can still be gliding, so this goes by the styles, which say where it is going */
+const spread = () => {
+  const c = q('.jc-canvas'), v = c && new DOMMatrix(q('.jc-world').style.transform), b = all('.jc-card').map(x => { const m = v.multiply(new DOMMatrix(x.style.transform)); return { l: m.e, t: m.f, r: m.e + x.offsetWidth * m.a, b: m.f + x.offsetHeight * m.a }; });
+  return !!b.length && { w: c.clientWidth, h: c.clientHeight, t: Math.min(...b.map(r => r.t)), b: Math.max(...b.map(r => r.b)), l: Math.min(...b.map(r => r.l)), r: Math.max(...b.map(r => r.r)) };
+};
 let last = 0, mine = false;
 host.addEventListener('wheel', e => {
   if (!e.isTrusted || !e.target.closest('.jc-canvas') || e.ctrlKey || e.metaKey) return;
-  if (e.timeStamp - last > 200) { const s = spread(); mine = !!s && (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey ? true : e.deltaY > 0 ? s.b > s.c.bottom - 8 : s.t < s.c.top + 8); }
+  if (e.timeStamp - last > 200) { const s = spread(); mine = !!s && (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey ? true : e.deltaY > 0 ? s.b > s.h - 8 : s.t < 8); }
   last = e.timeStamp; if (!mine) e.stopPropagation();
 }, { capture: true, passive: true });
 
 /* ---------- What to do next. This speaks for the page, not for the addon ---------- */
-const s = { step: 0, busy: '', run: 0 };
-const playing = () => demo.path().startsWith(`${PAGE}/play`);
-const home = () => demo.navigate(PAGE);
+/* run counts what was started: each thing that takes a while stops when something else has begun. set is false while a step is being set up */
+const s = { step: 0, busy: '', run: 0, set: true, show: null };
+const playing = () => demo.open() === SLUG && demo.path().split('/')[3] === 'play', here = () => demo.open() === SLUG && !playing();
+const home = () => { if (!j()) demo.reset(); if (!here()) demo.navigate(PAGE); };
+let turned = -1e3;                                      // when the button last got other words. A double press must not do the next thing too
 function guide() {
-  const g = words();
+  const g = words(), b = $('next');
   if ($('say').textContent !== g[0]) $('say').textContent = g[0];
-  if ($('next').textContent !== g[1]) $('next').textContent = g[1];
-  $('next').setAttribute('aria-disabled', !g[2]); $('next').onclick = g[2] ? () => g[2]() : null;
+  if (b.textContent !== g[1]) { b.textContent = g[1]; turned = performance.now(); }
+  b.setAttribute('aria-disabled', !g[2]); b.onclick = () => { if (g[2] && performance.now() - turned > 400) press(g[2]); };
 }
+/* The addon moves the keyboard to what is pressed in it. When the script presses for somebody who stands outside the window, the keyboard stays there */
+let held = null;
+async function press(act) {
+  const was = document.activeElement, me = held = was && was !== document.body && !host.contains(was) ? { was } : null;
+  await act(); await wait(300); if (held === me) held = null;
+}
+host.addEventListener('focusin', () => held?.was.focus({ preventScroll: true }));
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, e => { if (e.isTrusted) held = null; }, true);
 function words() {
   if (s.busy) return [s.busy, 'Working on it', null];
   if (JC.loose?.()) return ['Single screens. Nothing shows how they join up.', 'Put them on the canvas', () => { front(); JC.placeAll(); }];
-  if (!demo.path().startsWith(PAGE)) return demo.path().startsWith('/journeys') ? ['This is another journey.', 'Back to Buy a ticket', home] : ['This is one story on its own, as Storybook shows it.', 'Back to the journey', home];
+  if (!demo.path().startsWith('/journeys/')) return ['This is one story on its own, as Storybook shows it.', 'Back to the journey', () => demo.navigate(PAGE)];
   if (!j()) return ['This journey is gone.', 'Start again', reset];
+  if (demo.open() !== SLUG) return ['This is another journey.', 'Back to Buy a ticket', home];
   if (playing()) {
-    const id = demo.path().split('/')[4], here = j().screens.find(x => x.id === id) || card('explore'), way = here && j().links.find(l => l.from === here.id && l.label);
-    return [way ? `Press ${way.label} on the screen to move on.` : here && here === card('event') ? 'This path stops at Event. Nothing connects it to Tickets yet.' : 'That’s the whole path, as a user would walk it.', 'Back to the canvas', home];
+    const id = demo.path().split('/')[4], at = j().screens.find(x => x.id === id) || card('explore'), way = at && j().links.find(l => l.from === at.id && l.label);
+    return [way ? `Press ${way.label} on the screen to move on.` : at?.missing ? 'The path stops here. Nobody has built this screen yet.' : at && at === card('event') ? line('nc') ? 'No button on Event leads to Tickets yet.' : 'This path stops at Event. Nothing connects it to Tickets yet.' : 'That’s the whole path, as a user would walk it.', 'Back to the canvas', home];
   }
+  const g = stepWords(); return s.show?.run === s.run && s.show.on() ? [s.show.say, g[1], g[2]] : g;
+}
+function stepWords() {
   if (s.step === 0) {
-    if (!FOUR.every(card)) return ['Some of the four screens aren’t on the canvas.', 'Put them back', () => { putScreens(FOUR); putLines(['hs', 'sn']); fit(); }];
+    if (!FOUR.every(card)) return ['Some of the four screens aren’t on the canvas.', 'Put them back', async () => { putScreens(FOUR); putLines(['hs', 'sn']); await shown(FOUR); fit(); }];
     const l = line('nc'); if (l?.label) return ['Four screens, one journey. It’s saved as a file in your repo.', 'Next: check it', () => step(1)];
     return l ? ['Now say what takes people there.', 'Pick Purchase Ticket', name] : ['Drag the dot on Event to Tickets.', 'Connect it for me', connect];
   }
   if (s.step === 1) return built() ? ['Found and fixed before anyone tested it.', 'Next: get it approved', () => step(2)] : ['An event can sell out, but nobody has built that screen.', 'Let an agent build it', build];
-  if (j().approvals.length) return isOn(tool(TOOL.approval)) || !/^Out/.test(tool(TOOL.approval)?.textContent) ? ['Signed off. Everyone can see what was agreed.', 'Start again', reset] : ['It changed after you approved it.', 'Look at the approval', () => openPanel('approval')];
-  return q('.jc-panel[aria-label=Approval]') ? ['You’re the reviewer now. Happy with the journey?', 'Approve it for me', () => q('.jc-panel .jc-btn-play')?.click()] : ['You’re the reviewer now. Press a screen to comment on it.', 'Review and approve', () => { commenting(false); openPanel('approval'); }];
+  const open = q('.jc-panel[aria-label=Approval]'), approve = () => q('.jc-panel .jc-btn-play')?.click(), old = /^Out/.test(tool(TOOL.approval)?.textContent);
+  if (j().approvals.length && !old) return ['Signed off. Everyone can see what was agreed.', 'Start again', reset];
+  if (j().approvals.length) return ['It changed after you approved it.', ...(open ? ['Approve it again', approve] : ['Look at the approval', () => openPanel('approval')])];
+  if (open) return ['You’re the reviewer now. Happy with the journey?', 'Approve it for me', approve];
+  return [!s.set || q('.jc-canvas[data-commenting]') ? 'You’re the reviewer now. Press a screen to comment on it.' : j().comments.some(c => c.by === 'You' && !c.done) ? 'Your comment is on the screen.' : 'You’re the reviewer now. Comment on a screen, or approve it.', 'Review and approve', () => { commenting(false); openPanel('approval'); }];
 }
 
 /* ---------- Step 1: connect ---------- */
@@ -134,10 +161,10 @@ async function connect() {
     const a = middle(port.getBoundingClientRect()), t = to.getBoundingClientRect(), b = { x: t.left + t.width * .35, y: t.top + t.height * .5 }, o = host.getBoundingClientRect();
     const hand = host.appendChild(Object.assign(document.createElement('div'), { className: 'hand', innerHTML: '<svg width="22" height="24" viewBox="0 0 22 24"><path d="M2 2l5.500 18 4.500-7 8-2z" fill="#2e3338" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>' }));
     const fire = (type, el, p) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 99, pointerType: 'mouse', isPrimary: false, button: type === 'pointermove' ? -1 : 0, buttons: 1, clientX: p.x, clientY: p.y }));
-    const show = p => hand.style.translate = `${p.x - o.left - 2}px ${p.y - o.top - 2}px`;
+    const show = p => hand.style.translate = `${p.x - o.left - 2}px ${p.y - o.top - 2}px`, stop = p => { fire('pointercancel', canvas, p); hand.remove(); };
     show(a); await wait(260); fire('pointerdown', port, a);
-    for (let t0 = performance.now(), p = 0; p < 1;) { p = Math.min(1, (performance.now() - t0) / 750); const e = p < .5 ? 2 * p * p : 1 - (2 - 2 * p) ** 2 / 2, at = { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e - Math.sin(p * 3.14) * 26 }; if (me !== s.run) { fire('pointercancel', canvas, at); hand.remove(); return; } show(at); fire('pointermove', canvas, at); await new Promise(requestAnimationFrame); }
-    await wait(120); fire('pointerup', canvas, b); await wait(850); hand.remove(); s.busy = ''; if (me !== s.run) return guide();
+    for (let t0 = performance.now(), p = 0; p < 1;) { p = Math.min(1, (performance.now() - t0) / 750); const e = p < .5 ? 2 * p * p : 1 - (2 - 2 * p) ** 2 / 2, at = { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e - Math.sin(p * 3.14) * 26 }; if (me !== s.run) return stop(at); show(at); fire('pointermove', canvas, at); await new Promise(requestAnimationFrame); }
+    await wait(120); if (me !== s.run) return stop(b); fire('pointerup', canvas, b); await wait(850); hand.remove(); if (me !== s.run) return; s.busy = '';
   }
   if (!line('nc')?.label) name();
 }
@@ -151,7 +178,7 @@ function name() {
 /* ---------- Step 2: check. The agents work in the open, as they do through MCP ---------- */
 async function build() {
   const me = ++s.run, on = () => me === s.run, c = () => comment();
-  ask(); s.busy = 'Claude Code reads the comment, and builds the screen.'; guide();
+  putScreens(['soldout']); putLines(['nx']); ask(); s.busy = 'Claude Code reads the comment, and builds the screen.'; guide();
   if (wide()) openPanel('comments'); else closePanel();
   answer({ taken: { by: 'Claude Code', at: now() } });
   await wait(still ? 300 : 2300); if (!on()) return;
@@ -167,30 +194,69 @@ async function build() {
 }
 
 /* ---------- The three steps ---------- */
-/* Does whatever is still needed to stand at the start of a step */
-async function step(n) {
-  s.run++; s.busy = ''; s.step = n; JC.dropLoose?.(); if (!demo.path().startsWith(PAGE) || playing()) home();
+/* Does whatever is still needed to stand at the start of a step. False when something else began meanwhile */
+async function stand(n, joined = n > 0) {
+  const me = ++s.run; flight++; s.busy = ''; s.step = n; s.set = false; JC.dropLoose?.(); home();
   marks(); putScreens(FOUR); putLines(['hs', 'sn']);
-  if (n > 0) { if (line('nc')) name1(); else putLines(['nc']); if (!built()) putScreens(['soldout']); putLines(['nx']); if (n > 1 || still) ask(); } else point();
+  if (joined) { if (line('nc')) name1(); else putLines(['nc']); }
+  if (n > 0) { if (!built()) putScreens(['soldout']); putLines(['nx']); if (n > 1 || still) ask(); } else point();
   if (n > 1) { finish(); complete(); const c = comment(); if (c && !c.done) answer({ replies: c.replies ?? [say('Built it from Banner and Button. It’s in Screens/Sold out.', 'Claude Code', { agent: true })], done: { by: 'Tom', at: now() } }); }
-  guide(); await until(() => n ? q('[data-screen]') : q('.jc-canvas')); await wait(60);
-  if (n === 1) wide() ? openPanel('fix') : closePanel(); else closePanel();
-  commenting(n === 2); await wait(80);
+  guide(); await shown(n ? [...FOUR, 'soldout'] : FOUR); await wait(60); if (me !== s.run) return false;
+  if (n === 1 && wide()) openPanel('fix'); else closePanel();
+  commenting(n === 2); await wait(80); if (me !== s.run) return false;
   if (n === 1 && phone()) look(['event', 'soldout'], .7); else fit();
   if (n === 2) agent();
-  if (n && !still) { const me = s.run; await wait(500); if (me !== s.run) return; if (n === 1 && !comment()) { await visit('event', .72, .82); if (me === s.run) ask(); await wait(500); } if (me === s.run) phone() ? visit('soldout', .4, 1.08) : visit('soldout', 1.12, .8); }
+  s.set = true; guide(); return true;
+}
+const step = async (n, joined) => { const ok = await stand(n, joined); if (ok && n && !still) tomComes(n); return ok; };
+async function tomComes(n) {
+  const me = s.run; await wait(500); if (me !== s.run) return;
+  if (n === 1 && !comment()) { await visit('event', .72, .82); if (me !== s.run) return; ask(); await wait(500); if (me !== s.run) return; }
+  if (phone()) visit('soldout', .4, 1.08); else visit('soldout', 1.12, .8);
 }
 function name1() { const l = line('nc'); if (!l.label) patch({ links: { [l.id]: { ...l, label: LINES.nc[2] } } }); }
-function reset() { s.run++; flight++; s.busy = ''; demo.reset(); return step(0); }
+const clean = () => { s.run++; flight++; s.busy = ''; demo.reset(); };
+const reset = () => { clean(); return step(0); };
 const marks = () => document.querySelectorAll('[data-step]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.step === s.step)));
 /* Going back starts that step over. Going on keeps what you made. */
-document.querySelectorAll('[data-step]').forEach(b => b.onclick = async () => { const n = +b.dataset.step, back = n <= s.step && !JC.loose?.(); front(); if (back) { s.run++; flight++; demo.reset(); } await step(n); });
-/* The first press brings the whole window into view, so nothing happens below the fold */
-function front() { const deck = document.querySelector('.deck'), y = (deck.offsetParent || deck.offsetHeight ? deck : document.querySelector('.steps')).getBoundingClientRect().top; if (y > 120 && host.getBoundingClientRect().bottom > innerHeight) scrollBy({ top: y - 68, behavior: still ? 'auto' : 'smooth' }); }
+document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => press(() => { const n = +b.dataset.step; front(); if (n <= s.step && !JC.loose?.()) clean(); return step(n); }));
+/* Brings the whole window into view, right under the bars that stay at the top, and with the steps above it when they fit too. So nothing happens out of sight */
+function front() {
+  const [nav, deck, steps, bar] = ['.nav', '.deck', '.steps', '.now'].map(c => document.querySelector(c)), r = host.parentElement.getBoundingClientRect(), one = deck.offsetHeight;
+  const bars = nav.offsetHeight + (one || bar.offsetHeight + 16), more = one ? 0 : steps.offsetHeight + 8, below = r.bottom + 8 - innerHeight;
+  if (host.getBoundingClientRect().top >= bars && below <= 8) return;
+  scrollTo({ top: scrollY + r.top - bars - (r.height + 8 + bars + more <= innerHeight ? more : 0), behavior: still ? 'instant' : 'smooth' });
+}
+
+/* ---------- The list of features on the page: each link has data-show, and shows that feature here ---------- */
+/* From which step, with or without the line to Tickets, what to press then, and what to say while it shows */
+const SHOW = {
+  canvas: { step: 0 },
+  play: { step: 0, press: () => tool(/^Play/)?.click() },
+  real: { step: 0, press: () => q(`[data-screen="${card('event')?.id}"]`)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })), say: 'This is Event at its real size. Its buttons are real too.', on: () => q('.jc-tools output')?.textContent === '100%' },
+  missing: { step: 1, press: () => openPanel('fix') },
+  comments: { step: 1, press: () => { ask(); openPanel('comments'); }, say: 'Tom asks something, right on the spot he means.', on: () => isOn(tool(TOOL.comments)) && !comment()?.done },
+  approval: { step: 2, press: () => { commenting(false); openPanel('approval'); } },
+  together: { step: 0, press: together, say: 'Tom and an AI agent are here too. You see where they point.', on: () => q('.jc-pointer') },
+  share: { step: 0, press: () => tool(/^Share/)?.click(), say: 'This link opens the journey in your online Storybook.', on: () => q('.jc-share') },
+  agents: { step: 1, press: build }
+};
+async function together() {
+  const me = s.run, way = [['explore', 'tickets'], ['search', 'event'], ['event', 'search'], ['search', 'explore']];
+  for (const [a, b] of still ? way.slice(0, 1) : way) { agent(['claude', 'Claude Code', b]); await visit(a, .75, .6); await wait(900); if (me !== s.run) return; }
+}
+/* Always from a clean journey, so it shows the same whatever was done before */
+async function show(name) {
+  const f = Object.hasOwn(SHOW, name) && SHOW[name]; if (!f) return;
+  $('next').focus({ preventScroll: true }); front(); clean();
+  await press(async () => { if (!await step(f.step, true)) return; s.show = f.say ? { ...f, run: s.run } : null; f.press?.(); await wait(60); front(); });   // again, because a field that opens in the window pulls the page to itself
+}
+JC.show = show;
+document.addEventListener('click', e => { const a = e.target.closest?.('[data-show]'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); show(a.dataset.show); });
 
 /* ---------- Follow everything that happens in the window ---------- */
 let due = false;
-const soon = () => { if (due) return; due = true; requestAnimationFrame(() => { due = false; const v = spread(); host.toggleAttribute('data-close', !!v && (v.b - v.t > v.c.height + 40 || v.r - v.l > v.c.width + 40)); guide(); }); };
+const soon = () => { if (due) return; due = true; requestAnimationFrame(() => { due = false; const v = spread(); host.toggleAttribute('data-close', !!v && (v.b - v.t > v.h + 40 || v.r - v.l > v.w + 40)); guide(); }); };
 demo.follow(soon);
 new MutationObserver(soon).observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'data-commenting', 'style'] });
 /* A phone turned on its side, or a window made smaller: the four screens take the other layout if nobody moved them */
@@ -199,15 +265,17 @@ new ResizeObserver(() => { if (form === phone()) return; form = phone(); const w
 
 /* ---------- What hero.js uses: the loose screens above the window fly onto the canvas ---------- */
 const sheet = document.head.appendChild(document.createElement('style'));
-Object.assign(JC, { host, card, guide: soon, follow: demo.follow,
+Object.assign(JC, { card, here, guide: soon, follow: demo.follow,
   /* Puts the four screens on the canvas without showing them, so a flying one knows where to land */
   async ready() {
-    if (FOUR.every(card)) return; host.classList.add('now', 'flying'); JC.hide(FOUR.filter(k => !card(k))); putScreens(FOUR); putLines(['hs', 'sn']);
-    await until(() => FOUR.every(k => q(`[data-screen="${card(k)?.id}"]`))); fit(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    if (here() && FOUR.every(there)) return; home();
+    if (!FOUR.every(card)) { host.classList.add('now', 'flying'); JC.hide(FOUR.filter(k => !card(k))); putScreens(FOUR); putLines(['hs', 'sn']); }
+    await shown(FOUR); fit(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   },
   hide(keys) { sheet.textContent = keys.length ? `${keys.map(k => `.host [data-screen=${k}]`).join()}{visibility:hidden}` : ''; if (!keys.length && host.classList.contains('flying')) { host.classList.remove('flying', 'now'); host.classList.add('landed'); setTimeout(() => host.classList.remove('landed'), 600); } },
   face: k => q(`[data-screen="${card(k)?.id}"] .jc-face`)?.getBoundingClientRect()
 });
 marks(); guide();
 if (still) step(0);
+JC.demoReady?.();
 }

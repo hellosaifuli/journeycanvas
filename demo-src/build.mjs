@@ -7,9 +7,6 @@ import { readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Turn this on once the addon is on npm. Until then the AI agents panel doesn't say the package's name, so nobody can take it. */
-const ON_NPM = false;
-
 const here = dirname(fileURLToPath(import.meta.url)), addon = resolve(process.env.ADDON ?? join(here, '..')), out = join(here, '../site/addon.js');
 let commit = 'unknown';
 try { commit = execFileSync('git', ['-C', addon, 'log', '-1', '--format=%h', '--', 'src'], { encoding: 'utf8' }).trim(); } catch { /* not a git checkout */ }
@@ -30,8 +27,6 @@ const made = await build({
       b.onResolve({ filter: /\/where$/ }, () => ({ path: join(here, 'where.ts') }));
       // server.ts borrows one function from the addon's file storage, and the rest of that file needs Node.
       b.onLoad({ filter: /src\/store\.ts$/ }, ({ path }) => ({ loader: 'ts', contents: readFileSync(path, 'utf8').match(/export function cleanAddress[^]+?\n}\n/)[0] }));
-      // Leaves the package's name out of the file itself, not only out of what the panel shows.
-      if (!ON_NPM) b.onLoad({ filter: /src\/agents\.ts$/ }, ({ path }) => ({ loader: 'ts', contents: readFileSync(path, 'utf8').replaceAll('storybook-addon-journey-canvas', '(name shown once it’s on npm)') }));
     },
   }],
   banner: { js: `/* Journey Canvas demo. Built by demo-src/build.mjs from the addon's own code (src/page, commit ${commit}). Don't edit. With React (MIT) and Storybook's icons (MIT). */` },
