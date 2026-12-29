@@ -4,16 +4,16 @@ saiful.webp is the portrait from https://www.hellosaiful.com/about/.
 
 Demo screens
 ------------
-Screens of the sample app in this repo (example/), one picture for each story, 468 x 832.
-Replace a file with a screen from your own app and keep the name:
-  home.webp  home-loading.webp  search.webp  snack.webp
-  sold-out.webp  cart.webp  cart-empty.webp
+From Saiful Islam's design for the EventBookings app, https://eventbookings.com.
+The EventBookings name and app belong to their owner.
+Changed for this demo: the photos, event posters and event names are made up, so one
+event runs through the whole journey. sold-out and tickets-empty were made for this site
+from the Event and Tickets screens. The type is Rubik (SIL Open Font License).
 
-The sample app is adapted from Jetsnack, a sample app by Google. The screens were
-rebuilt and changed for this project:
-https://github.com/android/compose-samples (Apache License 2.0,
-https://www.apache.org/licenses/LICENSE-2.0). Food photos in it come from Unsplash.
-sold-out was made for this site from the Snack screen.
+One picture for each story, 468 x 832. Replace a file with a screen from your own app and
+keep the name:
+  explore.webp  explore-loading.webp  search.webp  event.webp
+  sold-out.webp  tickets.webp  tickets-empty.webp
 
 Icons
 -----

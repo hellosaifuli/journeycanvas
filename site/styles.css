@@ -75,7 +75,7 @@ main{position:relative}
 .loose{position:absolute;inset:0;z-index:3;pointer-events:none;--px:0;--py:0}
 /* A loose screen looks the way it will on the canvas: its name and icon on top, and its own colour around it */
 .card{position:absolute;left:0;top:0;pointer-events:auto;cursor:grab;user-select:none;transform:translate(calc(var(--px)*var(--k,16)*1px),calc(var(--py)*var(--k,16)*1px));transition:translate .45s var(--out),rotate .3s var(--out),scale .3s var(--out);animation:deal .6s var(--back) backwards;animation-delay:calc(.35s + var(--n)*110ms)}
-.card[data-k=home]{--n:0;--k:-26;--c:var(--pink)}.card[data-k=search]{--n:1;--k:18;--c:var(--blue)}.card[data-k=snack]{--n:2;--k:30;--c:var(--orange)}.card[data-k=cart]{--n:3;--k:-14;--c:var(--green)}
+.card[data-k=explore]{--n:0;--k:-26;--c:var(--pink)}.card[data-k=search]{--n:1;--k:18;--c:var(--blue)}.card[data-k=event]{--n:2;--k:30;--c:var(--orange)}.card[data-k=tickets]{--n:3;--k:-14;--c:var(--green)}
 @keyframes deal{from{opacity:0;transform:translateY(-90px) rotate(20deg)}}
 .card:hover{scale:1.200!important;z-index:2}
 .card.held{cursor:grabbing;transition:rotate .12s,scale .2s;z-index:2}

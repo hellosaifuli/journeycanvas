@@ -42,10 +42,10 @@
 #crew .crew-l1,#crew .crew-l2{--a:var(--orange)}#crew .crew-l3{--a:var(--blue)}
 
 #crew .crew-card{--w:min(19cqw,150px);position:absolute;left:calc(var(--x) - var(--w)/2);top:var(--y);width:var(--w);border:3px solid var(--ink);border-radius:15px;background:#fff}
-#crew .crew-home{--x:12.500%;--y:27%}#crew .crew-search{--x:37.500%;--y:8%}#crew .crew-snack{--x:62.500%;--y:22%}#crew .crew-sold{--x:87.500%;--y:39%}
+#crew .crew-explore{--x:12.500%;--y:27%}#crew .crew-search{--x:37.500%;--y:8%}#crew .crew-event{--x:62.500%;--y:22%}#crew .crew-sold{--x:87.500%;--y:39%}
 #crew .crew-card>b{display:flex;align-items:center;justify-content:space-between;height:30px;padding:0 5px 0 11px;border-radius:11px 11px 0 0;background:var(--green2);font:600 15px/1 var(--body);letter-spacing:-.01em;white-space:nowrap}
 #crew .crew-card .crew-ok{width:20px;height:20px;border:0;background:#1f6fe0;color:#fff}#crew .crew-card .crew-ok svg{width:13px;height:13px}
-#crew .crew-ok-home .crew-home .crew-ok,#crew .crew-ok-search .crew-search .crew-ok,#crew .crew-ok-snack .crew-snack .crew-ok{scale:1}
+#crew .crew-ok-explore .crew-explore .crew-ok,#crew .crew-ok-search .crew-search .crew-ok,#crew .crew-ok-event .crew-event .crew-ok{scale:1}
 #crew .crew-face{position:relative;aspect-ratio:468/832;border-radius:0 0 13px 13px;overflow:hidden}
 #crew .crew-face img{position:relative;display:block;width:100%;height:100%;object-fit:cover;object-position:0 0}
 
@@ -107,7 +107,7 @@
 /* ---------- A narrower page: the log goes under the canvas, side by side ---------- */
 @container crew (max-width:999px){
   #crew .crew-panel{grid-template:auto 516px minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"head" "stage" "log";height:750px}
-  #crew .crew-home{--y:25%}#crew .crew-note{bottom:18px}
+  #crew .crew-explore{--y:25%}#crew .crew-note{bottom:18px}
   #crew .crew-head{align-items:center;padding:16px 16px 18px 24px;border-left:0}
   #crew .crew-log{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-left:0}
   #crew .crew-row{position:relative;gap:12px;padding:0 14px 0 16px}
@@ -131,7 +131,7 @@
   #crew .crew-row>.crew-ok{position:static}
   #crew .crew-card{--w:min(36cqw,150px)}
   #crew .crew-face{aspect-ratio:468/600}
-  #crew .crew-home{--x:25%;--y:18px}#crew .crew-search{--x:75%;--y:34px}#crew .crew-snack{--x:25%;--y:272px}#crew .crew-sold{--x:75%;--y:296px}
+  #crew .crew-explore{--x:25%;--y:18px}#crew .crew-search{--x:75%;--y:34px}#crew .crew-event{--x:25%;--y:272px}#crew .crew-sold{--x:75%;--y:296px}
   #crew .crew-pin{left:calc(25% + min(18cqw,75px) - 20px);top:320px}
   #crew .crew-talk{left:12px;right:auto;top:386px;max-width:46cqw}
   #crew .crew-note{left:12px;bottom:14px;font-size:16px}
