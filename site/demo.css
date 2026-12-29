@@ -30,31 +30,66 @@
 /* ---------- Storybook ----------
    Its own window: the sizes and colours of Storybook 11's light theme. What is inside .jc is the addon, with the addon's own styles. */
 .host{position:relative;isolation:isolate;height:clamp(560px,100svh - 200px,780px);background:#f6f9fc}
-.sb{--ink:#2e3338;--soft:#5c6570;--edge:hsl(212 50% 30%/.15);--go:#006deb;position:absolute;inset:0;display:grid;grid-template-columns:300px minmax(0,1fr);background:#fff;color:var(--ink);font:400 14px/20px "Nunito Sans",-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
-.sb button{font:inherit;color:inherit}
+.sb{--side:#f6f9fc;--ink:#2e3338;--soft:#5c6570;--edge:hsl(212 50% 30%/.15);--go:#006deb;position:absolute;inset:0;display:grid;grid-template-columns:300px minmax(0,1fr);background:#fff;color:var(--ink);font:400 14px/20px "Nunito Sans",-apple-system,"Segoe UI",sans-serif;text-align:start;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+/* The base rules that Storybook gives every page in it, no stronger than there, so the addon's own styles win in the same places */
+:where(.sb) :is(h1,h2,h3,h4,h5,h6){margin:0;padding:0;font-weight:400}
+:where(.sb) :is(b,strong){font-weight:700}
+:where(.sb) :is(button,input,textarea,select){font-family:inherit;font-size:inherit}
+:where(.sb) hr{clear:both;margin-bottom:1.25rem;border:0 solid var(--edge);border-top-width:1px}
+:where(.sb) code{display:inline-block;padding-inline:2px;font-family:var(--mono);-webkit-font-smoothing:antialiased}
+:where(.sb) pre{margin:1rem 0;padding:11px 1rem;border-radius:3px;font-family:var(--mono);line-height:18px;white-space:pre-wrap}
+:is(.sb-side,.sb-tools) button,.sb-menu{font:inherit;color:inherit}
 .ic{width:14px;height:14px;flex:none}
-.sb-side{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--edge);background:#f6f9fc}
-.sb-brand{display:flex;align-items:center;justify-content:space-between;gap:9px;flex:none;height:42px;margin:16px 12px;padding:0 9px 0 8px;color:var(--soft)}.sb-brand b{margin-right:auto;color:var(--ink);font-weight:700}
-.sb-find{display:flex;align-items:center;gap:7px;flex:none;height:32px;margin:0 12px;padding:0 9px;border-radius:6px;box-shadow:inset 0 0 0 1px #d9e5f2;color:var(--soft)}
-.sb-find input{flex:1;min-width:0;height:100%;padding:0;border:0;background:none;color:var(--ink);font:400 13px/1 inherit;font-family:inherit;appearance:none}.sb-find input::placeholder{color:var(--soft);opacity:1}.sb-find input:focus{outline:0}
-.sb-find:focus-within{box-shadow:inset 0 0 0 2px var(--go)}
-.sb-find kbd{font:400 11px/1 inherit;font-family:inherit}
-.sb-tree{flex:1;min-height:0;padding:16px 12px 20px;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
-.sb-tree p{padding:14px 8px;color:var(--soft)}.sb-tree p b{display:block;color:var(--ink)}
-.sb-row button{display:flex;align-items:center;gap:6px;width:100%;height:28px;padding:0 7px 0 27px;border:0;border-radius:4px;background:none;text-align:left;cursor:pointer;user-select:none}
-.sb-row svg{flex:none;color:var(--go)}.sb-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sb-row[data-nodetype=root] button{gap:9px;padding-left:10px;color:var(--soft)}.sb-row[data-nodetype=root] svg{color:inherit}.sb-row[data-nodetype=root]:not(:first-child){margin-top:14px}
-.sb-row[data-nodetype=story] button{padding-left:47px}.sb-row[data-nodetype=story] svg{color:#1ba9a6}
-.sb-row{position:relative}.sb-row[data-nodetype=story]::before{content:"";position:absolute;inset-block:0;left:33px;width:1px;background:var(--edge)}
-.sb-row button:hover{background:rgb(0 109 235/.09)}
-.sb-row[data-on] button{background:var(--go);color:#fff;font-weight:700}.sb-row[data-on] svg{color:#fff}.sb-row[data-on]::before{display:none}
-.sb :is(.sb-side,.sb-menu,.sb-tools) :focus-visible,.sb-menu:focus-visible{outline:2px solid var(--go);outline-offset:-2px;border-radius:4px}.sb .sb-find input:focus-visible{outline:0}
+.sb-side{position:relative;display:flex;flex-direction:column;min-height:0;container-type:inline-size;border-right:1px solid var(--edge);background:var(--side)}
+.sb-side,.sb-tools{line-height:normal}
+/* The small buttons. Only Journeys does something, the others are there because Storybook has them */
+:where(.sb-brand,.sb-find,.sb-tools) :where(i,.sb-zoom),.sb-find button{display:flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:4px;background:none;color:var(--soft);cursor:pointer;user-select:none;transition:background .15s ease-out}
+:where(.sb-brand,.sb-find,.sb-tools) :where(i,.sb-zoom):hover,.sb-find button:hover{color:var(--go);background:rgb(0 109 235/.14)}
+.sb-side :focus-visible{outline:2px solid var(--go);outline-offset:2px}
+.sb-brand{display:flex;align-items:center;gap:9px;flex:none;height:42px;margin:16px 12px;padding-left:8px}.sb-brand b{margin-right:auto;font-size:14px}.sb-brand i{width:32px;height:32px}
+.sb-find{display:flex;align-items:center;gap:2px;flex:none;height:32px;margin:0 12px;padding:2px;border-radius:6px;box-shadow:inset 0 0 0 1px #d9e5f2;color:var(--soft)}
+.sb-find:has(input:focus){background:#f6f9fc;outline:2px solid var(--go);outline-offset:2px}
+.sb-find label{display:flex;align-items:center;flex:1;min-width:0;height:28px;padding-left:7px}.sb-find label svg{flex:none;margin-right:7px}
+.sb-find input{flex:1;min-width:0;height:100%;padding:0;border:0;background:none;color:var(--ink);font-size:13px;appearance:none}.sb-find input::placeholder{color:var(--soft);opacity:1}.sb-find input:focus{outline:0}
+.sb-find kbd{margin:6px 3px 5px 5px;padding:0 2px;font:400 11px/16px "Nunito Sans",sans-serif;user-select:none}
+/* The list. A row is as wide as the search field, and the scrollbar gets the space next to it */
+.sb-tree{display:grid;grid-template-columns:calc(100cqw - 24px);align-content:start;flex:1;min-height:0;margin:16px 3px 20px 12px;overflow:hidden auto}
+.sb-tree::-webkit-scrollbar{width:6px;background:none}.sb-tree::-webkit-scrollbar-thumb{border-radius:6px}.sb-tree:hover::-webkit-scrollbar-thumb{background:rgb(92 101 112/.5)}
+@supports not selector(::-webkit-scrollbar){.sb-tree{scrollbar-width:thin;scrollbar-color:transparent transparent}.sb-tree:hover{scrollbar-color:rgb(92 101 112/.5) transparent}}
+/* A group's name stays in view while its stories scroll, and the end of the list fades out */
+.sb-row[data-nodetype=root]{position:sticky;top:0;z-index:1;background:var(--side)}
+.sb-side::after{content:"";position:absolute;inset:auto 3px 20px 12px;height:16px;background:linear-gradient(to top,var(--side),transparent);pointer-events:none}
+.sb-row:not([data-nodetype=root]){position:relative}
+.sb-row button{display:flex;align-items:center;gap:6px;width:100%;height:28px;padding:0 0 0 27px;border:0;border-radius:4px;background:none;text-align:left;cursor:pointer}
+.sb-row svg{flex:none;color:var(--go)}.sb-row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-row .sb-chevron{margin:3px;color:inherit;transition:rotate .1s ease-out}.sb-chevron[data-open]{rotate:90deg}
+.sb-row[data-nodetype=root] button{padding-left:7px;color:var(--soft)}.sb-row:not([data-nodetype=root])+[data-nodetype=root]{margin-top:14px}
+.sb-row[data-nodetype=component] .sb-chevron,.sb-row .sb-dots{display:none}
+.sb-row[data-nodetype=story] button{padding-left:47px}.sb-row[data-nodetype=story] svg{color:#37d5d3}
+/* Lines from a group to what is in it. The outer one shows while the list is in use */
+.sb-row:not([data-nodetype=root]) button::after,.sb-row[data-nodetype=story] button::before{content:"";position:absolute;inset-block:0;left:33px;width:1px;background:var(--edge)}
+.sb-row button::after{left:13px!important;opacity:0;transition:opacity .15s}.sb-tree:is(:hover,:has(:focus-visible)) .sb-row button::after{opacity:1}
+.sb-row button:is(:hover,:focus-visible){color:#005cc7;background:#dbecff}
+.sb-row button:is(:hover,:focus-visible) svg{color:inherit}
+.sb-row button:is(:hover,:focus-visible)::before,.sb-row button:is(:hover,:focus-visible)::after{background:rgb(0 109 235/.48)}
+.sb-row[data-nodetype=component] button:is(:hover,:focus-visible) svg:first-child{display:none}.sb-row button:is(:hover,:focus-visible) svg:is(.sb-chevron,.sb-dots){display:block}
+.sb-row button .sb-dots{margin-right:7px;color:var(--soft)!important}
+.sb-row button:focus-visible{outline:0;box-shadow:inset 0 0 0 2px var(--go),inset 0 0 0 4px #f6f9fc}
+.sb-row[data-on] button{color:#fff!important;font-weight:700;background:var(--go)!important}.sb-row[data-on] svg{color:#fff!important}.sb-row[data-on] button:hover{border-radius:4px 0 0 4px}
+/* What the search field finds */
+.sb-tree ol{margin:0;padding:0;list-style:none}
+.sb-tree li{display:flex;align-items:flex-start;gap:6px;padding:7px 8px;border-radius:4px;cursor:pointer}.sb-tree li:is(:hover,[aria-selected=true]){background:#dbecff}
+.sb-tree li svg{flex:none;margin-top:2px;color:var(--go)}.sb-tree li svg[data-kind=story]{color:#37d5d3}
+.sb-tree li div{flex:1;min-width:0}.sb-tree li small{display:block;font-size:11px}.sb-tree li small span+span::before{content:" / "}
+.sb-tree mark{background:none;color:var(--go)}
+.sb-seen{display:flex;align-items:center;height:28px;margin-bottom:4px;color:var(--soft);font-size:11px;font-weight:700;letter-spacing:1.76px;text-transform:uppercase}
+.sb-none{padding:20px 0;color:var(--soft);font-size:12px;line-height:18px;text-align:center}.sb-none b{display:block;margin-bottom:4px;color:var(--ink);font-size:14px}
 .sb-close,.sb-menu{display:none}
 .sb-main{position:relative;min-width:0;overflow:hidden}
 /* One story on its own */
 .sb-preview{position:absolute;inset:0;display:flex;flex-direction:column}.sb-preview iframe{flex:1;width:100%;border:0;background:#fff}.sb-preview>p{margin:auto}
-.sb-tools{display:flex;align-items:center;gap:6px;flex:none;height:40px;padding:0 10px;border-bottom:1px solid var(--edge);color:var(--soft);font-size:12px}
-.sb-tools i{display:grid;place-items:center;width:28px;height:28px}.sb-tools button:hover{color:var(--go)!important;background:rgb(0 109 235/.09)!important}.sb-tools span{flex:1}.sb-tools b{padding:0 7px}
+.sb-tools{display:flex;align-items:center;gap:6px;flex:none;height:40px;padding:0 10px;box-shadow:inset 0 -1px var(--edge);color:var(--soft);font-size:12px}
+.sb-tools span{flex:1}.sb-tools .sb-zoom{width:auto;min-width:48px;padding:0 7px;line-height:12px}
 
 /* A page scrolls past the canvas until somebody zooms in on it */
 .host .jc-canvas{touch-action:pan-y}:is(.host[data-close] .jc-canvas,.host .jc-port){touch-action:none}
@@ -73,10 +108,10 @@
   .host{height:clamp(500px,100svh - 190px,700px)}
   .sb{grid-template:minmax(0,1fr) 48px/minmax(0,1fr);overflow:hidden}
   .sb-menu{display:flex;align-items:center;gap:10px;grid-row:2;padding:0 16px;border:0;border-top:1px solid var(--edge);background:#fff;color:var(--soft);font-weight:600!important;cursor:pointer}
-  .sb-side{position:absolute;inset:auto 0 0;z-index:9;height:min(560px,92%);border:0;border-radius:14px 14px 0 0;overflow:hidden;translate:0 100%;visibility:hidden;transition:translate .28s var(--out),visibility 0s .28s}
+  .sb{--side:#fff}.sb-side{position:absolute;inset:auto 0 0;z-index:9;height:min(560px,92%);border:0;border-radius:14px 14px 0 0;overflow:hidden;translate:0 100%;visibility:hidden;transition:translate .28s var(--out),visibility 0s .28s}
   [data-sheet] .sb-side{translate:0 0;visibility:visible;transition:translate .28s var(--out)}
   .sb-veil{position:absolute;inset:0;z-index:8;background:rgb(13 59 51/.4)}
-  .sb-brand{padding-right:0}.sb-brand svg:not(button svg){display:none}.sb-close{display:grid;place-items:center;width:40px;height:40px;border:0;background:none;cursor:pointer}
+  .sb-brand i{display:none}.sb-close{display:grid;place-items:center;width:40px;height:40px;border:0;background:none;cursor:pointer}
   .sb-tools>:is(i,b,span){display:none}
 }
 @media(max-width:900px){                           /* the steps scroll away, what to do next stays */

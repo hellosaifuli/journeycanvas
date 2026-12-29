@@ -64,7 +64,9 @@ JC.lines = (cv, build, { wait = false, area = cv.parentElement, colours = COLOUR
     if (after && !still && joinAt && now - joinAt > 1900) { after(c, now - joinAt - 1900, T); live = true; }
     busy = live; if (live && on) raf = requestAnimationFrame(frame);
   }
-  new ResizeObserver(() => size()).observe(cv); size();
+  const begin = () => { new ResizeObserver(() => size()).observe(cv); size(); };
+  /* Measuring the letters takes a while, so a line further down waits until it is nearly in view */
+  if (wait && !still) new IntersectionObserver(([e], o) => { if (e.isIntersecting) { o.disconnect(); begin(); } }, { rootMargin: '100% 0px' }).observe(cv); else begin();
   const api = { join() { if (!joinAt) { joinAt = still ? 1 : performance.now(); kick(); } }, redo: () => size(true), get done() { return !busy; } };
   if (still) return api;
   new IntersectionObserver(([e]) => { on = e.isIntersecting; if (on) kick(); }).observe(cv);

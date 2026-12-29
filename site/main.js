@@ -1,12 +1,9 @@
 {
 const $ = id => document.getElementById(id);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const icon = n => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 /* Run once, when enough of an element has scrolled into view */
 const seen = (el, fn, at = .45) => { const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) { o.disconnect(); fn(); } }, { threshold: at }); o.observe(el); };
-
-const esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 
 /* ---------- What changes ---------- */
 const img = name => `<img class="shot" src="demo/${name}.webp" width="468" height="832" alt="" loading="lazy">`;
@@ -20,11 +17,7 @@ const art = [
   /* the coded screen, with a comment on it and a yes */
   `<div class="phone crop">${img('event')}</div><span class="vpin pop" style="--x:42px;--y:44px;--d:0">1</span><span class="stamp pop" style="--d:2">Approved</span>`
 ];
-$('shifts').innerHTML = [
-  ['You drew the prototype in Figma, by hand.', 'AI makes many versions, from your design system’s components.', ['pencil']],
-  ['Clients and stakeholders clicked through a preview.', 'People play the coded screens, and see which ones are missing.', ['mail']],
-  ['The design was approved. Then it was built again in code.', 'People comment on and approve the screens you’re about to ship.', ['replay']]
-].map(([a, b, ics], i) => `<div class="shift"><div class="old"><div class="ics">${ics.map(icon).join('')}</div><p>${a}</p></div><div class="line" aria-hidden="true"></div><div class="new"><div class="pic" aria-hidden="true">${art[i]}</div><p>${b}</p></div></div>`).join('');
+document.querySelectorAll('#shifts .pic').forEach((pic, i) => { pic.innerHTML = art[i]; });   // the words are in index.html
 if (!still) document.querySelectorAll('.shift').forEach(row => { row.classList.add('wait'); seen(row, () => { row.classList.replace('wait', 'go'); }, .6); });
 
 /* ---------- The agent loop, played card by card ---------- */
@@ -43,7 +36,7 @@ else {
 }
 
 /* ---------- What the demo window (demo.js) and the hero (hero.js) use ---------- */
-window.JC = { $, still, icon, wait, seen, esc };
+window.JC = { $, still, wait, seen };
 
 /* The bar at the top gets a ground once the page moves */
 const nav = document.querySelector('.nav'), stick = () => nav.classList.toggle('stuck', scrollY > 8);

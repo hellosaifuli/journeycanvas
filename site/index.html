@@ -14,10 +14,13 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d3b33'/%3E%3Cg fill='none' stroke-width='4'%3E%3Cpath d='M4 9h10a7 7 0 0 1 7 7v12' stroke='%23ff6fae'/%3E%3Cpath d='M4 13h10a3 3 0 0 1 3 3v12' stroke='%23ffc933'/%3E%3Cpath d='M4 5h10a11 11 0 0 1 11 11v12' stroke='%233d8bff'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Parkinsans:wght@400..800&family=Nunito+Sans:wght@400;600;700;800&family=Shantell+Sans:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Parkinsans:wght@400..800&family=Nunito+Sans:wght@400;600;700;800&display=swap">
+<!-- The handwriting is only for “What happens if it’s sold out?”, so only those letters are loaded. Other words need them added to text= -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shantell+Sans:wght@500&text=%20%3FWadefhilnopstu%E2%80%99&display=swap">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="demo.css">
 <link rel="stylesheet" href="agents.css">
+<noscript><style>#crew,#big,#line,.art,.deck,.steps,.now,.again,.pic{display:none!important}.new{grid-template-columns:minmax(0,1fr)!important}.new p{padding-block:34px!important}#sb{height:auto!important;padding:20px 24px}</style></noscript>
 </head>
 <body>
 <!-- Icons drawn for this site: ink line with a colour block printed slightly off register -->
@@ -29,19 +32,11 @@
 <symbol id="i-agent" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="6.5" width="17" height="15" rx="2.5" fill="var(--tone,#ffc933)" stroke="none"/><rect x="2.5" y="4" width="18" height="15.5" rx="2.5"/><path d="M6.5 9l3 2.75-3 2.75M12 14.5h4.5"/></g></symbol>
 <symbol id="i-pull" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="19" r="3" fill="var(--tone,#ffc933)" stroke="none"/><circle cx="19" cy="19" r="3" fill="var(--tone,#ffc933)" stroke="none"/><circle cx="6" cy="5.5" r="2.7"/><circle cx="6" cy="18.5" r="2.7"/><circle cx="18" cy="18.5" r="2.7"/><path d="M6 8.2v7.6M18 15.8V9.5a4 4 0 0 0-4-4h-2M14.5 2.7l-2.8 2.8 2.8 2.8"/></g></symbol>
 <symbol id="i-stamp" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15h15.5v5H6z" fill="var(--tone,#ffc933)" stroke="none"/><path d="M9.5 13.5c.9-2.3-1.2-3.6-1.2-6.1a3.7 3.7 0 0 1 7.4 0c0 2.5-2.1 3.8-1.2 6.1"/><rect x="3.5" y="13.5" width="17" height="4.5" rx="1.5"/><path d="M5 21.5h14"/></g></symbol>
-<symbol id="i-file" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5h13v17H7z" fill="var(--tone,#ffc933)" stroke="none"/><path d="M13.5 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-11z"/><path d="M13.5 2.5v6h6"/></g></symbol>
 <symbol id="i-folder" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h17v13H5z" fill="var(--tone,#ffc933)" stroke="none"/><path d="M2.5 18V6a2 2 0 0 1 2-2H9l2.3 2.8h8.2a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2z"/></g></symbol>
 <symbol id="i-compare" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5h9.5v14H12z" fill="var(--tone,#ffc933)" stroke="none"/><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M12 2.5v19"/></g></symbol>
 <symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="13.5" r="8.5" fill="var(--tone,#ffc933)" stroke="none"/><circle cx="12" cy="12" r="9"/><path d="M12 6.8V12l3.6 2.2"/></g></symbol>
-<symbol id="i-key" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.5" cy="16.5" r="4.6" fill="var(--tone,#ffc933)" stroke="none"/><circle cx="8" cy="15.5" r="5"/><path d="M11.6 11.9L20.5 3M15.8 7.7l3.4 3.4"/></g></symbol>
-<symbol id="i-people" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="9.5" r="3.7" fill="var(--tone,#ffc933)" stroke="none"/><circle cx="9" cy="8" r="3.7"/><path d="M2.5 20.5c0-4 2.8-6.3 6.5-6.3s6.5 2.3 6.5 6.3M15.7 4.6a3.7 3.7 0 0 1 0 6.8M18 14.8c2.2.8 3.5 2.8 3.5 5.7"/></g></symbol>
-<symbol id="i-export" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14h15v8H6z" fill="var(--tone,#ffc933)" stroke="none"/><path d="M12 15.5V3M7.5 7.5L12 3l4.5 4.5M4 13.5v5a2.5 2.5 0 0 0 2.5 2.5h11a2.5 2.5 0 0 0 2.5-2.5v-5"/></g></symbol>
 <symbol id="i-stack" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 5l9 4.8-9 4.8-9-4.8z" fill="var(--tone,#ffc933)" stroke="none"/><path d="M12 3l9.5 5L12 13 2.5 8z"/><path d="M2.5 13l9.5 5 9.5-5"/></g></symbol>
-<symbol id="i-gift" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13h15v9H6z" fill="var(--tone,#ffc933)" stroke="none"/><rect x="2.5" y="7.5" width="19" height="4.5" rx="1.2"/><path d="M4.5 12v7a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M12 7.5V21M12 7.5C8 7.5 6.6 5.900 7.400 4.300 8.600 2 12 4 12 7.5zM12 7.500c4 0 5.400-1.600 4.600-3.200C15.400 2 12 4 12 7.500z"/></g></symbol>
-<symbol id="i-route" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="19.500" r="2.800" fill="var(--tone,#ffc933)" stroke="none"/><circle cx="19.500" cy="6.500" r="2.800" fill="var(--tone,#ffc933)" stroke="none"/><circle cx="5.500" cy="18.500" r="2.800"/><circle cx="18.500" cy="5.500" r="2.800"/><path d="M8.300 18.500H16a3.250 3.250 0 0 0 0-6.500H8a3.250 3.250 0 0 1 0-6.500h7.700"/></g></symbol>
-<symbol id="i-tag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6h8l8 8-8 8-8-8z" fill="var(--tone,#ffc933)" stroke="none"/><path d="M3 11.200V5a2 2 0 0 1 2-2h6.200a2 2 0 0 1 1.400.6l7.800 7.800a2 2 0 0 1 0 2.800l-6.200 6.200a2 2 0 0 1-2.800 0L3.600 12.600a2 2 0 0 1-.6-1.400z"/><circle cx="7.700" cy="7.700" r="1.300"/></g></symbol>
 <symbol id="i-pencil" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21l1.500-5L18 5.500l4 4L11.500 20z" fill="var(--tone,#ffc933)" stroke="none"/><path d="M3.500 20.500l1.200-5L16 4.200a2 2 0 0 1 2.800 0l1 1a2 2 0 0 1 0 2.800L8.500 19.300z"/><path d="M13.500 6.700l3.800 3.800"/></g></symbol>
-<symbol id="i-alert" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13.500 6l9 15.500h-18z" fill="var(--tone,#ffc933)" stroke="none"/><path d="M10.700 4a1.500 1.500 0 0 1 2.600 0l8 14a1.500 1.500 0 0 1-1.300 2.300H4A1.500 1.500 0 0 1 2.700 18z"/><path d="M12 9.500v4.200M12 16.900v.1"/></g></symbol>
 <symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7.500h17v13H5z" fill="var(--tone,#ffc933)" stroke="none"/><rect x="2.500" y="5" width="19" height="14" rx="2.500"/><path d="M3.500 7l8.500 6.300L20.500 7"/></g></symbol>
 <symbol id="i-canvas" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="8" height="8" rx="2" fill="var(--tone,#ffc933)" stroke="none"/><rect x="2.500" y="3.500" width="7.500" height="7.500" rx="2"/><rect x="14" y="3.500" width="7.500" height="7.500" rx="2"/><rect x="14" y="14.500" width="7.500" height="6.500" rx="2" stroke-dasharray="2.600 2.200"/><path d="M10 7.250h4M17.750 11v3.500"/></g></symbol>
 <symbol id="i-replay" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.500v5h5"/><path d="M4.600 9.500A8.500 8.500 0 1 1 3.500 13.500"/></g></symbol>
@@ -105,7 +100,12 @@
 <section class="problem">
   <div class="wrap">
     <h2 class="say-big"><b>The prototype used to be a drawing.</b> Now it’s made of your own components.</h2>
-    <div class="shifts" id="shifts"></div>
+    <!-- main.js draws the pictures -->
+    <div class="shifts" id="shifts">
+      <div class="shift"><div class="old"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg><p>You drew the prototype in Figma, by hand.</p></div><div class="line" aria-hidden="true"></div><div class="new"><div class="pic" aria-hidden="true"></div><p>AI makes many versions, from your design system’s components.</p></div></div>
+      <div class="shift"><div class="old"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg><p>Clients and stakeholders clicked through a preview.</p></div><div class="line" aria-hidden="true"></div><div class="new"><div class="pic" aria-hidden="true"></div><p>People play the coded screens, and see which ones are missing.</p></div></div>
+      <div class="shift"><div class="old"><svg class="i" aria-hidden="true"><use href="#i-replay"/></svg><p>The design was approved. Then it was built again in code.</p></div><div class="line" aria-hidden="true"></div><div class="new"><div class="pic" aria-hidden="true"></div><p>People comment on and approve the screens you’re about to ship.</p></div></div>
+    </div>
   </div>
 </section>
 
@@ -113,21 +113,21 @@
   <div class="wrap">
     <div class="agent-head">
       <h2>Bring every AI agent you use. People still decide.</h2>
-      <div><p>Journey Canvas connects to Claude Code, and other agents that support MCP. They all work on the same journey, on the AI plans you already have.</p>
+      <div><p>Journey Canvas connects to Claude Code and other agents that support MCP. They all work on the same journey, on the AI plans you already have.</p>
       <p>They can draft journeys, find missing screens and work through comments, all in the free addon.</p></div>
     </div>
     <div id="crew"></div>
     <h3 class="loop-h">One comment, from question to approval</h3>
     <p class="loop-p">This is how client review will work. It’s planned for the Team plan, after the free addon.</p>
     <ol class="loop" id="loop">
-      <li><div class="vig v1"><div class="phone" aria-hidden="true"><img class="shot" src="demo/event.webp" width="468" height="832" alt="" draggable="false"></div><span class="vpin" aria-hidden="true">1</span><p class="say">What happens if it’s sold out?</p></div>
-        <h3><svg class="i" aria-hidden="true"><use href="#i-comment"/></svg>A client comments</h3><p>They pin the question to the event screen.</p></li>
+      <li><div class="vig v1"><div class="phone" aria-hidden="true"><img class="shot" src="demo/event.webp" width="468" height="832" alt="" loading="lazy" draggable="false"></div><span class="vpin" aria-hidden="true">1</span><p class="say">What happens if it’s sold out?</p></div>
+        <h4><svg class="i" aria-hidden="true"><use href="#i-comment"/></svg>A client comments</h4><p>They pin the question to the event screen.</p></li>
       <li><div class="vig v2" aria-hidden="true"><p>Reading comment 1</p><p>Event has no sold out screen</p><p>Drafting “Sold out”</p><p class="y">Ready to review</p></div>
-        <h3><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg>Your agent suggests a fix</h3><p>A sold out screen, built from your own components.</p></li>
+        <h4><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg>Your agent suggests a fix</h4><p>A sold out screen, built from your own components.</p></li>
       <li><div class="vig v3" aria-hidden="true"><div class="before"><span>No screen</span></div><div class="after"><div class="phone"><img class="shot" src="demo/sold-out.webp" width="468" height="832" alt="" draggable="false"></div></div><span class="wipe"></span></div>
-        <h3><svg class="i" aria-hidden="true"><use href="#i-pull"/></svg>A developer says yes</h3><p>The change goes into a pull request, with before and after.</p></li>
-      <li><div class="vig v4" aria-hidden="true"><span class="n"><img class="shot" src="demo/explore.webp" width="468" height="832" alt="" draggable="false"></span><span class="n"><img class="shot" src="demo/search.webp" width="468" height="832" alt="" draggable="false"></span><span class="n"><img class="shot" src="demo/event.webp" width="468" height="832" alt="" draggable="false"></span><span class="stamp">Approved</span></div>
-        <h3><svg class="i" aria-hidden="true"><use href="#i-stamp"/></svg>The client approves</h3><p>They open the same link and see the new version.</p></li>
+        <h4><svg class="i" aria-hidden="true"><use href="#i-pull"/></svg>A developer says yes</h4><p>The change goes into a pull request, with before and after.</p></li>
+      <li><div class="vig v4" aria-hidden="true"><span class="n"><img class="shot" src="demo/explore.webp" width="468" height="832" alt="" loading="lazy" draggable="false"></span><span class="n"><img class="shot" src="demo/search.webp" width="468" height="832" alt="" loading="lazy" draggable="false"></span><span class="n"><img class="shot" src="demo/event.webp" width="468" height="832" alt="" loading="lazy" draggable="false"></span><span class="stamp">Approved</span></div>
+        <h4><svg class="i" aria-hidden="true"><use href="#i-stamp"/></svg>The client approves</h4><p>They open the same link and see the new version.</p></li>
     </ol>
     <div class="rule">
       <span class="cut" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg><span class="gapline"><svg class="i" aria-hidden="true"><use href="#i-cross"/></svg></span><svg class="i" aria-hidden="true"><use href="#i-stamp"/></svg></span>
@@ -158,11 +158,11 @@
       <p>We used to prototype in Figma, then get the design approved. Now we start in Storybook, with AI and our design system. That’s why I’m making Journey Canvas.</p>
     </div>
     <div class="qs">
-      <details open><summary>Can I use it today?</summary><p>Not yet. The free addon is built and being tested, but it isn’t on npm. Until then you can try the demo on this page. Review links for clients come after the addon.</p></details>
+      <details open><summary>Can I use it today?</summary><p>Not yet. The free addon is built and being tested, but it isn’t on npm. For now, you can try the demo on this page. Review links for clients come after the addon.</p></details>
       <details><summary>What do I need to have in place?</summary><p>A React project on Storybook 10.6 or newer, and Node 20.19 or newer. It’s tested with Vite. Whole screens work best, so if you only have buttons and inputs in there, add a story for each page first.</p></details>
       <details><summary>Do I still need Figma?</summary><p>Yes, for a new look, or for parts your design system doesn’t have yet. When the parts exist, prototype with them, so people approve the screens you’re about to ship.</p></details>
       <details><summary>We use Chromatic. Do we need both?</summary><p>They overlap a little. Chromatic checks how your stories look when the code changes, and reviewers can comment and approve there. Journey Canvas is about the path between screens: how they join up, what’s missing, and approval for the whole journey.</p></details>
-      <details><summary>Does my code leave my computer?</summary><p>The free addon runs on your computer and saves each journey as a file in your repo. Review links, when they come, will store the built screens you choose to publish, and you can put a password on a link. If you connect an AI agent, that agent’s own terms apply.</p></details>
+      <details><summary>Does my code leave my computer?</summary><p>The free addon runs on your computer and saves each journey as a file in your repo. Review links, when they come, will store the built screens you choose to publish, and you’ll be able to put a password on a link. If you connect an AI agent, that agent’s own terms apply.</p></details>
     </div>
   </div>
 </section>
