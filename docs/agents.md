@@ -11,7 +11,7 @@ It works with Claude Code, Cursor, VS Code Copilot, Codex, Gemini CLI, Antigravi
 
 ## Set it up
 
-Do this once per project. All of these setups live in a file inside your project, so you can commit it and your team gets it too. If the file already exists, add the `journey-canvas` part next to what is there.
+Do this once per project. All of these setups live in a file inside your project, so you can commit it and your team gets it too. (Some templates tell git to ignore the `.vscode` folder. Then add the line `!.vscode/mcp.json` to `.gitignore`.) If the file already exists, add the `journey-canvas` part next to what is there.
 
 ### Claude Code
 

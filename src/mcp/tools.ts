@@ -1,10 +1,10 @@
 /** The tools that agents call. Each one answers with short text for the model and the same facts as data. */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { SIZES, STATES, approvalStatus, exitsOf, findGaps, gapText, orList, screenName, stateOf } from '../journey';
+import { SIZES, STATES, approvalStatus, exitsOf, findGaps, gapText, holderOf, orList, screenName, stateOf } from '../journey';
 import type { Comment, Gap, Journey, Prints, Reply, Screen, Size, State, Stories } from '../journey';
-import { changeJourney, createJourney, fingerprints, listJourneys } from '../store';
-import { draftPatch, editPatch, holderOf, withReply } from './changes';
+import { changeJourney, createJourney, fingerprints, listJourneys, removeAgentNote, writeAgentNote } from '../store';
+import { draftPatch, editPatch, withReply } from './changes';
 import { fetchStories, findProject } from './project';
 import type { Options } from './project';
 
@@ -65,6 +65,14 @@ function approvalText(j: Journey, prints: Prints, stories: Stories): string[] {
 export function addTools(server: McpServer, options: Options, me: () => string) {
   const dirOf = () => findProject(options).dir;
   const getStories = () => fetchStories(findProject(options), options.url);
+  /** Shows this agent's name on the canvas, at the comment or the screen it is working on. */
+  const show = (slug: string, on: { screen?: string; comment?: string }) => {
+    const { root } = findProject(options);
+    if (!noted) process.once('exit', () => removeAgentNote(root));
+    noted = true;
+    writeAgentNote(root, { name: me(), slug, ...on });
+  };
+  let noted = false;
   /** For tools that still have something to say when Storybook isn't running. */
   const tryStories = async () => {
     try { return { stories: await getStories(), offline: undefined }; } catch (e) { return { stories: {} as Stories, offline: (e as Error).message }; }
@@ -123,7 +131,9 @@ export function addTools(server: McpServer, options: Options, me: () => string) 
       if (!c) throw new Error(`There is no comment ${quote(id)} in "${slug}". It may have been deleted. Call list_comments for the ones that are there.`);
       return { comments: { [id]: next(c) } };
     });
-    return { journey, comment: journey.comments.find((o) => o.id === id)! };
+    const comment = journey.comments.find((o) => o.id === id)!;
+    show(slug, { comment: id, screen: comment.screen });
+    return { journey, comment };
   };
   const leaveIfTaken = (slug: string, c: Comment) => {
     const holder = holderOf(c);
@@ -248,6 +258,7 @@ export function addTools(server: McpServer, options: Options, me: () => string) 
     const { size, patch, ids } = draftPatch(input, stories);
     const twin = Object.entries(listJourneys(dirOf()).journeys).find(([, j]) => j.name.toLowerCase() === input.name.toLowerCase())?.[0];
     const { slug, journey } = createJourney(dirOf(), input.name, size, patch);
+    show(slug, { screen: journey.screens.at(-1)?.id });
     const gaps = findGaps(journey, stories).map(gapFacts);
     const text = [
       `Created ${quote(journey.name)} (${slug}) with ${plural(journey.screens.length, 'screen')} and ${plural(journey.links.length, 'connection')}. It is on the Journey Canvas page in Storybook now.`,
@@ -286,6 +297,8 @@ export function addTools(server: McpServer, options: Options, me: () => string) 
       ids = edit.ids;
       return edit.patch;
     });
+    const touched = [...Object.values(ids), ...[...(input.use_story ?? []), ...(input.not_needed ?? [])].map((c) => c.screen), ...(input.connect ?? []).map((c) => ids[c.to] ?? c.to)];
+    show(slug, { screen: touched.find((id) => journey.screens.some((s) => s.id === id)) });
     // Without Storybook every story would look like it is gone.
     const gaps = offline ? undefined : findGaps(journey, stories).map(gapFacts);
     const [approval] = approvals([journey], stories, offline);
@@ -308,9 +321,9 @@ export function addTools(server: McpServer, options: Options, me: () => string) 
     const journeys = journey === undefined ? listJourneys(dirOf()).journeys : { [journey]: open(journey) };
     const stories = await getStories();
     const rows = Object.entries(journeys).map(([slug, j]) => ({ slug, name: j.name, gaps: findGaps(j, stories).map(gapFacts) }));
-    const total = rows.reduce((n, r) => n + r.gaps.length, 0);
+    const total = rows.reduce((n, r) => n + r.gaps.length, 0), ideas = rows.flatMap((r) => r.gaps).filter((g) => g.kind === 'states').length;
     const text = [
-      total ? `${plural(total, 'gap')}.` : rows.length ? 'No gaps.' : 'There are no journeys yet. Make one with draft_journey.',
+      total ? `${plural(total, 'gap')}.${ideas ? ` ${ideas === total ? 'All' : ideas} of them ${ideas === 1 ? 'is a suggestion' : 'are suggestions'}, for states that have no story. The canvas doesn't count those.` : ''}` : rows.length ? 'No gaps.' : 'There are no journeys yet. Make one with draft_journey.',
       ...rows.filter((r) => r.gaps.length).flatMap((r) => [`${quote(r.name)} (${r.slug}):`, ...r.gaps.map((g) => `- ${g.screen}: ${g.text}${g.kind === 'unused' ? ` Add ${g.story} with edit_journey.` : ''}`)]),
     ];
     return answer(text, { total, journeys: rows });

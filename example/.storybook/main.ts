@@ -5,4 +5,5 @@ export default defineMain({
   stories: ['../src/**/*.stories.tsx'],
   addons: ['storybook-addon-journey-canvas'],
   core: { disableTelemetry: true },
+  features: { sidebarOnboardingChecklist: false },
 });

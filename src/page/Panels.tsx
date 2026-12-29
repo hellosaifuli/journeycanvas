@@ -1,0 +1,227 @@
+/** The boxes on the right: what's missing, comments, approval and AI agents. Adding screens has its own file. */
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { AlertIcon, BookmarkHollowIcon, BranchIcon, CheckIcon, ChevronSmallDownIcon, ChevronSmallRightIcon, CloseIcon, CopyIcon } from './icons';
+import { AGENTS, STARTERS } from '../agents';
+import { STATES, approvalStatus, freeSpot, holderOf, newId, orList, screenName } from '../journey';
+import type { Comment, Gap, Journey, Patch, Prints, Reply, Screen, State, Stories } from '../journey';
+import { Button, Copy, arrows, copyText, many, when } from './bits';
+import type { Pin } from './Canvas';
+
+export type PanelName = 'add' | 'fix' | 'comments' | 'approval' | 'agents';
+
+export function Panel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <aside className="jc-panel" aria-label={title} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <header><h2>{title}</h2><Button icon={<CloseIcon size={11} />} aria-label={`Close ${title.toLowerCase()}`} onClick={onClose} /></header>
+      <div className="jc-panel-body" onKeyDown={arrows}>{children}</div>
+    </aside>
+  );
+}
+
+/* ---------- Missing ---------- */
+
+type Why = 'missing' | 'alone' | 'state';
+const ICONS = { missing: AlertIcon, alone: BranchIcon, state: BookmarkHollowIcon };
+
+/** One thing to look at: an icon, a name, a few words on why, and what to do about it. */
+const Item = ({ kind, name, why, children }: { kind: Why; name: ReactNode; why: string; children?: ReactNode }) => {
+  const Icon = ICONS[kind];
+  return <div className="jc-item"><span className="jc-tile" data-kind={kind}><Icon size={14} /></span><p>{name}<small>{why}</small></p>{children}</div>;
+};
+
+const Skip = ({ name, onClick }: { name: string; onClick: () => void }) => <Button className="jc-skip" icon={<CloseIcon size={9} />} aria-label={`${name} isn’t needed`} title="Not needed" onClick={onClick} />;
+
+export function Fix({ gaps, journey: j, stories, readOnly, onEdit, onShow, onPickStory }: { gaps: Gap[]; journey: Journey; stories: Stories; readOnly: boolean; onEdit: (p: Patch) => void; onShow: (screen: string) => void; onPickStory: (screen: string) => void }) {
+  const [more, setMore] = useState(false);
+  const at = (id: string) => j.screens.find((s) => s.id === id)!;
+  const beside = (screen: Screen, add: Pick<Screen, 'story' | 'missing'>) => {
+    const id = newId(), link = newId();
+    onEdit({ screens: { [id]: { id, ...freeSpot(j, screen.size ?? j.size, screen), size: screen.size, ...add } }, links: { [link]: { id: link, from: screen.id, to: id } } });
+    // The new card has to be on the canvas before it can be shown.
+    setTimeout(() => onShow(id), 60);
+  };
+  const skip = (screen: Screen, states: State[]) => onEdit({ screens: { [screen.id]: { ...screen, skip: [...new Set([...(screen.skip ?? []), ...states])] } } });
+
+  if (!j.screens.length) return <p className="jc-hint">Add a few screens first.</p>;
+
+  // A state that no story covers is only an idea, so those stay folded away.
+  const ideas = gaps.filter((g) => g.kind === 'states'), skipped = j.screens.filter((s) => s.skip?.length);
+  const sure = gaps.filter((g) => g.kind !== 'states');
+
+  return (
+    <>
+      {!sure.length && <p className="jc-ok"><CheckIcon size={12} /> Nothing is missing</p>}
+      {sure.map((g) => {
+        const show = <Button kind="line" onClick={() => onShow(g.screen)}>Show</Button>;
+        if (g.kind === 'missing') return <Item key={g.screen} kind="missing" name={g.name} why="Not built yet">{show}</Item>;
+        if (g.kind === 'alone') return <Item key={`${g.screen} alone`} kind="alone" name={g.name} why="Not connected">{show}</Item>;
+        if (g.kind === 'gone') return <Item key={g.screen} kind="missing" name={g.name} why="Its story is gone">{readOnly ? show : <Button kind="line" onClick={() => onPickStory(g.screen)}>Replace</Button>}</Item>;
+        if (g.kind !== 'unused') return null;
+        const name = `${g.name}, ${g.state}`;
+        return (
+          <Item key={`${g.screen} ${g.state}`} kind="state" name={name} why="Not in this journey">
+            {!readOnly && <><Skip name={name} onClick={() => skip(at(g.screen), [g.state])} /><Button kind="line" onClick={() => beside(at(g.screen), { story: g.story })}>Add</Button></>}
+          </Item>
+        );
+      })}
+      {!readOnly && ideas.length + skipped.length > 0 && (
+        <section className="jc-ideas">
+          <Button className="jc-fold" icon={more ? <ChevronSmallDownIcon size={8} /> : <ChevronSmallRightIcon size={8} />} aria-expanded={more} onClick={() => setMore(!more)}>States without a story</Button>
+          {more && ideas.map((g) => g.kind === 'states' && (
+            <div key={g.screen} className="jc-idea">
+              <p>{g.name}</p>
+              {g.states.map((state) => <button key={state} type="button" className="jc-chip" title="Plan this screen" onClick={() => beside(at(g.screen), { missing: `${g.name}, ${STATES[state].label}` })}>{state}</button>)}
+              <Skip name={`${g.name}, ${orList(g.states)}`} onClick={() => skip(at(g.screen), g.states)} />
+            </div>
+          ))}
+          {more && skipped.map((s) => <div key={s.id} className="jc-idea" data-off><p>{screenName(s, stories)}, {orList(s.skip!)}</p><Button onClick={() => onEdit({ screens: { [s.id]: { ...s, skip: undefined } } })}>Undo</Button></div>)}
+        </section>
+      )}
+    </>
+  );
+}
+
+/* ---------- Comments ---------- */
+
+const Who = ({ by, agent, at, on }: { by: string; agent?: boolean; at: string; on?: string }) => <p className="jc-who"><b>{by}</b>{agent && <i className="jc-ai">AI</i>}{on && <span>{on}</span>}<time dateTime={at}>{when(at)}</time></p>;
+
+function Write({ placeholder, send, onSend, onCancel, focus }: { placeholder: string; send: string; onSend: (text: string) => void; onCancel?: () => void; focus?: boolean }) {
+  const [text, setText] = useState('');
+  const go = () => { if (text.trim()) { onSend(text.trim()); setText(''); } };
+  return (
+    <form className="jc-write" onSubmit={(e) => { e.preventDefault(); go(); }}>
+      <textarea autoFocus={focus} rows={focus ? 3 : 1} value={text} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go(); }
+        if (e.key === 'Escape' && onCancel) { e.stopPropagation(); onCancel(); }
+      }} />
+      {(text || focus) && <div className="jc-acts"><Button kind="solid" type="submit" disabled={!text.trim()}>{send}</Button>{onCancel && <Button onClick={onCancel}>Cancel</Button>}</div>}
+    </form>
+  );
+}
+
+/** Asked once, of a colleague who opens this Storybook from another computer. */
+function YourName({ onName }: { onName: (name: string) => void }) {
+  const [text, setText] = useState('');
+  const save = () => { if (text.trim()) onName(text); };
+  return <label className="jc-field"><span>Your name</span><input value={text} autoComplete="name" onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} /></label>;
+}
+
+export function Comments({ journey: j, stories, user, onName, readOnly, active, draftPin, onActive, onEdit, onPosted, onCancel, onStart, onShow }: {
+  journey: Journey; stories: Stories; user: string; onName: (name: string) => void; readOnly: boolean; active?: string; draftPin?: Pin;
+  onActive: (id: string) => void; onEdit: (p: Patch) => void; onPosted: (id: string) => void; onCancel: () => void; onStart: () => void; onShow: (screen: string) => void;
+}) {
+  const [all, setAll] = useState(false);
+  const open = j.comments.filter((c) => !c.done), done = j.comments.filter((c) => c.done);
+  const refs = useRef(new Map<string, HTMLElement>());
+  useEffect(() => { if (active) refs.current.get(active)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [active]);
+  const name = (id: string) => { const s = j.screens.find((o) => o.id === id); return s ? screenName(s, stories) : ''; };
+  const sign = (text: string): Reply => ({ text, by: user || 'Someone', at: new Date().toISOString() });
+  const put = (c: Comment) => onEdit({ comments: { [c.id]: c } });
+
+  const thread = (c: Comment) => {
+    const holder = holderOf(c), number = j.comments.indexOf(c) + 1;
+    // The box to reply in only shows on the comment you're reading.
+    const on = c.id === active || (open.length === 1 && !c.done && !draftPin);
+    const read = () => { onActive(c.id); onShow(c.screen); };
+    return (
+      <article key={c.id} ref={(el) => { if (el) refs.current.set(c.id, el); }} className="jc-thread" data-on={on || undefined} data-done={!!c.done || undefined} onClick={(e) => { if (c.id !== active && !(e.target as Element).closest('button, textarea')) read(); }}>
+        <button type="button" className="jc-num" aria-label={`Comment ${number}, on ${name(c.screen)}`} aria-expanded={on} onClick={read}>{c.done ? <CheckIcon size={10} /> : number}</button>
+        <Who {...c} on={name(c.screen)} /><p>{c.text}</p>
+        {c.replies?.map((r, i) => <div key={i} className="jc-reply"><Who {...r} /><p>{r.text}</p></div>)}
+        {holder && <p className="jc-busy">{holder.by} is working on this</p>}
+        {on && !readOnly && !c.done && <Write placeholder="Reply" send="Reply" onSend={(text) => put({ ...c, replies: [...(c.replies ?? []), sign(text)] })} />}
+        {on && !readOnly && (
+          <div className="jc-acts jc-quiet">
+            {c.done ? <Button onClick={() => put({ ...c, done: undefined })}>Open again</Button> : <><Button onClick={() => put({ ...c, taken: undefined, done: { by: user || 'Someone', at: new Date().toISOString() } })}>Resolve</Button><Button onClick={() => onEdit({ comments: { [c.id]: null } })}>Delete</Button></>}
+          </div>
+        )}
+      </article>
+    );
+  };
+
+  return (
+    <>
+      {!user && !readOnly && <YourName onName={onName} />}
+      {draftPin && (
+        <div className="jc-thread" data-new>
+          <p className="jc-who"><b>{name(draftPin.screen)}</b></p>
+          <Write key={`${draftPin.screen}${draftPin.x}${draftPin.y}`} focus placeholder="What should change here?" send="Comment" onCancel={onCancel} onSend={(text) => {
+            const id = newId();
+            put({ id, ...draftPin, ...sign(text) });
+            onPosted(id);
+          }} />
+        </div>
+      )}
+      {open.map(thread)}
+      {!open.length && !draftPin && <p className="jc-hint">{done.length ? 'Every comment is resolved.' : 'No comments yet.'}</p>}
+      {!readOnly && !draftPin && <div><Button kind="line" onClick={onStart}>Comment on a screen</Button></div>}
+      {done.length > 0 && <section><Button className="jc-fold" icon={all ? <ChevronSmallDownIcon size={8} /> : <ChevronSmallRightIcon size={8} />} aria-expanded={all} onClick={() => setAll(!all)}>Resolved</Button></section>}
+      {all && done.map(thread)}
+    </>
+  );
+}
+
+/* ---------- Approval ---------- */
+
+export function Approval({ journey: j, stories, prints, gaps, user, onName, readOnly, onApprove, onWithdraw, onShow }: { journey: Journey; stories: Stories; prints: Prints; gaps: Gap[]; user: string; onName: (name: string) => void; readOnly: boolean; onApprove: () => Promise<unknown>; onWithdraw: (by: string) => void; onShow: (screen: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const list = approvalStatus(j, prints);
+  const mine = list.find((a) => a.by === user);
+  const open = j.comments.filter((c) => !c.done).length;
+  // The same number as on the Missing button.
+  const missing = gaps.filter((g) => g.kind !== 'states').length;
+  const left = [missing && `${many(missing, 'thing')} ${missing === 1 ? 'is' : 'are'} missing`, open && `${many(open, 'comment')} ${open === 1 ? 'is' : 'are'} open`].filter(Boolean);
+  const name = (id: string) => { const s = j.screens.find((o) => o.id === id); return s ? screenName(s, stories) : ''; };
+
+  return (
+    <>
+      {list.map((a) => (a.current ? (
+        <div key={a.by} className="jc-approval">
+          <p className="jc-ok" title={when(a.at)}><CheckIcon size={12} /> Approved by {a.by}</p>
+          {!readOnly && a.by === user && <Button kind="line" onClick={() => onWithdraw(a.by)}>Take back</Button>}
+        </div>
+      ) : (
+        <div key={a.by} className="jc-approval" data-old>
+          <p className="jc-warn">Changed since {a.by} approved it</p>
+          <p className="jc-changes">
+            {[...a.changed, ...a.added].map((id) => <button key={id} type="button" className="jc-chip" onClick={() => onShow(id)}>{name(id)}</button>)}
+            {a.removed > 0 && <span>{many(a.removed, 'screen')} removed</span>}
+            {a.linksChanged && <span>Connections</span>}
+          </p>
+        </div>
+      )))}
+      {!list.length && (left.length || readOnly ? null : <p className="jc-hint">{j.screens.length ? 'Nothing is missing.' : 'Add a few screens first.'}</p>)}
+      {!readOnly && !mine?.current && (
+        <>
+          {left.length > 0 && <p className={list.length ? 'jc-hint' : 'jc-warn'}>{left.join(' and ')}.</p>}
+          {!user && <YourName onName={onName} />}
+          <div><Button kind="play" disabled={busy || !user || !j.screens.length} onClick={() => { setBusy(true); onApprove().catch(() => {}).finally(() => setBusy(false)); }}>{mine ? 'Approve again' : 'Approve this journey'}</Button></div>
+        </>
+      )}
+      {readOnly && !list.length && <p className="jc-hint">Not approved yet.</p>}
+    </>
+  );
+}
+
+/* ---------- AI agents ---------- */
+
+export function Agents() {
+  const [id, setId] = useState(AGENTS[0].id);
+  const [copied, setCopied] = useState('');
+  const agent = AGENTS.find((a) => a.id === id)!;
+  useEffect(() => { if (copied) { const t = setTimeout(() => setCopied(''), 1800); return () => clearTimeout(t); } }, [copied]);
+  return (
+    <>
+      <label className="jc-select jc-select-wide">
+        <select value={id} aria-label="Your agent" onChange={(e) => setId(e.target.value)}>{AGENTS.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select><ChevronSmallDownIcon size={10} />
+      </label>
+      <div className="jc-code"><pre tabIndex={0}>{agent.code}</pre><Copy text={agent.code} /></div>
+      <p className="jc-hint">{agent.how}</p>
+      <section>
+        <h3>Then ask it</h3>
+        {STARTERS.map((s) => <button key={s} type="button" data-row className="jc-ask" title="Copy" onClick={() => { void copyText(s); setCopied(s); }}><span>{s}</span>{copied === s ? <CheckIcon size={12} /> : <CopyIcon size={12} />}<b className="jc-sr" role="status">{copied === s ? 'Copied' : ''}</b></button>)}
+      </section>
+    </>
+  );
+}
