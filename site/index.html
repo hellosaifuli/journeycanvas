@@ -11,14 +11,13 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffdf5c'/%3E%3Cpath d='M11 11h5v10h5' fill='none' stroke='%23d92d0a' stroke-width='3'/%3E%3Crect x='4' y='7' width='8' height='8' rx='2' fill='%231b1a17'/%3E%3Crect x='20' y='17' width='8' height='8' rx='2' fill='%231b1a17'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600;700&family=Funnel+Sans:wght@400;500;600;700&family=Shantell+Sans:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600;700&family=Funnel+Sans:wght@400;500;600;700&family=Nunito+Sans:wght@400;600;700;800&family=Shantell+Sans:wght@500&display=swap">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="demo.css">
 </head>
 <body>
 <!-- Icons drawn for this site: ink line with a colour block printed slightly off register -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-<symbol id="i-screen" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="6.5" width="17" height="15" rx="2.5" fill="var(--tone,#ffdf5c)" stroke="none"/><rect x="2.5" y="4" width="17" height="15" rx="2.5"/><path d="M2.5 9h17"/></g></symbol>
-<symbol id="i-part" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="8" height="8" rx="2" fill="var(--tone,#ffdf5c)" stroke="none"/><circle cx="18" cy="18" r="4" fill="var(--tone,#ffdf5c)" stroke="none"/><rect x="3" y="3" width="8" height="8" rx="2"/><circle cx="17" cy="7" r="4"/><circle cx="7" cy="17" r="4"/><rect x="13" y="13" width="8" height="8" rx="2"/></g></symbol>
 <symbol id="i-connect" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="14" y="13.5" width="7.5" height="7.5" rx="2"/><path d="M10 6.75h4.5a3 3 0 0 1 3 3v3.75"/></g></symbol>
 <symbol id="i-find" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12.5" cy="12.5" r="6.8" fill="var(--tone,#ffdf5c)" stroke="none"/><circle cx="10.5" cy="10.5" r="7"/><path d="M15.6 15.6l5.4 5.4"/></g></symbol>
 <symbol id="i-approve" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="13.5" r="8.5" fill="var(--tone,#ffdf5c)" stroke="none"/><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16.2 9.4"/></g></symbol>
@@ -43,6 +42,28 @@
 <symbol id="i-canvas" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="8" height="8" rx="2" fill="var(--tone,#ffdf5c)" stroke="none"/><rect x="2.500" y="3.500" width="7.500" height="7.500" rx="2"/><rect x="14" y="3.500" width="7.500" height="7.500" rx="2"/><rect x="14" y="14.500" width="7.500" height="6.500" rx="2" stroke-dasharray="2.600 2.200"/><path d="M10 7.250h4M17.750 11v3.500"/></g></symbol>
 <symbol id="i-replay" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.500v5h5"/><path d="M4.600 9.500A8.500 8.500 0 1 1 3.500 13.500"/></g></symbol>
 <symbol id="i-cross" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></g></symbol>
+<!-- Icons inside the demo window, from @storybook/icons (MIT). Credits are in demo/CREDITS.txt -->
+<symbol id="s-add" viewBox="0 0 14 14"><g fill="currentColor"><path d="M7 3a.5.5 0 01.5.5v3h3a.5.5 0 010 1h-3v3a.5.5 0 01-1 0v-3h-3a.5.5 0 010-1h3v-3A.5.5 0 017 3z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M7 14A7 7 0 107 0a7 7 0 000 14zm0-1A6 6 0 107 1a6 6 0 000 12z"/></g></symbol>
+<symbol id="s-alert" viewBox="0 0 14 14"><g fill="currentColor"><path d="M7 4.5a.5.5 0 01.5.5v3.5a.5.5 0 11-1 0V5a.5.5 0 01.5-.5zM7.75 10.5a.75.75 0 11-1.5 0 .75.75 0 011.5 0z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M7.206 1.045a.498.498 0 01.23.209l6.494 10.992a.5.5 0 01-.438.754H.508a.497.497 0 01-.506-.452.498.498 0 01.072-.31l6.49-10.984a.497.497 0 01.642-.21zM7 2.483L1.376 12h11.248L7 2.483z"/></g></symbol>
+<symbol id="s-back" viewBox="0 0 14 14"><g fill="currentColor"><path d="M5.354 2.146a.5.5 0 010 .708L1.707 6.5H13.5a.5.5 0 010 1H1.707l3.647 3.646a.5.5 0 01-.708.708l-4.5-4.5a.5.5 0 010-.708l4.5-4.5a.5.5 0 01.708 0z"/></g></symbol>
+<symbol id="s-next" viewBox="0 0 14 14"><g fill="currentColor"><path d="M8.646 2.146a.5.5 0 01.708 0l4.5 4.5a.5.5 0 010 .708l-4.5 4.5a.5.5 0 01-.708-.708L12.293 7.5H.5a.5.5 0 010-1h11.793L8.646 2.854a.5.5 0 010-.708z"/></g></symbol>
+<symbol id="s-check" viewBox="0 0 14 14"><g fill="currentColor"><path d="M13.854 3.354a.5.5 0 00-.708-.708L5 10.793.854 6.646a.5.5 0 10-.708.708l4.5 4.5a.5.5 0 00.708 0l8.5-8.5z"/></g></symbol>
+<symbol id="s-down" viewBox="0 0 14 14"><g fill="currentColor"><path d="M3.854 4.896a.5.5 0 10-.708.708l3.5 3.5a.5.5 0 00.708 0l3.5-3.5a.5.5 0 00-.708-.708L7 8.043 3.854 4.896z"/></g></symbol>
+<symbol id="s-right" viewBox="0 0 14 14"><g fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M4.896 10.146a.5.5 0 00.708.708l3.5-3.5a.5.5 0 000-.708l-3.5-3.5a.5.5 0 10-.708.708L8.043 7l-3.147 3.146z"/></g></symbol>
+<symbol id="s-close" viewBox="0 0 14 14"><g fill="currentColor"><path d="M9.854 4.146a.5.5 0 010 .708L7.707 7l2.147 2.146a.5.5 0 01-.708.708L7 7.707 4.854 9.854a.5.5 0 01-.708-.708L6.293 7 4.146 4.854a.5.5 0 11.708-.708L7 6.293l2.146-2.147a.5.5 0 01.708 0z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M7 14A7 7 0 107 0a7 7 0 000 14zm0-1A6 6 0 107 1a6 6 0 000 12z"/></g></symbol>
+<symbol id="s-comment" viewBox="0 0 14 15"><g fill="currentColor"><path d="M3.5 5.004a.5.5 0 100 1h7a.5.5 0 000-1h-7zM3 8.504a.5.5 0 01.5-.5h7a.5.5 0 010 1h-7a.5.5 0 01-.5-.5z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M12.5 12.004H5.707l-1.853 1.854a.5.5 0 01-.351.146h-.006a.499.499 0 01-.497-.5v-1.5H1.5a.5.5 0 01-.5-.5v-9a.5.5 0 01.5-.5h11a.5.5 0 01.5.5v9a.5.5 0 01-.5.5zm-10.5-1v-8h10v8H2z"/></g></symbol>
+<symbol id="s-grid" viewBox="0 0 14 14"><g fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M1 1.504a.5.5 0 01.5-.5H6a.5.5 0 01.5.5v4.5a.5.5 0 01-.5.5H1.5a.5.5 0 01-.5-.5v-4.5zm1 4v-3.5h3.5v3.5H2zM7.5 1.504a.5.5 0 01.5-.5h4.5a.5.5 0 01.5.5v4.5a.5.5 0 01-.5.5H8a.5.5 0 01-.5-.5v-4.5zm1 4v-3.5H12v3.5H8.5zM1.5 7.504a.5.5 0 00-.5.5v4.5a.5.5 0 00.5.5H6a.5.5 0 00.5-.5v-4.5a.5.5 0 00-.5-.5H1.5zm.5 1v3.5h3.5v-3.5H2zM7.5 8.004a.5.5 0 01.5-.5h4.5a.5.5 0 01.5.5v4.5a.5.5 0 01-.5.5H8a.5.5 0 01-.5-.5v-4.5zm1 4v-3.5H12v3.5H8.5z"/></g></symbol>
+<symbol id="s-bolt" viewBox="0 0 14 14"><g fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.522 6.6a.566.566 0 00-.176.544.534.534 0 00.382.41l2.781.721-1.493 5.013a.563.563 0 00.216.627.496.496 0 00.63-.06l6.637-6.453a.568.568 0 00.151-.54.534.534 0 00-.377-.396l-2.705-.708 2.22-4.976a.568.568 0 00-.15-.666.497.497 0 00-.648.008L2.522 6.6zm7.72.63l-3.067-.804L9.02 2.29 3.814 6.803l2.95.764-1.277 4.285 4.754-4.622zM4.51 13.435l.037.011-.037-.011z"/></g></symbol>
+<symbol id="s-passed" viewBox="0 0 14 14"><g fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M7 14A7 7 0 107 0a7 7 0 000 14zm3.854-9.354a.5.5 0 010 .708l-4.5 4.5a.5.5 0 01-.708 0l-2.5-2.5a.5.5 0 11.708-.708L6 8.793l4.146-4.147a.5.5 0 01.708 0z"/></g></symbol>
+<symbol id="s-play" viewBox="0 0 14 14"><g fill="currentColor"><path d="M12.813 7.425l-9.05 5.603A.5.5 0 013 12.603V1.398a.5.5 0 01.763-.425l9.05 5.602a.5.5 0 010 .85z"/></g></symbol>
+<symbol id="s-search" viewBox="0 0 14 14"><g fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M9.544 10.206a5.5 5.5 0 11.662-.662.5.5 0 01.148.102l3 3a.5.5 0 01-.708.708l-3-3a.5.5 0 01-.102-.148zM10.5 6a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z"/></g></symbol>
+<symbol id="s-cog" viewBox="0 0 14 14"><g fill="currentColor"><path d="M5.586 5.586A2 2 0 018.862 7.73a.5.5 0 10.931.365 3 3 0 10-1.697 1.697.5.5 0 10-.365-.93 2 2 0 01-2.145-3.277z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M.939 6.527c.127.128.19.297.185.464a.635.635 0 01-.185.465L0 8.395a7.099 7.099 0 001.067 2.572h1.32c.182 0 .345.076.46.197a.635.635 0 01.198.46v1.317A7.097 7.097 0 005.602 14l.94-.94a.634.634 0 01.45-.186H7.021c.163 0 .326.061.45.186l.939.938a7.098 7.098 0 002.547-1.057V11.61c0-.181.075-.344.197-.46a.634.634 0 01.46-.197h1.33c.507-.76.871-1.622 1.056-2.55l-.946-.946a.635.635 0 01-.186-.465.635.635 0 01.186-.464l.943-.944a7.099 7.099 0 00-1.044-2.522h-1.34a.635.635 0 01-.46-.197.635.635 0 01-.196-.46V1.057A7.096 7.096 0 008.413.002l-.942.942a.634.634 0 01-.45.186H6.992a.634.634 0 01-.45-.186L5.598 0a7.097 7.097 0 00-2.553 1.058v1.33c0 .182-.076.345-.197.46a.635.635 0 01-.46.198h-1.33A7.098 7.098 0 00.003 5.591l.936.936zm.707 1.636c.324-.324.482-.752.479-1.172a1.634 1.634 0 00-.48-1.171l-.538-.539c.126-.433.299-.847.513-1.235h.768c.459 0 .873-.19 1.167-.49.3-.295.49-.708.49-1.167v-.77c.39-.215.807-.388 1.243-.515l.547.547c.32.32.742.48 1.157.48l.015-.001h.014c.415 0 .836-.158 1.157-.479l.545-.544c.433.126.846.299 1.234.512v.784c0 .46.19.874.49 1.168.294.3.708.49 1.167.49h.776c.209.382.378.788.502 1.213l-.545.546a1.635 1.635 0 00-.48 1.17c-.003.421.155.849.48 1.173l.549.55c-.126.434-.3.85-.513 1.239h-.77c-.458 0-.872.19-1.166.49-.3.294-.49.708-.49 1.167v.77a6.09 6.09 0 01-1.238.514l-.54-.54a1.636 1.636 0 00-1.158-.48H6.992c-.415 0-.837.159-1.157.48l-.543.543a6.091 6.091 0 01-1.247-.516v-.756c0-.459-.19-.873-.49-1.167-.294-.3-.708-.49-1.167-.49h-.761a6.094 6.094 0 01-.523-1.262l.542-.542z"/></g></symbol>
+<symbol id="s-component" viewBox="0 0 14 14"><g fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M3.5 1.004a2.5 2.5 0 00-2.5 2.5v7a2.5 2.5 0 002.5 2.5h7a2.5 2.5 0 002.5-2.5v-7a2.5 2.5 0 00-2.5-2.5h-7zm8.5 5.5H7.5v-4.5h3a1.5 1.5 0 011.5 1.5v3zm0 1v3a1.5 1.5 0 01-1.5 1.5h-3v-4.5H12zm-5.5 4.5v-4.5H2v3a1.5 1.5 0 001.5 1.5h3zM2 6.504h4.5v-4.5h-3a1.5 1.5 0 00-1.5 1.5v3z"/></g></symbol>
+<symbol id="s-story" viewBox="0 0 14 15"><g fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M3.5 0h7a.5.5 0 01.5.5v13a.5.5 0 01-.454.498.462.462 0 01-.371-.118L7 11.159l-3.175 2.72a.46.46 0 01-.379.118A.5.5 0 013 13.5V.5a.5.5 0 01.5-.5zM4 12.413l2.664-2.284a.454.454 0 01.377-.128.498.498 0 01.284.12L10 12.412V1H4v11.413z"/></g></symbol>
+<symbol id="s-sync" viewBox="0 0 14 14"><g fill="currentColor"><path d="M5.5 1A.5.5 0 005 .5H2a.5.5 0 000 1h1.535a6.502 6.502 0 002.383 11.91.5.5 0 10.165-.986A5.502 5.502 0 014.5 2.1V4a.5.5 0 001 0V1.353a.5.5 0 000-.023V1zM7.507 1a.5.5 0 01.576-.41 6.502 6.502 0 012.383 11.91H12a.5.5 0 010 1H9a.5.5 0 01-.5-.5v-3a.5.5 0 011 0v1.9A5.5 5.5 0 007.917 1.576.5.5 0 017.507 1z"/></g></symbol>
+<symbol id="s-menu" viewBox="0 0 14 14"><g fill="currentColor"><path d="M13 3.5a.5.5 0 010 1H1a.5.5 0 010-1h12zM13.5 10a.5.5 0 00-.5-.5H1a.5.5 0 000 1h12a.5.5 0 00.5-.5zM13 6.5a.5.5 0 010 1H1a.5.5 0 010-1h12z"/></g></symbol>
+<symbol id="s-wand" viewBox="0 0 14 15"><g fill="currentColor"><path d="M5.903.112a.107.107 0 01.194 0l.233.505.552.066c.091.01.128.123.06.185l-.408.377.109.546a.107.107 0 01-.158.114L6 1.633l-.486.272a.107.107 0 01-.157-.114l.108-.546-.408-.377a.107.107 0 01.06-.185L5.67.617l.233-.505zM2.194.224a.214.214 0 00-.389 0l-.466 1.01-1.104.13a.214.214 0 00-.12.371l.816.755-.217 1.091a.214.214 0 00.315.23L2 3.266l.971.543c.16.09.35-.05.315-.229l-.217-1.09.817-.756a.214.214 0 00-.12-.37L2.66 1.234 2.194.224zM12.194 8.224a.214.214 0 00-.389 0l-.466 1.01-1.104.13a.214.214 0 00-.12.371l.816.755-.217 1.091a.214.214 0 00.315.23l.97-.544.971.543c.16.09.35-.05.315-.229l-.217-1.09.817-.756a.214.214 0 00-.12-.37l-1.105-.131-.466-1.01z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M.147 11.857a.5.5 0 010-.707l11-11a.5.5 0 01.706 0l2 2a.5.5 0 010 .708l-11 11a.5.5 0 01-.706 0l-2-2zm2.353.94l-1.293-1.293 6.758-6.758L9.258 6.04 2.5 12.797zm7.465-7.465l2.828-2.828L11.5 1.211 8.672 4.039l1.293 1.293z"/></g></symbol>
+<symbol id="s-trash" viewBox="0 0 14 14"><g fill="currentColor"><path d="M5.5 4.5A.5.5 0 016 5v5a.5.5 0 01-1 0V5a.5.5 0 01.5-.5zM9 5a.5.5 0 00-1 0v5a.5.5 0 001 0V5z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M4.5.5A.5.5 0 015 0h4a.5.5 0 01.5.5V2h3a.5.5 0 010 1H12v8a2 2 0 01-2 2H4a2 2 0 01-2-2V3h-.5a.5.5 0 010-1h3V.5zM3 3v8a1 1 0 001 1h6a1 1 0 001-1V3H3zm2.5-2h3v1h-3V1z"/></g></symbol>
 </defs></svg>
 <span id="top"></span>
 <a class="skip" href="#main">Skip to content</a>
@@ -75,37 +96,49 @@
   </div>
   <div class="fan" aria-hidden="true"></div>
   <div class="wrap wide" id="demo">
+    <!-- These two belong to this page, not to the addon: the steps, and what to do next -->
+    <div class="steps" role="group" aria-label="Demo steps">
+      <button type="button" data-step="0"><svg class="i" aria-hidden="true"><use href="#i-connect"/></svg>Connect</button><button type="button" data-step="1"><svg class="i" aria-hidden="true"><use href="#i-find"/></svg>Check</button><button type="button" data-step="2"><svg class="i" aria-hidden="true"><use href="#i-approve"/></svg>Approve</button>
+    </div>
+    <div class="now"><p id="say" role="status"></p><button type="button" class="btn" id="next"></button></div>
+
+    <!-- The demo window: a browser with Storybook in it, and the addon open. Its styles are in demo.css -->
     <div class="win">
-      <div class="win-bar">
-        <strong>Order a snack</strong>
-        <div class="steps" role="group" aria-label="Demo steps">
-          <button type="button" data-step="0"><svg class="i" aria-hidden="true"><use href="#i-connect"/></svg>Connect</button><button type="button" data-step="1"><svg class="i" aria-hidden="true"><use href="#i-find"/></svg>Check</button><button type="button" data-step="2"><svg class="i" aria-hidden="true"><use href="#i-approve"/></svg>Approve</button>
-        </div>
-        <button type="button" class="play" id="play"><svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true"><path class="p-go" d="M2 1l9 5-9 5z" fill="currentColor"/><path class="p-stop" d="M2 2h8v8H2z" fill="currentColor"/></svg><span>Play</span></button>
-      </div>
-      <div class="win-body">
-        <aside class="tree" aria-hidden="true">
-          <b>Screens</b><span class="on"><svg class="i" aria-hidden="true"><use href="#i-screen"/></svg>Home</span><span class="on"><svg class="i" aria-hidden="true"><use href="#i-screen"/></svg>Search</span><span class="on"><svg class="i" aria-hidden="true"><use href="#i-screen"/></svg>Snack</span><span class="on"><svg class="i" aria-hidden="true"><use href="#i-screen"/></svg>Cart</span><span id="tree-new" hidden><svg class="i" aria-hidden="true"><use href="#i-screen"/></svg>Sold out</span>
-          <b>Components</b><span><svg class="i" aria-hidden="true"><use href="#i-part"/></svg>Button</span><span><svg class="i" aria-hidden="true"><use href="#i-part"/></svg>Snack card</span><span><svg class="i" aria-hidden="true"><use href="#i-part"/></svg>Filter</span><span><svg class="i" aria-hidden="true"><use href="#i-part"/></svg>Quantity</span>
-        </aside>
-        <div class="canvas" id="canvas">
-          <svg class="wires" id="wires" aria-hidden="true"></svg>
-          <!-- Demo screens. Replace the files in demo/ with your own app’s screens, same names, 420 by 542. -->
-          <div class="node n1" id="n-home"><h3>Home</h3><div class="face"><img class="shot" src="demo/home.webp" width="420" height="542" alt="Snack app home screen with cupcakes and donuts" draggable="false"><span class="tap" style="left:50%;top:95%"></span></div></div>
-          <div class="node n2" id="n-search"><h3>Search</h3><div class="face"><img class="shot" src="demo/search.webp" width="420" height="542" alt="Search screen with snack categories" draggable="false"><span class="tap" style="left:26%;top:61%"></span></div></div>
-          <div class="node n3" id="n-snack"><h3>Snack</h3><div class="face"><img class="shot" src="demo/snack.webp" width="420" height="542" alt="Donut screen with a price and an Add to cart button" draggable="false"><span class="tap" style="left:68%;top:95%"></span></div></div>
-          <div class="node n4" id="n-cart"><h3>Cart</h3><div class="face"><img class="shot" src="demo/cart.webp" width="420" height="542" alt="Cart with one donut and a Checkout button" draggable="false"><span class="tap" style="left:50%;top:95%"></span></div></div>
-          <div class="node n5" id="n-soldout"><h3>Sold out</h3><div class="face"><img class="shot" src="demo/sold-out.webp" width="420" height="360" alt="Sold out screen with a button to see similar snacks" draggable="false"><span class="tap" style="left:50%;top:91%"></span></div><div class="gap">No screen yet</div></div>
-          <p class="hint" id="hint">Drag any screen. The lines follow.</p>
-          <button type="button" class="port" id="port" aria-label="Connect Snack to Cart"></button>
-          <span class="pin" id="pin" aria-hidden="true">1</span>
-          <span class="guest" id="guest" aria-hidden="true"><svg viewBox="0 0 20 22" width="20" height="22"><path d="M2 2l5 17 4-6.5 7.5-1.5z" fill="var(--ink)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg><b>Tom, client</b></span>
-          <svg class="hold" id="hold" aria-hidden="true"><path id="rope"/><circle id="knob" r="8"/></svg>
-          <span class="guest bot" id="bot" aria-hidden="true" hidden><svg viewBox="0 0 20 22" width="20" height="22"><path d="M2 2l5 17 4-6.5 7.5-1.5z" fill="var(--red)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg><b>Your AI agent</b></span>
+      <div class="browser" aria-hidden="true"><i></i><i></i><i></i><svg class="ic"><use href="#s-back"/></svg><svg class="ic"><use href="#s-next"/></svg><svg class="ic"><use href="#s-sync"/></svg><span>localhost:6006</span></div>
+      <div class="sb" id="sb">
+        <section class="side" id="side" aria-label="Storybook sidebar">
+          <div class="side-in">
+            <div class="brand"><b>Jetsnack</b><svg class="ic" aria-hidden="true"><use href="#s-cog"/></svg><button type="button" class="b icon" id="side-close" aria-label="Close stories"><svg class="ic" aria-hidden="true"><use href="#s-close"/></svg></button></div>
+            <label class="search"><svg class="ic" aria-hidden="true"><use href="#s-search"/></svg><input id="find" type="search" placeholder="Find components" aria-label="Find components" autocomplete="off"></label>
+            <div class="tree" id="tree" role="tree" aria-label="Stories"></div>
+          </div>
+        </section>
+        <div class="top" id="bar"></div>
+        <div class="view" id="view">
+          <div class="canvas" id="canvas">
+            <svg class="wires" id="wires" aria-hidden="true"></svg>
+            <!-- Demo screens. Replace the files in demo/ with your own app’s screens: same names, 468 by 832. -->
+            <div class="node n1" id="n-home" role="button" tabindex="0" aria-label="Home: today’s picks, and popular snacks"><b class="name">Home</b><div class="face"><img src="demo/home.webp" width="468" height="832" alt="" draggable="false"><span class="tap" style="left:49%;top:95%"></span></div></div>
+            <div class="node n2" id="n-search" role="button" tabindex="0" aria-label="Search: snack categories, and popular searches"><b class="name">Search</b><div class="face"><img src="demo/search.webp" width="468" height="832" alt="" draggable="false"><span class="tap" style="left:16%;top:67%"></span></div></div>
+            <div class="node n3" id="n-snack" role="button" tabindex="0" aria-label="Snack: a glazed donut with an Add to cart button"><b class="name">Snack</b><div class="face"><img src="demo/snack.webp" width="468" height="832" alt="" draggable="false"><span class="tap" style="left:70%;top:95%"></span></div></div>
+            <div class="node n4" id="n-cart" role="button" tabindex="0" aria-label="Cart: one donut and a Checkout button"><b class="name">Cart</b><div class="face"><img src="demo/cart.webp" width="468" height="832" alt="" draggable="false"><span class="tap" style="left:50%;top:95%"></span></div></div>
+            <div class="node n5" id="n-soldout" role="button" tabindex="0" aria-label="Sold out" hidden><b class="name">Sold out</b><div class="face"><img src="demo/sold-out.webp" width="468" height="832" alt="" draggable="false"><div class="gap"><span class="tag">Not built yet</span><b>Sold out</b><p>A snack can sell out, but there’s no screen for it.</p></div></div></div>
+            <div class="node n6" id="n-loading" role="button" tabindex="0" aria-label="Home while it loads" hidden><b class="name">Home <i>loading</i></b><div class="face"><img src="demo/home-loading.webp" width="468" height="832" alt="" draggable="false" loading="lazy"></div></div>
+            <div class="node n7" id="n-empty" role="button" tabindex="0" aria-label="Cart with nothing in it" hidden><b class="name">Cart <i>empty</i></b><div class="face"><img src="demo/cart-empty.webp" width="468" height="832" alt="" draggable="false" loading="lazy"></div></div>
+            <div class="marks" id="marks"></div>
+            <button type="button" class="port" id="port" aria-label="Connect Snack to Cart"></button>
+            <svg class="hold" id="hold" aria-hidden="true"><path id="rope"/><circle id="knob" r="6"/></svg>
+            <span class="token" id="token" aria-hidden="true" hidden></span>
+          </div>
+          <div class="start" id="start"><b>Add the first screen</b><p>Drag a story here from the sidebar, or pick one from the list.</p><p>Pick a story from the list below.</p></div>
+          <p class="ask" id="tip" hidden>Press the spot you want to comment on <button type="button" class="b" data-do="comment">Cancel</button></p>
+          <div class="tools" id="tools" role="group" aria-label="Canvas tools"><button type="button" class="b" data-do="tidy"><svg class="ic" aria-hidden="true"><use href="#s-grid"/></svg>Tidy up</button><button type="button" class="b" data-do="comment" id="commenting"><svg class="ic" aria-hidden="true"><use href="#s-comment"/></svg>Comment</button></div>
+          <div class="play" id="player" tabindex="-1" role="group" aria-label="Play mode" hidden></div>
           <span class="slam" id="slam" aria-hidden="true" hidden>Approved</span>
-          <span class="token" id="token" aria-hidden="true" hidden></span>
         </div>
-        <div class="panel" id="panel" aria-live="polite"></div>
+        <section class="panel" id="panel" aria-label="Side panel"></section>
+        <button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="side"><svg class="ic" aria-hidden="true"><use href="#s-menu"/></svg>Jetsnack stories</button>
+        <div class="toast" id="toast" role="status"></div>
       </div>
     </div>
     <p class="fine demo-note">A working demo with sample screens. Nothing you do here is saved.</p>
@@ -128,13 +161,13 @@
       <p>Your agent can draft journeys and find missing screens in the free addon. On a paid plan it also works through review comments.</p></div>
     </div>
     <ol class="loop" id="loop">
-      <li><div class="vig v1"><div class="phone" aria-hidden="true"><img class="shot" src="demo/snack.webp" width="420" height="542" alt="" draggable="false"></div><span class="vpin" aria-hidden="true">1</span><p class="say">What happens if it’s sold out?</p></div>
+      <li><div class="vig v1"><div class="phone" aria-hidden="true"><img class="shot" src="demo/snack.webp" width="468" height="832" alt="" draggable="false"></div><span class="vpin" aria-hidden="true">1</span><p class="say">What happens if it’s sold out?</p></div>
         <h3><svg class="i" aria-hidden="true"><use href="#i-comment"/></svg>A client comments</h3><p>They pin the question to the snack screen.</p></li>
       <li><div class="vig v2" aria-hidden="true"><p>Reading comment 1</p><p>Snack has no sold out screen</p><p>Drafting “Sold out”</p><p class="y">Ready to review</p></div>
         <h3><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg>Your agent suggests a fix</h3><p>A sold out screen, built from your own components.</p></li>
-      <li><div class="vig v3" aria-hidden="true"><div class="before"><span>No screen</span></div><div class="after"><div class="phone"><img class="shot" src="demo/sold-out.webp" width="420" height="360" alt="" draggable="false"></div></div><span class="wipe"></span></div>
+      <li><div class="vig v3" aria-hidden="true"><div class="before"><span>No screen</span></div><div class="after"><div class="phone"><img class="shot" src="demo/sold-out.webp" width="468" height="832" alt="" draggable="false"></div></div><span class="wipe"></span></div>
         <h3><svg class="i" aria-hidden="true"><use href="#i-pull"/></svg>A developer says yes</h3><p>The change goes into a pull request, with before and after.</p></li>
-      <li><div class="vig v4" aria-hidden="true"><span class="n"><img class="shot" src="demo/home.webp" width="420" height="542" alt="" draggable="false"></span><span class="n"><img class="shot" src="demo/search.webp" width="420" height="542" alt="" draggable="false"></span><span class="n"><img class="shot" src="demo/snack.webp" width="420" height="542" alt="" draggable="false"></span><span class="stamp">Approved</span></div>
+      <li><div class="vig v4" aria-hidden="true"><span class="n"><img class="shot" src="demo/home.webp" width="468" height="832" alt="" draggable="false"></span><span class="n"><img class="shot" src="demo/search.webp" width="468" height="832" alt="" draggable="false"></span><span class="n"><img class="shot" src="demo/snack.webp" width="468" height="832" alt="" draggable="false"></span><span class="stamp">Approved</span></div>
         <h3><svg class="i" aria-hidden="true"><use href="#i-stamp"/></svg>The client approves</h3><p>They open the same link and see the new version.</p></li>
     </ol>
     <div class="rule">
@@ -210,6 +243,7 @@
   </div>
 </footer>
 <script src="main.js"></script>
+<script src="demo.js"></script>
 <script src="hero.js"></script>
 </body>
 </html>
