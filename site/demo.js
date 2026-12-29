@@ -251,7 +251,7 @@ function guide() {
     : s.step === 1 ? s.building ? ['Your agent is building it from parts you already have.', 'Building it', null]
       : s.built ? ['Found and fixed before anyone tested it.', 'Next: get it approved', () => go(2)] : ['A snack can sell out, but nobody has built that screen.', 'Let your agent build it', build]
     : status() === 'yes' ? ['Signed off. Everyone can see what was agreed.', 'Start again', reset]
-      : s.panel === 'approval' ? ['Now you’re the client. Happy with the journey?', 'Approve it for me', approve] : ['Now you’re the client. Press any screen to comment on it.', 'Review and approve', () => { s.panel = 'approval'; s.asking = false; s.draft = null; render(); if (stacked()) reveal(panel); }];
+      : s.panel === 'approval' ? ['Now you’re the reviewer. Happy with the journey?', 'Approve it for me', approve] : ['Now you’re the reviewer. Press any screen to comment on it.', 'Review and approve', () => { s.panel = 'approval'; s.asking = false; s.draft = null; render(); if (stacked()) reveal(panel); }];
   if ($('say').textContent !== say) $('say').textContent = say;
   $('next').textContent = label; $('next').setAttribute('aria-disabled', !act); $('next').onclick = act && (() => act());
 }
@@ -327,7 +327,7 @@ async function build() {
 }
 function endBuild() { job++; s.building = false; used = ''; }
 /* Tom asks when the journey is checked. Ana answers once the screen is there. */
-function ask() { if (!s.notes.length) s.notes.push({ id: ++count, k: 'snack', x: 72, y: 86, by: 'Tom, client', at: '1 d ago', text: 'What happens if it’s sold out?', replies: [] }); }
+function ask() { if (!s.notes.length) s.notes.push({ id: ++count, k: 'snack', x: 72, y: 86, by: 'Tom', at: '1 d ago', text: 'What happens if it’s sold out?', replies: [] }); }
 function answer() { const n = s.notes.find(x => x.id === 1); if (n && !n.replies.length) n.replies.push({ by: 'Ana, designer', at: 'just now', text: 'I’ve added a screen for that, under Snack.' }); }
 
 /* ---------- Comments ---------- */

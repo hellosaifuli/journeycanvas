@@ -5,7 +5,8 @@ Replace a file with a screen from your own app and keep the name:
   home.webp  home-loading.webp  search.webp  snack.webp
   sold-out.webp  cart.webp  cart-empty.webp
 
-The sample app follows Jetsnack, a sample app by Google:
+The sample app is adapted from Jetsnack, a sample app by Google. The screens were
+rebuilt and changed for this project:
 https://github.com/android/compose-samples (Apache License 2.0,
 https://www.apache.org/licenses/LICENSE-2.0). Food photos in it come from Unsplash.
 sold-out was made for this site from the Snack screen.

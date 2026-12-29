@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <title>Journey Canvas for Storybook</title>
 <meta property="og:title" content="Journey Canvas for Storybook">
-<meta property="og:description" content="Turn Storybook screens into journeys anyone can approve.">
-<meta name="description" content="Connect your coded Storybook screens into one journey, see which screens are missing, and send a link that product managers and clients can approve.">
+<meta property="og:description" content="Turn Storybook screens into journeys you can play and approve.">
+<meta name="description" content="Connect your coded Storybook screens into one journey, play it, see which screens are missing, then comment and approve. A Storybook addon, not released yet.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d3b33'/%3E%3Cg fill='none' stroke-width='4'%3E%3Cpath d='M4 9h10a7 7 0 0 1 7 7v12' stroke='%23ff6fae'/%3E%3Cpath d='M4 13h10a3 3 0 0 1 3 3v12' stroke='%23ffc933'/%3E%3Cpath d='M4 5h10a11 11 0 0 1 11 11v12' stroke='%233d8bff'/%3E%3C/g%3E%3C/svg%3E">
@@ -89,10 +89,10 @@
   <canvas id="line" aria-hidden="true"></canvas>
   <div class="wrap wide open">
     <div class="head">
-      <h1>Turn Storybook screens into journeys anyone can approve</h1>
-      <p class="lead">Connect your real, coded screens on one canvas and see which ones are missing. Then send a link, so product managers and clients can approve the whole journey without opening the code.</p>
+      <h1>Turn Storybook screens into journeys you can play and approve</h1>
+      <p class="lead">Connect your real, coded screens on one canvas and play the whole path. See which screens are missing, then comment and approve, all inside Storybook.</p>
       <p class="acts-row"><a class="btn" href="#demo">Try the demo</a><a class="btn ghost" href="#pricing">See the price</a></p>
-      <p class="soon">In development. The free addon comes first.</p>
+      <p class="soon">Not released yet. The free addon comes first, and review links for clients follow.</p>
     </div>
     <div class="art" id="ab" aria-hidden="true"><div class="fan"></div><span class="stop" data-k="home" style="--c:#e0447f;--n:0"><span class="tile"><svg class="ic"><use href="#s-home"/></svg></span>Home</span><span class="stop" data-k="search" style="--c:#2f74e8;--n:1"><span class="tile"><svg class="ic"><use href="#s-search"/></svg></span>Search</span><span class="stop" data-k="snack" style="--c:#e8600f;--n:2"><span class="tile"><svg class="ic"><use href="#s-snack"/></svg></span>Snack</span><span class="stop" data-k="soldout" style="--c:#d93a1a;--n:3"><span class="tile"><svg class="ic"><use href="#s-alert"/></svg></span>Sold out?</span><span class="stop" data-k="cart" style="--c:#178a5c;--n:4"><span class="tile"><svg class="ic"><use href="#s-cart"/></svg></span>Cart</span></div>
   </div>
@@ -144,7 +144,7 @@
         <div class="toast" id="toast" role="status"></div>
       </div>
     </div>
-    <p class="fine demo-note">A working demo with sample screens. Nothing you do here is saved.</p>
+    <p class="fine demo-note">A working demo with sample screens. Nothing you do here is saved. In the addon, comments and approval happen in your own Storybook.</p>
   </div>
   <div class="loose" id="loose" aria-hidden="true"></div>
 </section>
@@ -161,10 +161,11 @@
     <div class="agent-head">
       <h2>Bring every AI agent you use. People still decide.</h2>
       <div><p>Journey Canvas connects to Claude Code, and other agents that support MCP. They all work on the same journey, on the AI plans you already have.</p>
-      <p>They can draft journeys and find missing screens in the free addon. On a paid plan they also work through review comments.</p></div>
+      <p>They can draft journeys, find missing screens and work through comments, all in the free addon.</p></div>
     </div>
     <div id="crew"></div>
     <h3 class="loop-h">One comment, from question to approval</h3>
+    <p class="loop-p">This is how client review will work. It’s planned for the Team plan, after the free addon.</p>
     <ol class="loop" id="loop">
       <li><div class="vig v1"><div class="phone" aria-hidden="true"><img class="shot" src="demo/snack.webp" width="468" height="832" alt="" draggable="false"></div><span class="vpin" aria-hidden="true">1</span><p class="say">What happens if it’s sold out?</p></div>
         <h3><svg class="i" aria-hidden="true"><use href="#i-comment"/></svg>A client comments</h3><p>They pin the question to the snack screen.</p></li>
@@ -177,7 +178,7 @@
     </ol>
     <div class="rule">
       <span class="cut" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg><span class="gapline"><svg class="i" aria-hidden="true"><use href="#i-cross"/></svg></span><svg class="i" aria-hidden="true"><use href="#i-stamp"/></svg></span>
-      <p>An agent can never approve a journey.</p>
+      <p>Agents get no tool for approving. That stays with people.</p>
       <button type="button" class="again" id="again"><svg class="i" aria-hidden="true"><use href="#i-replay"/></svg>Play again</button>
     </div>
   </div>
@@ -185,14 +186,14 @@
 
 <section class="pricing" id="pricing">
   <div class="wrap">
-    <h2>Free to build journeys. <br class="lb">$4.99 a month when approval is routine.</h2>
+    <h2>Free to build journeys. <br class="lb">$4.99 a month for regular client review.</h2>
     <p class="sub">One price for the whole team, and reviewers never pay. These are planned prices, and nothing is charged today.</p>
     <div class="plans">
-      <div class="plan"><svg class="grow" viewBox="0 0 204 74" width="204" height="74" aria-hidden="true"><rect x="2" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#0d3b33" stroke-width="2.2"/><path d="M2 39h28" stroke="#0d3b33" stroke-width="2.2"/><path d="M32 47h15" stroke="#1fae74" stroke-width="3" fill="none"/><rect x="48" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#0d3b33" stroke-width="2.2"/><path d="M48 39h28" stroke="#0d3b33" stroke-width="2.2"/></svg><h3>Free</h3><p class="amt">$0 <small>a month</small></p><p class="for">For building journeys and trying a review</p><a class="btn ghost" href="#demo">Try the demo</a>
-        <ul><li><svg class="i" aria-hidden="true"><use href="#i-canvas"/></svg><span>Canvas, connections and play mode</span></li><li><svg class="i" aria-hidden="true"><use href="#i-find"/></svg><span>Missing screen checks</span></li><li><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg><span>Drafts from your own AI agents</span></li><li><svg class="i" aria-hidden="true"><use href="#i-comment"/></svg><span>One shared review at a time</span></li><li><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span>Review links last 30 days</span></li></ul></div>
-      <div class="plan main"><svg class="grow" viewBox="0 0 204 74" width="204" height="74" aria-hidden="true"><rect x="2" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#0d3b33" stroke-width="2.2"/><path d="M2 39h28" stroke="#0d3b33" stroke-width="2.2"/><path d="M32 47h15" stroke="#1fae74" stroke-width="3" fill="none"/><rect x="48" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#0d3b33" stroke-width="2.2"/><path d="M48 39h28" stroke="#0d3b33" stroke-width="2.2"/><path d="M78 47h15" stroke="#1fae74" stroke-width="3" fill="none"/><rect x="94" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#0d3b33" stroke-width="2.2"/><path d="M94 39h28" stroke="#0d3b33" stroke-width="2.2"/><path d="M124 47h15" stroke="#1fae74" stroke-width="3" fill="none"/><rect x="140" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#0d3b33" stroke-width="2.2"/><path d="M140 39h28" stroke="#0d3b33" stroke-width="2.2"/><path d="M118 28V20a10 10 0 1 1 10 10h-8z" fill="#ff6fae"/><circle cx="178" cy="60" r="11" fill="#0d3b33"/><path d="M173 60.5l3.5 3.5 6-7" stroke="#ffc933" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Team</h3><p class="amt">$4.99 <small>a month, per team</small></p><p class="for">For studios and product teams</p><a class="btn" href="#demo" data-open="2">See an approval</a>
-        <ul><li><svg class="i" aria-hidden="true"><use href="#i-stack"/></svg><span>Everything in Free</span></li><li><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg><span>10 private projects, with links that don’t expire</span></li><li><svg class="i" aria-hidden="true"><use href="#i-approve"/></svg><span>A record of who approved which version</span></li><li><svg class="i" aria-hidden="true"><use href="#i-compare"/></svg><span>Before and after for each pull request</span></li><li><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg><span>Your agents work through comments</span></li></ul></div>
-      <div class="why"><h3>Couldn’t we build this with AI?</h3><p>You could build the canvas, and that part is free anyway.</p><p>The $4.99 is for what you’d have to look after yourself: private links for people outside your team, storage, and a record you can point to when someone says they never agreed.</p><p>Cancel any month. Your journeys stay in your repo as files.</p></div>
+      <div class="plan"><svg class="grow" viewBox="0 0 204 74" width="204" height="74" aria-hidden="true"><rect x="2" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#0d3b33" stroke-width="2.2"/><path d="M2 39h28" stroke="#0d3b33" stroke-width="2.2"/><path d="M32 47h15" stroke="#1fae74" stroke-width="3" fill="none"/><rect x="48" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#0d3b33" stroke-width="2.2"/><path d="M48 39h28" stroke="#0d3b33" stroke-width="2.2"/></svg><h3>Free</h3><p class="amt">$0 <small>a month</small></p><p class="for">For building and approving journeys in Storybook</p><a class="btn ghost" href="#demo">Try the demo</a>
+        <ul><li><svg class="i" aria-hidden="true"><use href="#i-canvas"/></svg><span>Canvas, connections and play mode</span></li><li><svg class="i" aria-hidden="true"><use href="#i-find"/></svg><span>Missing screen checks</span></li><li><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg><span>Drafts and fixes from your own AI agents</span></li><li><svg class="i" aria-hidden="true"><use href="#i-comment"/></svg><span>Comments and approval inside Storybook</span></li><li><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span>Later: one client review link at a time, for 30 days</span></li></ul></div>
+      <div class="plan main"><svg class="grow" viewBox="0 0 204 74" width="204" height="74" aria-hidden="true"><rect x="2" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#0d3b33" stroke-width="2.2"/><path d="M2 39h28" stroke="#0d3b33" stroke-width="2.2"/><path d="M32 47h15" stroke="#1fae74" stroke-width="3" fill="none"/><rect x="48" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#0d3b33" stroke-width="2.2"/><path d="M48 39h28" stroke="#0d3b33" stroke-width="2.2"/><path d="M78 47h15" stroke="#1fae74" stroke-width="3" fill="none"/><rect x="94" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#0d3b33" stroke-width="2.2"/><path d="M94 39h28" stroke="#0d3b33" stroke-width="2.2"/><path d="M124 47h15" stroke="#1fae74" stroke-width="3" fill="none"/><rect x="140" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#0d3b33" stroke-width="2.2"/><path d="M140 39h28" stroke="#0d3b33" stroke-width="2.2"/><path d="M118 28V20a10 10 0 1 1 10 10h-8z" fill="#ff6fae"/><circle cx="178" cy="60" r="11" fill="#0d3b33"/><path d="M173 60.5l3.5 3.5 6-7" stroke="#ffc933" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Team</h3><p class="amt">$4.99 <small>a month, per team</small></p><p class="for">For studios and product teams. Comes after the free addon.</p><a class="btn" href="#demo" data-open="2">See an approval</a>
+        <ul><li><svg class="i" aria-hidden="true"><use href="#i-stack"/></svg><span>Everything in Free</span></li><li><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg><span>10 private projects, with review links that don’t expire</span></li><li><svg class="i" aria-hidden="true"><use href="#i-approve"/></svg><span>A record of which client approved which version</span></li><li><svg class="i" aria-hidden="true"><use href="#i-compare"/></svg><span>Before and after for each pull request</span></li><li><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg><span>Your agents work through client comments</span></li></ul></div>
+      <div class="why"><h3>Couldn’t we build this with AI?</h3><p>You could build the canvas, and that part is free anyway.</p><p>The $4.99 will pay for what you’d have to look after yourself: private links for people outside your team, storage, and a record you can point to when someone says they never agreed.</p><p>Cancel any month. Your journeys stay in your repo as files.</p></div>
     </div>
   </div>
 </section>
@@ -205,11 +206,11 @@
       <p><a href="https://hellosaiful.com">See my work</a></p>
     </div>
     <div class="qs">
-      <details open><summary>Can I use it today?</summary><p>Not yet. You can try the demo on this page now. The free addon is released first, and hosted review comes after it.</p></details>
-      <details><summary>What do I need to have in place?</summary><p>A React project on Storybook 10 or 11, with whole screens saved as stories. If you only have buttons and inputs in there, you’ll need to add some screens first.</p></details>
+      <details open><summary>Can I use it today?</summary><p>Not yet. The free addon is built and being tested, but it isn’t on npm. Until then you can try the demo on this page. Review links for clients come after the addon.</p></details>
+      <details><summary>What do I need to have in place?</summary><p>A React project on Storybook 10.6 or newer, and Node 20.19 or newer. It’s tested with Vite. Whole screens work best, so if you only have buttons and inputs in there, add a story for each page first.</p></details>
       <details><summary>How is this different from a Figma prototype?</summary><p>A prototype links drawings of your screens. Journey Canvas links the coded ones, so people approve what you’re about to ship.</p></details>
-      <details><summary>We use Chromatic. Do we need both?</summary><p>They do different jobs. Chromatic checks how your stories look when the code changes. Journey Canvas shows how screens join up, and collects approval for the whole path.</p></details>
-      <details><summary>Does my code leave my computer?</summary><p>The free addon runs locally and saves each journey as a file in your repo. Hosted review stores the built screens you choose to publish. If you connect an AI agent, that agent’s own terms apply.</p></details>
+      <details><summary>We use Chromatic. Do we need both?</summary><p>They overlap a little. Chromatic checks how your stories look when the code changes, and reviewers can comment and approve there. Journey Canvas is about the path between screens: how they join up, what’s missing, and approval for the whole journey.</p></details>
+      <details><summary>Does my code leave my computer?</summary><p>The free addon runs on your computer and saves each journey as a file in your repo. Review links, when they come, will store the built screens you choose to publish. If you connect an AI agent, that agent’s own terms apply.</p></details>
     </div>
   </div>
 </section>
@@ -227,7 +228,7 @@
   <div class="wrap foot">
     <strong>Journey Canvas</strong>
     <nav aria-label="Footer"><a href="#demo">Demo</a><a href="#agent">AI agents</a><a href="#pricing">Pricing</a><a href="#questions">Questions</a></nav>
-    <p>An independent project. Not made or endorsed by Storybook, Chromatic, Figma or Anthropic. Demo screens are adapted from <a href="https://github.com/android/compose-samples/tree/main/Jetsnack">Jetsnack</a>, a sample app from Google, under the Apache 2.0 licence.</p>
+    <p>Not affiliated with Storybook. <a href="demo/CREDITS.txt">Image credits</a></p>
   </div>
 </footer>
 <script src="main.js"></script>
