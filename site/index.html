@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Journey Canvas for Storybook</title>
+<meta name="claude:search" content="Marketing website for Journey Canvas, a Storybook addon that joins coded screens into user journeys that people can comment on and approve. Loose app screens lie around the headline, and visitors throw them onto a working canvas demo, connect them and approve the journey. They can also compare planned prices and ask for early access. Bright yellow page with red connector lines. Also a landing page, waitlist page or product launch site.">
+<meta name="description" content="Connect your coded Storybook screens into one journey, see which screens are missing, and send a link that product managers and clients can approve.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffdf5c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffdf5c'/%3E%3Cpath d='M11 11h5v10h5' fill='none' stroke='%23d92d0a' stroke-width='3'/%3E%3Crect x='4' y='7' width='8' height='8' rx='2' fill='%231b1a17'/%3E%3Crect x='20' y='17' width='8' height='8' rx='2' fill='%231b1a17'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600;700&family=Funnel+Sans:wght@400;500;600;700&family=Shantell+Sans:wght@500&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<!-- Icons drawn for this site: ink line with a colour block printed slightly off register -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-screen" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="6.5" width="17" height="15" rx="2.5" fill="var(--tone,#ffdf5c)" stroke="none"/><rect x="2.5" y="4" width="17" height="15" rx="2.5"/><path d="M2.5 9h17"/></g></symbol>
+<symbol id="i-part" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="8" height="8" rx="2" fill="var(--tone,#ffdf5c)" stroke="none"/><circle cx="18" cy="18" r="4" fill="var(--tone,#ffdf5c)" stroke="none"/><rect x="3" y="3" width="8" height="8" rx="2"/><circle cx="17" cy="7" r="4"/><circle cx="7" cy="17" r="4"/><rect x="13" y="13" width="8" height="8" rx="2"/></g></symbol>
+<symbol id="i-connect" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="14" y="13.5" width="7.5" height="7.5" rx="2"/><path d="M10 6.75h4.5a3 3 0 0 1 3 3v3.75"/></g></symbol>
+<symbol id="i-find" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12.5" cy="12.5" r="6.8" fill="var(--tone,#ffdf5c)" stroke="none"/><circle cx="10.5" cy="10.5" r="7"/><path d="M15.6 15.6l5.4 5.4"/></g></symbol>
+<symbol id="i-approve" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="13.5" r="8.5" fill="var(--tone,#ffdf5c)" stroke="none"/><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16.2 9.4"/></g></symbol>
+<symbol id="i-comment" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6.5h14.5v11h-8l-4 4v-4H7z" fill="var(--tone,#ffdf5c)" stroke="none"/><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7.5L7 21v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 9h8M8 12.5h5"/></g></symbol>
+<symbol id="i-agent" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="6.5" width="17" height="15" rx="2.5" fill="var(--tone,#ffdf5c)" stroke="none"/><rect x="2.5" y="4" width="18" height="15.5" rx="2.5"/><path d="M6.5 9l3 2.75-3 2.75M12 14.5h4.5"/></g></symbol>
+<symbol id="i-pull" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="19" r="3" fill="var(--tone,#ffdf5c)" stroke="none"/><circle cx="19" cy="19" r="3" fill="var(--tone,#ffdf5c)" stroke="none"/><circle cx="6" cy="5.5" r="2.7"/><circle cx="6" cy="18.5" r="2.7"/><circle cx="18" cy="18.5" r="2.7"/><path d="M6 8.2v7.6M18 15.8V9.5a4 4 0 0 0-4-4h-2M14.5 2.7l-2.8 2.8 2.8 2.8"/></g></symbol>
+<symbol id="i-stamp" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15h15.5v5H6z" fill="var(--tone,#ffdf5c)" stroke="none"/><path d="M9.5 13.5c.9-2.3-1.2-3.6-1.2-6.1a3.7 3.7 0 0 1 7.4 0c0 2.5-2.1 3.8-1.2 6.1"/><rect x="3.5" y="13.5" width="17" height="4.5" rx="1.5"/><path d="M5 21.5h14"/></g></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5h13v17H7z" fill="var(--tone,#ffdf5c)" stroke="none"/><path d="M13.5 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-11z"/><path d="M13.5 2.5v6h6"/></g></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h17v13H5z" fill="var(--tone,#ffdf5c)" stroke="none"/><path d="M2.5 18V6a2 2 0 0 1 2-2H9l2.3 2.8h8.2a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2z"/></g></symbol>
+<symbol id="i-compare" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5h9.5v14H12z" fill="var(--tone,#ffdf5c)" stroke="none"/><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M12 2.5v19"/></g></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="13.5" r="8.5" fill="var(--tone,#ffdf5c)" stroke="none"/><circle cx="12" cy="12" r="9"/><path d="M12 6.8V12l3.6 2.2"/></g></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.5" cy="16.5" r="4.6" fill="var(--tone,#ffdf5c)" stroke="none"/><circle cx="8" cy="15.5" r="5"/><path d="M11.6 11.9L20.5 3M15.8 7.7l3.4 3.4"/></g></symbol>
+<symbol id="i-people" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="9.5" r="3.7" fill="var(--tone,#ffdf5c)" stroke="none"/><circle cx="9" cy="8" r="3.7"/><path d="M2.5 20.5c0-4 2.8-6.3 6.5-6.3s6.5 2.3 6.5 6.3M15.7 4.6a3.7 3.7 0 0 1 0 6.8M18 14.8c2.2.8 3.5 2.8 3.5 5.7"/></g></symbol>
+<symbol id="i-export" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14h15v8H6z" fill="var(--tone,#ffdf5c)" stroke="none"/><path d="M12 15.5V3M7.5 7.5L12 3l4.5 4.5M4 13.5v5a2.5 2.5 0 0 0 2.5 2.5h11a2.5 2.5 0 0 0 2.5-2.5v-5"/></g></symbol>
+<symbol id="i-stack" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 5l9 4.8-9 4.8-9-4.8z" fill="var(--tone,#ffdf5c)" stroke="none"/><path d="M12 3l9.5 5L12 13 2.5 8z"/><path d="M2.5 13l9.5 5 9.5-5"/></g></symbol>
+<symbol id="i-gift" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13h15v9H6z" fill="var(--tone,#ffdf5c)" stroke="none"/><rect x="2.5" y="7.5" width="19" height="4.5" rx="1.2"/><path d="M4.5 12v7a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M12 7.5V21M12 7.5C8 7.5 6.6 5.900 7.400 4.300 8.600 2 12 4 12 7.5zM12 7.500c4 0 5.400-1.600 4.600-3.200C15.400 2 12 4 12 7.500z"/></g></symbol>
+<symbol id="i-route" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="19.500" r="2.800" fill="var(--tone,#ffdf5c)" stroke="none"/><circle cx="19.500" cy="6.500" r="2.800" fill="var(--tone,#ffdf5c)" stroke="none"/><circle cx="5.500" cy="18.500" r="2.800"/><circle cx="18.500" cy="5.500" r="2.800"/><path d="M8.300 18.500H16a3.250 3.250 0 0 0 0-6.500H8a3.250 3.250 0 0 1 0-6.500h7.700"/></g></symbol>
+<symbol id="i-tag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6h8l8 8-8 8-8-8z" fill="var(--tone,#ffdf5c)" stroke="none"/><path d="M3 11.200V5a2 2 0 0 1 2-2h6.200a2 2 0 0 1 1.400.6l7.800 7.800a2 2 0 0 1 0 2.800l-6.200 6.200a2 2 0 0 1-2.800 0L3.600 12.600a2 2 0 0 1-.6-1.400z"/><circle cx="7.700" cy="7.700" r="1.300"/></g></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21l1.500-5L18 5.500l4 4L11.500 20z" fill="var(--tone,#ffdf5c)" stroke="none"/><path d="M3.500 20.500l1.200-5L16 4.200a2 2 0 0 1 2.800 0l1 1a2 2 0 0 1 0 2.800L8.500 19.300z"/><path d="M13.500 6.700l3.800 3.800"/></g></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13.500 6l9 15.500h-18z" fill="var(--tone,#ffdf5c)" stroke="none"/><path d="M10.700 4a1.500 1.500 0 0 1 2.600 0l8 14a1.500 1.500 0 0 1-1.300 2.300H4A1.500 1.500 0 0 1 2.700 18z"/><path d="M12 9.500v4.200M12 16.900v.1"/></g></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7.500h17v13H5z" fill="var(--tone,#ffdf5c)" stroke="none"/><rect x="2.500" y="5" width="19" height="14" rx="2.500"/><path d="M3.500 7l8.500 6.300L20.500 7"/></g></symbol>
+<symbol id="i-canvas" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="8" height="8" rx="2" fill="var(--tone,#ffdf5c)" stroke="none"/><rect x="2.500" y="3.500" width="7.500" height="7.500" rx="2"/><rect x="14" y="3.500" width="7.500" height="7.500" rx="2"/><rect x="14" y="14.500" width="7.500" height="6.500" rx="2" stroke-dasharray="2.600 2.200"/><path d="M10 7.250h4M17.750 11v3.500"/></g></symbol>
+<symbol id="i-replay" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.500v5h5"/><path d="M4.600 9.500A8.500 8.500 0 1 1 3.500 13.500"/></g></symbol>
+<symbol id="i-cross" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></g></symbol>
+</defs></svg>
+<span id="top"></span>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="logo" href="#top" aria-label="Journey Canvas home">
+      <svg viewBox="0 0 34 24" width="34" height="24" aria-hidden="true"><path d="M11 6h6v12h6" fill="none" stroke="var(--red)" stroke-width="3"/><rect x="1" y="1" width="11" height="11" rx="3" fill="var(--ink)"/><rect x="22" y="12" width="11" height="11" rx="3" fill="var(--ink)"/></svg>
+      Journey Canvas
+    </a>
+    <nav aria-label="Main"><a href="#demo">Demo</a><a href="#agent">AI agent</a><a href="#pricing">Pricing</a><a href="#questions">Questions</a></nav>
+    <a class="btn small" href="#join">Get early access</a>
+  </div>
+</header>
+
+<main id="main">
+<svg class="thread" id="thread" aria-hidden="true"></svg>
+<!-- Hero: loose screens lie around the headline and fly onto the canvas -->
+<section class="hero ha">
+  <div class="wrap">
+    <h1>Turn Storybook screens into journeys anyone can approve</h1>
+    <p class="lead">Connect your real, coded screens on one canvas and see which ones are missing. Then send a link, so product managers and clients can approve the whole journey without opening the code.</p>
+    <form class="quick" data-signup novalidate>
+      <label class="sr" for="quick-email">Work email</label>
+      <input id="quick-email" name="email" type="email" autocomplete="email" placeholder="you@company.com" required>
+      <button class="btn" type="submit">Get early access</button>
+      <p class="msg" role="status"></p>
+    </form>
+    <p class="fine">In development. The free addon comes first.</p>
+  </div>
+  <div class="fan" aria-hidden="true"></div>
+  <div class="wrap wide" id="demo">
+    <div class="win">
+      <div class="win-bar">
+        <strong>Order a snack</strong>
+        <div class="steps" role="group" aria-label="Demo steps">
+          <button type="button" data-step="0"><svg class="i" aria-hidden="true"><use href="#i-connect"/></svg>Connect</button><button type="button" data-step="1"><svg class="i" aria-hidden="true"><use href="#i-find"/></svg>Check</button><button type="button" data-step="2"><svg class="i" aria-hidden="true"><use href="#i-approve"/></svg>Approve</button>
+        </div>
+        <button type="button" class="play" id="play"><svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true"><path class="p-go" d="M2 1l9 5-9 5z" fill="currentColor"/><path class="p-stop" d="M2 2h8v8H2z" fill="currentColor"/></svg><span>Play</span></button>
+      </div>
+      <div class="win-body">
+        <aside class="tree" aria-hidden="true">
+          <b>Screens</b><span class="on"><svg class="i" aria-hidden="true"><use href="#i-screen"/></svg>Home</span><span class="on"><svg class="i" aria-hidden="true"><use href="#i-screen"/></svg>Search</span><span class="on"><svg class="i" aria-hidden="true"><use href="#i-screen"/></svg>Snack</span><span class="on"><svg class="i" aria-hidden="true"><use href="#i-screen"/></svg>Cart</span><span id="tree-new" hidden><svg class="i" aria-hidden="true"><use href="#i-screen"/></svg>Sold out</span>
+          <b>Components</b><span><svg class="i" aria-hidden="true"><use href="#i-part"/></svg>Button</span><span><svg class="i" aria-hidden="true"><use href="#i-part"/></svg>Snack card</span><span><svg class="i" aria-hidden="true"><use href="#i-part"/></svg>Filter</span><span><svg class="i" aria-hidden="true"><use href="#i-part"/></svg>Quantity</span>
+        </aside>
+        <div class="canvas" id="canvas">
+          <svg class="wires" id="wires" aria-hidden="true"></svg>
+          <!-- Demo screens. Replace the files in demo/ with your own app’s screens, same names, 420 by 542. -->
+          <div class="node n1" id="n-home"><h3>Home</h3><div class="face"><img class="shot" src="demo/home.webp" width="420" height="542" alt="Snack app home screen with cupcakes and donuts" draggable="false"><span class="tap" style="left:50%;top:95%"></span></div></div>
+          <div class="node n2" id="n-search"><h3>Search</h3><div class="face"><img class="shot" src="demo/search.webp" width="420" height="542" alt="Search screen with snack categories" draggable="false"><span class="tap" style="left:26%;top:61%"></span></div></div>
+          <div class="node n3" id="n-snack"><h3>Snack</h3><div class="face"><img class="shot" src="demo/snack.webp" width="420" height="542" alt="Donut screen with a price and an Add to cart button" draggable="false"><span class="tap" style="left:68%;top:95%"></span></div></div>
+          <div class="node n4" id="n-cart"><h3>Cart</h3><div class="face"><img class="shot" src="demo/cart.webp" width="420" height="542" alt="Cart with one donut and a Checkout button" draggable="false"><span class="tap" style="left:50%;top:95%"></span></div></div>
+          <div class="node n5" id="n-soldout"><h3>Sold out</h3><div class="face"><img class="shot" src="demo/sold-out.webp" width="420" height="360" alt="Sold out screen with a button to see similar snacks" draggable="false"><span class="tap" style="left:50%;top:91%"></span></div><div class="gap">No screen yet</div></div>
+          <p class="hint" id="hint">Drag any screen. The lines follow.</p>
+          <button type="button" class="port" id="port" aria-label="Connect Snack to Cart"></button>
+          <span class="pin" id="pin" aria-hidden="true">1</span>
+          <span class="guest" id="guest" aria-hidden="true"><svg viewBox="0 0 20 22" width="20" height="22"><path d="M2 2l5 17 4-6.5 7.5-1.5z" fill="var(--ink)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg><b>Tom, client</b></span>
+          <svg class="hold" id="hold" aria-hidden="true"><path id="rope"/><circle id="knob" r="8"/></svg>
+          <span class="guest bot" id="bot" aria-hidden="true" hidden><svg viewBox="0 0 20 22" width="20" height="22"><path d="M2 2l5 17 4-6.5 7.5-1.5z" fill="var(--red)" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg><b>Your AI agent</b></span>
+          <span class="slam" id="slam" aria-hidden="true" hidden>Approved</span>
+          <span class="token" id="token" aria-hidden="true" hidden></span>
+        </div>
+        <div class="panel" id="panel" aria-live="polite"></div>
+      </div>
+    </div>
+    <p class="fine demo-note">A working demo with sample screens. Nothing you do here is saved.</p>
+  </div>
+  <div class="loose" id="loose" aria-hidden="true"></div>
+</section>
+
+<section class="problem">
+  <div class="wrap">
+    <h2 data-stop>Storybook shows every part. <br class="lb">The whole path is harder to see.</h2>
+    <div class="shifts" id="shifts"></div>
+  </div>
+</section>
+
+<section class="agent" id="agent">
+  <div class="wrap">
+    <div class="agent-head">
+      <h2 data-stop>Your AI agent makes the fix. People still decide.</h2>
+      <div><p>Journey Canvas connects to Claude Code, and other agents that support MCP. It uses the AI plan you already have, so there’s nothing extra to buy from us.</p>
+      <p>Your agent can draft journeys and find missing screens in the free addon. On a paid plan it also works through review comments.</p></div>
+    </div>
+    <ol class="loop" id="loop">
+      <li><div class="vig v1"><div class="phone" aria-hidden="true"><img class="shot" src="demo/snack.webp" width="420" height="542" alt="" draggable="false"></div><span class="vpin" aria-hidden="true">1</span><p class="say">What happens if it’s sold out?</p></div>
+        <h3><svg class="i" aria-hidden="true"><use href="#i-comment"/></svg>A client comments</h3><p>They pin the question to the snack screen.</p></li>
+      <li><div class="vig v2" aria-hidden="true"><p>Reading comment 1</p><p>Snack has no sold out screen</p><p>Drafting “Sold out”</p><p class="y">Ready to review</p></div>
+        <h3><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg>Your agent suggests a fix</h3><p>A sold out screen, built from your own components.</p></li>
+      <li><div class="vig v3" aria-hidden="true"><div class="before"><span>No screen</span></div><div class="after"><div class="phone"><img class="shot" src="demo/sold-out.webp" width="420" height="360" alt="" draggable="false"></div></div><span class="wipe"></span></div>
+        <h3><svg class="i" aria-hidden="true"><use href="#i-pull"/></svg>A developer says yes</h3><p>The change goes into a pull request, with before and after.</p></li>
+      <li><div class="vig v4" aria-hidden="true"><span class="n"><img class="shot" src="demo/home.webp" width="420" height="542" alt="" draggable="false"></span><span class="n"><img class="shot" src="demo/search.webp" width="420" height="542" alt="" draggable="false"></span><span class="n"><img class="shot" src="demo/snack.webp" width="420" height="542" alt="" draggable="false"></span><span class="stamp">Approved</span></div>
+        <h3><svg class="i" aria-hidden="true"><use href="#i-stamp"/></svg>The client approves</h3><p>They open the same link and see the new version.</p></li>
+    </ol>
+    <div class="rule">
+      <span class="cut" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg><span class="gapline"><svg class="i" aria-hidden="true"><use href="#i-cross"/></svg></span><svg class="i" aria-hidden="true"><use href="#i-stamp"/></svg></span>
+      <p>The agent can never approve a journey.</p>
+      <button type="button" class="again" id="again"><svg class="i" aria-hidden="true"><use href="#i-replay"/></svg>Play again</button>
+    </div>
+  </div>
+</section>
+
+<section class="pricing" id="pricing">
+  <div class="wrap">
+    <h2 data-stop>Free to build journeys. <br class="lb">$19 a month when sign-off is routine.</h2>
+    <p class="sub">One price for the whole team, and reviewers never pay. These are planned prices, and nothing is charged today.</p>
+    <div class="plans">
+      <div class="plan"><svg class="grow" viewBox="0 0 204 74" width="204" height="74" aria-hidden="true"><rect x="2" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#1b1a17" stroke-width="2.2"/><path d="M2 39h28" stroke="#1b1a17" stroke-width="2.2"/><path d="M32 47h15" stroke="#d92d0a" stroke-width="3" fill="none"/><rect x="48" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#1b1a17" stroke-width="2.2"/><path d="M48 39h28" stroke="#1b1a17" stroke-width="2.2"/></svg><h3>Free</h3><p class="amt">$0</p><p class="for">For building journeys and trying a review</p><a class="btn ghost" href="#join">Get early access</a>
+        <ul><li><svg class="i" aria-hidden="true"><use href="#i-canvas"/></svg><span>Canvas, connections and play mode</span></li><li><svg class="i" aria-hidden="true"><use href="#i-find"/></svg><span>Missing screen checks</span></li><li><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg><span>Drafts from your own AI agent</span></li><li><svg class="i" aria-hidden="true"><use href="#i-comment"/></svg><span>One shared review at a time</span></li><li><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span>Review links last 30 days</span></li></ul></div>
+      <div class="plan main"><svg class="grow" viewBox="0 0 204 74" width="204" height="74" aria-hidden="true"><rect x="2" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#1b1a17" stroke-width="2.2"/><path d="M2 39h28" stroke="#1b1a17" stroke-width="2.2"/><path d="M32 47h15" stroke="#d92d0a" stroke-width="3" fill="none"/><rect x="48" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#1b1a17" stroke-width="2.2"/><path d="M48 39h28" stroke="#1b1a17" stroke-width="2.2"/><path d="M78 47h15" stroke="#d92d0a" stroke-width="3" fill="none"/><rect x="94" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#1b1a17" stroke-width="2.2"/><path d="M94 39h28" stroke="#1b1a17" stroke-width="2.2"/><path d="M124 47h15" stroke="#d92d0a" stroke-width="3" fill="none"/><rect x="140" y="30" width="28" height="34" rx="6" fill="#fff" stroke="#1b1a17" stroke-width="2.2"/><path d="M140 39h28" stroke="#1b1a17" stroke-width="2.2"/><path d="M118 28V20a10 10 0 1 1 10 10h-8z" fill="#d92d0a"/><circle cx="178" cy="60" r="11" fill="#1b1a17"/><path d="M173 60.5l3.5 3.5 6-7" stroke="#ffdf5c" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Team</h3><p class="amt">$19 <small>a month, per team</small></p><p class="for">For studios and product teams</p><a class="btn" href="#join" data-tester>Apply to test it</a>
+        <ul><li><svg class="i" aria-hidden="true"><use href="#i-stack"/></svg><span>Everything in Free</span></li><li><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg><span>10 private projects, with links that don’t expire</span></li><li><svg class="i" aria-hidden="true"><use href="#i-approve"/></svg><span>A record of who approved which version</span></li><li><svg class="i" aria-hidden="true"><use href="#i-compare"/></svg><span>Before and after for each pull request</span></li><li><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg><span>Your agent works through comments</span></li></ul></div>
+      <div class="why"><h3>Couldn’t we build this with AI?</h3><p>You could build the canvas, and that part is free anyway.</p><p>The $19 is for what you’d have to look after yourself: private links for people outside your team, storage, and a record you can point to when someone says they never agreed.</p><p>Cancel any month. Your journeys stay in your repo as files.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="join" id="join">
+  <div class="wrap join-in">
+    <div>
+      <h2>Looking for five teams to test client approval</h2>
+      <p>Hosted review is invite-only while we find out if it earns its price.</p>
+      <dl>
+        <div><dt><svg class="i" aria-hidden="true"><use href="#i-gift"/></svg>You get</dt><dd>Free use during the test, and a direct say in what gets built.</dd></div>
+        <div><dt><svg class="i" aria-hidden="true"><use href="#i-route"/></svg>You bring</dt><dd>One real journey, and one person outside the code to review it.</dd></div>
+        <div><dt><svg class="i" aria-hidden="true"><use href="#i-tag"/></svg>At the end</dt><dd>A straight answer: would you pay $19 a month for it?</dd></div>
+      </dl>
+    </div>
+    <form class="full" data-signup novalidate>
+      <h3>Get early access</h3>
+      <label for="email">Work email</label>
+      <input id="email" name="email" type="email" autocomplete="email" placeholder="you@company.com" required>
+      <label for="stage">What’s in your Storybook today?</label>
+      <select id="stage" name="stage"><option value="screens">Whole screens</option><option value="components">Only components</option><option value="none">I don’t use Storybook yet</option></select>
+      <label class="check" for="tester"><input id="tester" name="tester" type="checkbox"><span>I’d like to be one of the five test teams</span></label>
+      <button class="btn" type="submit">Get early access</button>
+      <p class="msg" role="status"></p>
+    </form>
+  </div>
+</section>
+
+<section class="faq" id="questions">
+  <div class="wrap faq-in">
+    <div class="maker">
+      <h2>Questions</h2>
+      <p>I’m Saiful, a product designer in Dhaka. I’ve spent ten years designing SaaS, AI and fintech products, and I build component libraries in Storybook. A library shows whether each part works. I’m making Journey Canvas to show whether the whole journey does.</p>
+      <p><a href="https://hellosaiful.com">See my work</a></p>
+    </div>
+    <div class="qs">
+      <details open><summary>Can I use it today?</summary><p>Not yet. The free addon is released first. Hosted review follows with five test teams, and opens to everyone if those teams find it worth paying for.</p></details>
+      <details><summary>What do I need to have in place?</summary><p>A React project on Storybook 10 or 11, with whole screens saved as stories. If you only have buttons and inputs in there, you’ll need to add some screens first.</p></details>
+      <details><summary>How is this different from a Figma prototype?</summary><p>A prototype links drawings of your screens. Journey Canvas links the coded ones, so people approve what you’re about to ship.</p></details>
+      <details><summary>We use Chromatic. Do we need both?</summary><p>They do different jobs. Chromatic checks how your stories look when the code changes. Journey Canvas shows how screens join up, and collects approval for the whole path.</p></details>
+      <details><summary>Does my code leave my computer?</summary><p>The free addon runs locally and saves each journey as a file in your repo. Hosted review stores the built screens you choose to publish. If you connect an AI agent, that agent’s own terms apply.</p></details>
+      <details id="privacy"><summary>What happens to my email address?</summary><p>It’s used for Journey Canvas updates and nothing else. Ask for it to be deleted at any time and it will be.</p></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <strong>Journey Canvas</strong>
+    <nav aria-label="Footer"><a href="#demo">Demo</a><a href="#agent">AI agent</a><a href="#pricing">Pricing</a><a href="#questions">Questions</a><a href="#privacy">Privacy</a></nav>
+    <p>An independent project. Not made or endorsed by Storybook, Chromatic, Figma or Anthropic. Demo screens are adapted from <a href="https://github.com/android/compose-samples/tree/main/Jetsnack">Jetsnack</a>, a sample app from Google, under the Apache 2.0 licence.</p>
+  </div>
+</footer>
+<script src="main.js"></script>
+<script src="hero.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+Demo screens
+------------
+Placeholders. Replace each file with a screen from the real app and keep the name:
+  home.webp  search.webp  snack.webp  cart.webp   420 x 542
+  sold-out.webp                                   420 x 360
+
+home, search and snack are cropped from the screenshots of Jetsnack, a sample app
+by Google: https://github.com/android/compose-samples (Apache License 2.0,
+https://www.apache.org/licenses/LICENSE-2.0). Food photos in it come from Unsplash.
+cart and sold-out were made for this site in the same style.
