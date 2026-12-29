@@ -12,7 +12,7 @@ const esc = t => t.replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const img = name => `<img class="shot" src="demo/${name}.webp" width="468" height="832" alt="" loading="lazy">`;
 const art = [
   /* a coded screen, with someone using it */
-  `<div class="phone crop">${img('snack')}</div><svg class="ptr" viewBox="0 0 20 22"><path d="M2 2l5 17 4-6.5 7.5-1.5z" fill="#3a1f8f" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`,
+  `<div class="phone crop">${img('snack')}</div><svg class="ptr" viewBox="0 0 20 22"><path d="M2 2l5 17 4-6.5 7.5-1.5z" fill="#0d3b33" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`,
   /* two screens, and the one nobody built */
   `<div class="phone duo one">${img('search')}</div><i class="bar"></i><div class="phone duo two">${img('snack')}</div><i class="bar v"></i><div class="none pop">?</div>`,
   /* one screen, three pinned comments */

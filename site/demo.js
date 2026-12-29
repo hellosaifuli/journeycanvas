@@ -23,10 +23,10 @@ const LINK = [                                     // hit: where the button is o
 ];
 const node = Object.fromEntries(Object.keys(CARD).map(k => [k, $('n-' + k)]));
 /* Each screen has its own colour and icon: on the canvas, in the sidebar, and on the line that leads to it */
-const HUE = { home: '#ec4f8b', search: '#0e9a94', snack: '#f0701f', cart: '#1f9d6b', soldout: '#e0401c', loading: '#3f7fe8', empty: '#8a56ea' };
+const HUE = { home: '#e0447f', search: '#2f74e8', snack: '#e8600f', cart: '#178a5c', soldout: '#d93a1a', loading: '#8a56ea', empty: '#a87600' };
 const GLYPH = { home: 'home', search: 'search', snack: 'snack', cart: 'cart', soldout: 'alert', loading: 'sync', empty: 'cart' };
 Object.entries(node).forEach(([k, n]) => { n.style.setProperty('--c', HUE[k]); n.querySelector('.name').insertAdjacentHTML('afterbegin', `<span class="tile">${ic(GLYPH[k])}</span>`); });
-const PART = { Button: '#8a56ea', 'Snack card': '#f0701f', Filter: '#3f7fe8', Quantity: '#b58a00' };
+const PART = { Button: '#2f74e8', 'Snack card': '#e8600f', Filter: '#e0447f', Quantity: '#a87600' };
 const hueOf = id => { const c = id.split(':')[0]; return PART[c] || HUE[cardOf(id)] || HUE[{ Home: 'home', Search: 'search', Snack: 'snack', Cart: 'cart', 'Sold out': 'soldout' }[c]]; };
 const cardOf = story => Object.keys(CARD).find(k => CARD[k].story === story);
 const tag = story => (story.match(/Loading|Empty/) || [''])[0].toLowerCase();

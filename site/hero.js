@@ -1,12 +1,12 @@
-/* Hero: four loose screens lie between A and B. Throw them at the canvas and they become a journey. */
+/* Hero: four loose screens lie among five loose strands. Throw them at the canvas and it all becomes one journey. */
 (() => {
-  const { $, s, node, still, seen, render } = JC, hero = document.querySelector('.ha'), layer = $('loose'), fan = hero.querySelector('.fan'), ab = $('ab'), way = $('way');
+  const { $, s, node, still, seen, render } = JC, hero = document.querySelector('.ha'), layer = $('loose'), fan = hero.querySelector('.fan'), ab = $('ab');
   const order = ['home', 'search', 'snack', 'cart'], cards = {};
   const HEAD = 28;                                       // the name strip on top of a loose screen
   let on = false, idle = 0, flying = false;
 
   const at = el => { const h = hero.getBoundingClientRect(), r = el.getBoundingClientRect(); return { x: r.left - h.left, y: r.top - h.top, w: r.width, h: r.height }; };
-  function rest(k, i) {                                 // where a loose screen lies: scattered along the way from A to B
+  function rest(k, i) {                                 // where a loose screen lies: scattered, high and low by turns
     const w = node[k].offsetWidth, h = node[k].offsetHeight + HEAD, b = at(fan), low = i % 2;
     const f = Math.min(1.25, b.h * .74 / h, b.w * .3 / w), step = (b.w - w * f) / 3;
     return { x: b.x + w * f / 2 + i * step - w / 2, y: (low ? b.y + b.h - h * f / 2 : b.y + h * f / 2) - h / 2, r: [-9, 6, -5, 9][i], f };
@@ -42,7 +42,7 @@
     await Promise.all(order.filter(k => cards[k]).map((k, i) => fly(k, i * 230)));
     flying = false;
   }
-  const tidy = () => { clearTimeout(idle); ab.classList.add('joined'); };   // every screen is on the canvas: A now reaches B
+  const tidy = () => { clearTimeout(idle); ab.classList.add('joined'); line.join(); };   // every screen is on the canvas: the strands become one line
 
   function make(k) {
     const c = document.createElement('div'), img = node[k].querySelector('img').cloneNode();
@@ -74,22 +74,40 @@
   });
   new ResizeObserver(lay).observe(hero); document.fonts?.ready.then(lay);
 
-  /* A on the left, B on the right, and the way between them */
-  JC.letters($('ab-letters'), (w, h) => {
-    const c = $('ab-letters').getContext('2d'), size = Math.min(h / .74, w * .4); c.font = `900 ${size}px "DM Sans",system-ui,sans-serif`;
-    const a = c.measureText('A').width, b = c.measureText('B').width, pad = Math.min(w * .035, 60), y = size * .72;
-    const l = pad + a * .86, r = w - pad - b * .97, mid = size * .36, k = (r - l) / 4, up = size * .2;
-    const d = `M${l} ${mid + up}C${l + k} ${mid + up * 2} ${l + k * .8} ${mid - up * 1.4} ${l + k * 2} ${mid}S${r - k * .9} ${mid + up * 1.5} ${r - 22} ${mid}`;
-    way.querySelectorAll('.dash,.full-line').forEach(p => p.setAttribute('d', d)); const p = way.querySelector('.full-line'); p.style.setProperty('--len', p.getTotalLength());
-const len = p.getTotalLength(), e = p.getPointAtLength(len), q = p.getPointAtLength(len - 14), t = Math.atan2(e.y - q.y, e.x - q.x), wing = Math.max(12, size * .075), arm = s => `${e.x - Math.cos(t + s) * wing} ${e.y - Math.sin(t + s) * wing}`;
-    way.querySelector('.tip-ab').setAttribute('d', `M${arm(.75)}L${e.x} ${e.y}L${arm(-.75)}`);
-    return [{ ch: 'A', x: pad, y, size }, { ch: 'B', x: w - pad - b, y, size }];
-  }, { seed: 5 });
+  /* Loose, the strands wander off the page and end nowhere. Joined, they run side by side past every screen and down into the demo. */
+  const LOOSE = [
+    [[1.5, .02], [1.05, .1], [.86, .3], [.62, .06], [.4, .22], [.2, .02], [-.04, .2]],
+    [[1.5, .5], [1.1, .62], [.9, .4], [.66, .56], [.72, .84], [.98, .8], [1.04, 1.02]],
+    [[.55, -.5], [.5, -.14], [.3, .16], [.52, .44], [.26, .62], [.04, .46], [.02, .78]],
+    [[1.5, .84], [1.12, .9], [.8, 1.0], [.56, .74], [.36, .98], [.14, .8], [-.02, 1.02]],
+    [[1.5, .26], [1.16, .3], [1.02, .52], [.78, .2], [.5, .3], [.36, .56], [.1, .3]]
+  ];
+  /* Then somebody takes the journey: a yellow dot rides the line, and gets stuck where a screen is missing */
+  let trip = null, lap = -1, passed = 0;
+  function ride(c, t, u) {
+    const { road, stops } = trip, step = road.len / (road.n - 1), speed = Math.max(.26, road.len / 6200), total = road.len / speed + 1300 + 2600, n = Math.floor(t / total); if (n !== lap) { lap = n; passed = 0; }
+    let left = t - n * total, i = 0;
+    for (const s of stops) { const need = (s.i - i) * step / speed; if (left < need) break; left -= need; i = s.i; const k = stops.indexOf(s); if (passed === k) { passed++; s.el.animate(s.wait ? [{ rotate: '0deg' }, { rotate: '-7deg' }, { rotate: '6deg' }, { rotate: '-5deg' }, { rotate: '3deg' }, { rotate: '0deg' }] : [{ scale: 1 }, { scale: 1.14 }, { scale: 1 }], { duration: s.wait ? 650 : 380, easing: 'ease-out' }); } if (left < s.wait) { left = 0; break; } left -= s.wait; }
+    const f = Math.min(road.n - 1, i + left * speed / step), a = Math.floor(f), b = Math.min(road.n - 1, a + 1), x = road.x[a] + (road.x[b] - road.x[a]) * (f - a), y = road.y[a] + (road.y[b] - road.y[a]) * (f - a);
+    if (f >= road.n - 1) return;
+    c.beginPath(); c.arc(x, y, u * 1.15, 0, 6.283); c.fillStyle = '#ffc933'; c.strokeStyle = '#0d3b33'; c.lineWidth = u * .5; c.fill(); c.stroke();
+  }
+  const line = JC.lines($('line'), w => {
+    const a = at(ab), phone = innerWidth <= 900, small = a.w < 520, d = at(hero.querySelector(phone ? '.steps' : '.deck')), u = Math.max(9, Math.min(19, a.w / 36)), r = Math.max(u * 3.4, a.h * .2), n = 170;
+    const top = a.y + u * 3, y2 = top + r * 2, y3 = y2 + r * 2, l = a.x + r + u * 2.6, e = a.x + a.w - r - u * 2.6, x = phone ? a.x + a.w * .5 : l, down = d.y + 30;
+    const road = JC.trace(`M${w + 40} ${top}H${l}A${r} ${r} 0 0 0 ${l} ${y2}H${e}A${r} ${r} 0 0 1 ${e} ${y3}H${x + r}A${r} ${r} 0 0 0 ${x} ${y3 + r}V${Math.max(down, y3 + r + 1)}`, n);
+    /* The stops along it: where each screen used to lie, and the one nobody built */
+    const m = (l + e) / 2, run = k => a.x + a.w * k, spots = small ? { home: [run(.76), top], search: [run(.27), top], snack: [run(.24), y2], soldout: [run(.66), y2], cart: [run(.72), y3] } : { home: [e, top], search: [l - r, top + r], snack: [m, y2], soldout: [e + r, y2 + r], cart: [m, y3] };
+    ab.querySelectorAll('.stop').forEach(s => { const [x, y] = spots[s.dataset.k]; s.style.left = x - a.x + 'px'; s.style.top = y - a.y + 'px'; });
+    trip = { road, stops: ['home', 'search', 'snack', 'soldout', 'cart'].map(k => { let best = 0, d0 = 1e9; for (let i = 0; i < road.n; i++) { const d = (road.x[i] - spots[k][0]) ** 2 + (road.y[i] - spots[k][1]) ** 2; if (d < d0) { d0 = d; best = i; } } if (k === 'soldout') best -= Math.round((u * 1.4 + (small ? 62 : 24)) / (road.len / (road.n - 1))); return { i: best, el: ab.querySelector(`[data-k=${k}]`), wait: k === 'soldout' ? 1300 : 0 }; }) };
+    const from = LOOSE.map((p, i) => phone && i === 2 ? [[-.4, .5], [-.05, .34], [.2, .5], [.46, .36], [.56, .62], [.4, .84], [.2, .7]] : p).map(p => JC.trace(JC.through(p.map(([x, y]) => [a.x + x * a.w, a.y + y * a.h])), n));
+    return { w: u, strokes: [{ lanes: JC.lanes(road, u), from, at: 150, for: 1500 }] };
+  }, { area: hero, after: (...a) => trip && ride(...a) });
 
-  if (still) return void ab.classList.add('joined');        // no flights: the screens are already in place
+  if (still) return void tidy();        // no flights: the screens are already in place
   on = true; s.out = new Set(order); render(); order.forEach(make); lay();
   Object.assign(JC, { placeAll: all, send: fly, land: k => { drop(k); JC.place(k); }, force: () => { s.out.clear(); order.forEach(drop); } });
-  const auto = () => { idle = setTimeout(() => { if (!document.hidden && $('canvas').getBoundingClientRect().top < innerHeight - 160) all(); else auto(); }, 5200); };
+  const auto = () => { idle = setTimeout(() => { if (!document.hidden) all(); else auto(); }, 4200); };
   auto();
   seen($('canvas'), () => { if (scrollY > 60) all(); else addEventListener('scroll', all, { once: true, passive: true }); }, .45);
 })();

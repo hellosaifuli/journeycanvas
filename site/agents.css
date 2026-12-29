@@ -1,90 +1,89 @@
-/* Several agents, one journey. Orange, teal and pink always mean one agent: its cursor, its line, its row in the log. */
-#crew{container:crew/inline-size;margin-top:clamp(40px,5vw,72px);color:var(--deep);font-family:var(--body)}
+/* Several agents, one journey. Orange, blue and pink always mean one agent: its cursor, its line, its row in the log. */
+#crew{container:crew/inline-size;margin-top:clamp(40px,5vw,72px);color:var(--dark);font-family:var(--body)}
 /* Holds the place until agents.js has drawn it */
 #crew:empty{min-height:770px}@media(max-width:1080px){#crew:empty{min-height:980px}}@media(max-width:660px){#crew:empty{min-height:1300px}}
 #crew *{box-sizing:border-box}
 #crew h3,#crew h4,#crew p,#crew ul{margin:0}
 #crew svg{display:block;overflow:visible}
-#crew .crew-is-claude{--a:#ff8f3d;--a2:#ffd3ae}
-#crew .crew-is-codex{--a:#0e9a94;--a2:#b4e8e2}
-#crew .crew-is-gemini{--a:#ec4f8b;--a2:#ffc8de}
+#crew .crew-is-claude{--a:var(--orange);--a2:var(--orange2)}
+#crew .crew-is-codex{--a:var(--blue);--a2:var(--blue2)}
+#crew .crew-is-gemini{--a:var(--pink);--a2:var(--pink2)}
 #crew .crew-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* ---------- The panel ---------- */
-#crew .crew-panel{position:relative;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 372px;grid-template-areas:"stage head" "stage log";height:560px;border:2px solid var(--violet);border-radius:26px;overflow:hidden;background:var(--paper)}
-#crew .crew-head{grid-area:head;display:flex;align-items:flex-start;gap:12px;padding:26px 22px 28px 26px;border-left:2px solid var(--violet);border-bottom:2px solid var(--violet);background:var(--lav)}
-#crew h3{flex:1;font:400 38px/1.040 var(--display);letter-spacing:-.045em;text-wrap:balance;color:var(--violet)}
-#crew .crew-pause{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:2px solid var(--violet);border-radius:50%;background:#fff;color:var(--violet);cursor:pointer;transition:background .2s,scale .3s var(--back)}
-#crew .crew-pause:hover{background:var(--canary);scale:1.060}
+#crew .crew-panel{position:relative;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 372px;grid-template-areas:"stage head" "stage log";height:560px;border-radius:22px;overflow:hidden;background:var(--paper)}
+#crew .crew-head{grid-area:head;display:flex;align-items:flex-start;gap:12px;padding:26px 22px 28px 26px;background:var(--green2)}
+#crew h3{flex:1;font:700 34px/1.060 var(--display);letter-spacing:-.04em;text-wrap:balance}
+#crew .crew-pause{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:13px;background:var(--ink);color:#fff;cursor:pointer;transition:background .2s,scale .3s var(--back)}
+#crew .crew-pause:hover{background:#1d5348}
 #crew .crew-pause svg{width:22px;height:22px}
 
 /* ---------- The log ---------- */
-#crew .crew-log{grid-area:log;display:grid;grid-auto-rows:minmax(0,1fr);border-left:2px solid var(--violet)}
+#crew .crew-log{grid-area:log;display:grid;grid-auto-rows:minmax(0,1fr)}
 #crew .crew-row{display:flex;align-items:center;gap:16px;padding:0 22px 0 26px;background:var(--a2)}
-#crew .crew-row+.crew-row{border-top:2px solid var(--violet)}
-#crew .crew-row .tile{width:54px;height:54px;border:2px solid var(--violet);border-radius:16px;background:var(--a);color:var(--deep);transition:rotate .5s var(--back)}
+#crew .crew-row .tile{width:54px;height:54px;border-radius:16px;background:var(--a);color:var(--dark);transition:rotate .5s var(--back)}
 #crew .crew-row .tile svg{width:30px;height:30px}
 #crew .crew-row:nth-child(even) .tile,#crew .crew-row.crew-end .tile{rotate:-7deg}#crew .crew-row:nth-child(even).crew-end .tile{rotate:6deg}
 #crew .crew-row>div{flex:1}
 #crew .crew-row b{display:block;font:600 19px/1.250 var(--display);letter-spacing:-.02em}
 #crew .crew-row p{font-size:17px;line-height:1.300;color:var(--ink);text-wrap:balance}
 #crew .crew-row .crew-new{animation:crew-new .4s var(--out)}@keyframes crew-new{from{opacity:0;translate:0 12px}}
-#crew .crew-ok{display:grid;place-items:center;flex:none;width:26px;height:26px;border:2px solid var(--violet);border-radius:50%;background:#fff;color:var(--violet);scale:0;transition:scale .4s var(--back)}
+#crew .crew-ok{display:grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;scale:0;transition:scale .4s var(--back)}
 #crew .crew-ok svg{width:16px;height:16px}
 #crew .crew-end .crew-ok{scale:1}
 
 /* ---------- The canvas ---------- */
-#crew .crew-stage{grid-area:stage;position:relative;container-type:size;overflow:hidden;background:radial-gradient(circle at 2px 2px,rgb(90 47 194/.2) 1.500px,transparent 2px) 0 0/24px 24px,var(--paper);user-select:none}
+#crew .crew-stage{grid-area:stage;position:relative;container-type:size;overflow:hidden;background:radial-gradient(circle at 2px 2px,rgb(13 59 51/.2) 1.500px,transparent 2px) 0 0/24px 24px,var(--paper);user-select:none}
 #crew .crew-wires{position:absolute;inset:0;width:100%;height:100%}
 #crew .crew-line path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-#crew .crew-line .crew-edge{stroke:var(--violet);stroke-width:10}
-#crew .crew-line .crew-core{stroke:var(--a);stroke-width:6}
-#crew .crew-line .crew-tip{fill:var(--a);stroke:var(--violet);stroke-width:2}
-#crew .crew-l1,#crew .crew-l2{--a:#ff8f3d}#crew .crew-l3{--a:#0e9a94}
+#crew .crew-line .crew-edge{stroke:var(--paper);stroke-width:16}
+#crew .crew-line .crew-core{stroke:var(--a);stroke-width:9;stroke-linecap:butt}
+#crew .crew-line .crew-tip{fill:var(--a);stroke:none}
+#crew .crew-l1,#crew .crew-l2{--a:var(--orange)}#crew .crew-l3{--a:var(--blue)}
 
-#crew .crew-card{--w:min(19cqw,150px);position:absolute;left:calc(var(--x) - var(--w)/2);top:var(--y);width:var(--w);border:2px solid var(--violet);border-radius:15px;background:#fff;box-shadow:0 7px 0 var(--lav2)}
+#crew .crew-card{--w:min(19cqw,150px);position:absolute;left:calc(var(--x) - var(--w)/2);top:var(--y);width:var(--w);border:3px solid var(--ink);border-radius:15px;background:#fff}
 #crew .crew-home{--x:12.500%;--y:27%}#crew .crew-search{--x:37.500%;--y:8%}#crew .crew-snack{--x:62.500%;--y:22%}#crew .crew-sold{--x:87.500%;--y:39%}
-#crew .crew-card>b{display:flex;align-items:center;justify-content:space-between;height:30px;padding:0 5px 0 11px;border-bottom:2px solid var(--violet);border-radius:12px 12px 0 0;background:var(--lav2);font:600 15px/1 var(--body);letter-spacing:-.01em;white-space:nowrap}
-#crew .crew-card .crew-ok{width:20px;height:20px;border:0;background:#0b7f79;color:#fff}#crew .crew-card .crew-ok svg{width:13px;height:13px}
+#crew .crew-card>b{display:flex;align-items:center;justify-content:space-between;height:30px;padding:0 5px 0 11px;border-radius:11px 11px 0 0;background:var(--green2);font:600 15px/1 var(--body);letter-spacing:-.01em;white-space:nowrap}
+#crew .crew-card .crew-ok{width:20px;height:20px;border:0;background:#1f6fe0;color:#fff}#crew .crew-card .crew-ok svg{width:13px;height:13px}
 #crew .crew-ok-home .crew-home .crew-ok,#crew .crew-ok-search .crew-search .crew-ok,#crew .crew-ok-snack .crew-snack .crew-ok{scale:1}
 #crew .crew-face{position:relative;aspect-ratio:468/832;border-radius:0 0 13px 13px;overflow:hidden}
 #crew .crew-face img{position:relative;display:block;width:100%;height:100%;object-fit:cover;object-position:0 0}
 
 /* The missing screen: a dashed card first, then the real thing pulled up into it */
-#crew .crew-sold{border:3px dashed #0e9a94;box-shadow:none;scale:.3;opacity:0;rotate:9deg;transition:scale .55s var(--back),rotate .55s var(--back),opacity .15s}
+#crew .crew-sold{border:3px dashed #1f6fe0;box-shadow:none;scale:.3;opacity:0;rotate:9deg;transition:scale .55s var(--back),rotate .55s var(--back),opacity .15s}
 #crew .crew-gap .crew-sold{scale:1;opacity:1;rotate:0deg}
-#crew .crew-sold>b{border-bottom:3px dashed #0e9a94;background:#dff6f3}
-#crew .crew-built .crew-sold{border:2px solid var(--violet);box-shadow:0 7px 0 var(--lav2);animation:crew-hop .5s var(--out)}
-#crew .crew-built .crew-sold>b{border-bottom:2px solid var(--violet);background:var(--lav2)}
+#crew .crew-sold>b{border-bottom:3px dashed #1f6fe0;background:var(--blue2)}
+#crew .crew-built .crew-sold{border:3px solid var(--ink);animation:crew-hop .5s var(--out)}
+#crew .crew-built .crew-sold>b{border-bottom:0;background:var(--green2)}
 @keyframes crew-hop{30%{scale:1.070 .96}60%{scale:.98 1.030}}
-#crew .crew-none{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;padding:8px;font:500 15px/1.200 var(--body);text-align:center;color:#0a6661}
-#crew .crew-none i{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#0b7f79;color:#fff;font:600 26px/1 var(--display)}
-#crew .crew-fill::after{content:"";position:absolute;left:0;right:0;top:var(--up);height:5px;margin-top:-3px;background:#ec4f8b;box-shadow:0 0 0 1.500px var(--violet)}
+#crew .crew-none{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;padding:8px;font:500 15px/1.200 var(--body);text-align:center;color:#174f9f}
+#crew .crew-none i{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#1f6fe0;color:#fff;font:600 26px/1 var(--display)}
+#crew .crew-fill::after{content:"";position:absolute;left:0;right:0;top:var(--up);height:5px;margin-top:-3px;background:var(--pink)}
 
 /* Codex looks at one screen after the other through this frame */
 #crew .crew-lens{position:absolute;left:0;top:0;opacity:0;transition:opacity .2s;pointer-events:none}
-#crew .crew-lens::before{content:"";position:absolute;inset:-9px;border:6px solid #0e9a94;border-radius:23px;box-shadow:0 0 0 2px var(--violet),inset 0 0 0 2px var(--violet)}
+#crew .crew-lens::before{content:"";position:absolute;inset:-9px;border:6px solid #1f6fe0;border-radius:23px}
 #crew .crew-lens.crew-on{opacity:1}
 
 /* The comment */
-#crew .crew-pin{position:absolute;left:calc(62.500% + min(9.500cqw,75px) - 20px);top:calc(22% + 48px);display:grid;place-items:center;width:36px;height:36px;border:2px solid var(--violet);border-radius:50% 50% 50% 6px;background:var(--canary);color:var(--deep);transition:background .25s,scale .3s var(--back)}
+#crew .crew-pin{position:absolute;left:calc(62.500% + min(9.500cqw,75px) - 20px);top:calc(22% + 48px);display:grid;place-items:center;width:36px;height:36px;border-radius:50% 50% 50% 6px;background:var(--ink);color:#fff;transition:background .25s,scale .3s var(--back)}
 #crew .crew-pin>*{grid-area:1/1}
 #crew .crew-pin i{font:700 17px/1 var(--body)}
 #crew .crew-pin svg{width:20px;height:20px;scale:0;transition:scale .4s var(--back)}
-#crew .crew-take .crew-pin{background:#ec4f8b;scale:1.120}
-#crew .crew-done .crew-pin{background:var(--lime);scale:1}
+#crew .crew-take .crew-pin{background:var(--pink);color:var(--dark);scale:1.120}
+#crew .crew-done .crew-pin{background:var(--green);color:var(--dark);scale:1}
 #crew .crew-done .crew-pin i{opacity:0}#crew .crew-done .crew-pin svg{scale:1}
 #crew .crew-talk{position:absolute;left:calc(62.500% + min(9.500cqw,75px) + 24px);right:14px;top:calc(39% - 168px);max-width:230px}
-#crew .crew-say,#crew .crew-took,#crew .crew-reply{border:2px solid var(--violet);width:max-content;max-width:100%}
-#crew .crew-say{position:relative;z-index:1;padding:10px 14px;border-radius:16px 16px 16px 4px;background:#fff;font:500 17px/1.250 var(--hand);color:var(--ink)}
-#crew .crew-took,#crew .crew-reply{position:absolute;left:0;top:calc(100% + 6px);padding:6px 11px;border-radius:12px;background:#ffc8de;font-size:14px;line-height:1.300;scale:0;transform-origin:0 0;transition:scale .35s var(--back)}
+#crew .crew-say,#crew .crew-took,#crew .crew-reply{width:max-content;max-width:100%}
+#crew .crew-say{position:relative;z-index:1;padding:10px 14px;border-radius:16px 16px 16px 4px;background:var(--yellow2);font:500 17px/1.250 var(--hand);color:var(--ink)}
+#crew .crew-took,#crew .crew-reply{position:absolute;left:0;top:calc(100% + 6px);padding:6px 11px;border-radius:12px;background:var(--pink2);font-size:14px;line-height:1.300;scale:0;transform-origin:0 0;transition:scale .35s var(--back)}
 #crew .crew-reply{max-width:none;white-space:nowrap}
 #crew .crew-reply b{display:block;font-weight:600}
 #crew .crew-take:not(.crew-done) .crew-took,#crew .crew-done .crew-reply{scale:1}
 
 /* What only a person can do */
-#crew .crew-note{position:absolute;left:24px;bottom:26px;display:flex;align-items:center;gap:11px;max-width:calc(100% - 28px);padding:8px 18px 8px 9px;border:2px solid var(--violet);border-radius:18px;background:var(--canary);box-shadow:0 6px 0 var(--violet);font:600 17px/1.200 var(--display);letter-spacing:-.015em;text-wrap:balance;scale:0;rotate:-14deg;transform-origin:20% 100%;transition:scale .5s var(--back),rotate .6s var(--back)}
-#crew .crew-note .tile{width:36px;height:36px;border-radius:11px;background:var(--violet);color:var(--violet)}
+#crew .crew-note{position:absolute;left:24px;bottom:26px;display:flex;align-items:center;gap:11px;max-width:calc(100% - 28px);padding:8px 18px 8px 9px;border-radius:16px;background:var(--yellow);font:600 17px/1.200 var(--display);letter-spacing:-.015em;text-wrap:balance;scale:0;rotate:-14deg;transform-origin:20% 100%;transition:scale .5s var(--back),rotate .6s var(--back)}
+#crew .crew-note .tile{width:36px;height:36px;border-radius:11px;background:var(--ink);color:var(--ink)}
 #crew .crew-note .tile svg{width:25px;height:25px;stroke-width:0}
 #crew .crew-wait .crew-note{scale:1;rotate:-2deg}
 
@@ -92,15 +91,15 @@
 #crew .crew-cur{position:absolute;z-index:2;left:0;top:0;opacity:0;pointer-events:none;transition:opacity .3s}
 #crew .crew-here .crew-cur{opacity:1}
 #crew .crew-cur svg{position:absolute;left:-4px;top:-4px;width:34px;height:36px;scale:var(--tap,1);transform-origin:4px 4px}
-#crew .crew-cur path{fill:var(--a);stroke:var(--violet);stroke-width:2;stroke-linejoin:round}
-#crew .crew-cur span{position:absolute;left:0;top:0;padding:5px 11px 6px;border:2px solid var(--violet);border-radius:5px 13px 13px 13px;background:var(--a);font:600 15px/1.100 var(--body);letter-spacing:-.01em;white-space:nowrap}
+#crew .crew-cur path{fill:var(--a);stroke:#fff;stroke-width:2.500;stroke-linejoin:round}
+#crew .crew-cur span{position:absolute;left:0;top:0;padding:5px 11px 6px;border-radius:5px 13px 13px 13px;background:var(--a);font:600 15px/1.100 var(--body);letter-spacing:-.01em;white-space:nowrap}
 
 /* ---------- Below the panel ---------- */
 #crew .crew-foot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.250fr);gap:28px 72px;margin-top:34px;color:#fff}
-#crew .crew-foot>p{font:400 20px/1.450 var(--serif);color:#d9ceff}
+#crew .crew-foot>p{font-size:18px;line-height:1.500;color:#c9e4da}
 #crew h4{font:600 17px/1.300 var(--body)}
 #crew .crew-foot ul{display:flex;flex-wrap:wrap;gap:9px;padding:0;margin-top:12px;list-style:none}
-#crew .crew-foot li{padding:9px 16px 10px;border:2px solid var(--violet);border-radius:99px;background:var(--lav);color:var(--ink);font:500 15.500px/1.200 var(--body)}
+#crew .crew-foot li{padding:9px 16px 10px;border-radius:12px;background:#1d5348;color:#fff;font:500 15.500px/1.200 var(--body)}
 
 @container crew (max-width:1120px){#crew .crew-panel{grid-template-columns:minmax(0,1fr) 330px}#crew h3{font-size:34px}#crew .crew-row{gap:13px;padding-inline:18px}}
 
@@ -109,9 +108,9 @@
   #crew .crew-panel{grid-template:auto 516px minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"head" "stage" "log";height:750px}
   #crew .crew-home{--y:25%}#crew .crew-note{bottom:18px}
   #crew .crew-head{align-items:center;padding:16px 16px 18px 24px;border-left:0}
-  #crew .crew-log{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-left:0;border-top:2px solid var(--violet)}
+  #crew .crew-log{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-left:0}
   #crew .crew-row{position:relative;gap:12px;padding:0 14px 0 16px}
-  #crew .crew-row+.crew-row{border-top:0;border-left:2px solid var(--violet)}
+  #crew .crew-row+.crew-row{border-top:0}
   #crew .crew-row p{min-height:2.6em}
   #crew .crew-row .tile{width:48px;height:48px;border-radius:14px}
   #crew .crew-row>.crew-ok{position:absolute;left:5px;top:calc(50% - 38px)}
@@ -125,7 +124,7 @@
   #crew h3{font-size:clamp(27px,8.400cqw,34px)}
   #crew .crew-log{grid-auto-flow:row;grid-auto-rows:minmax(0,1fr)}
   #crew .crew-row{gap:13px;padding:0 16px}
-  #crew .crew-row+.crew-row{border-left:0;border-top:2px solid var(--violet)}
+  #crew .crew-row+.crew-row{border-left:0}
   #crew .crew-row .tile{width:44px;height:44px}#crew .crew-row .tile svg{width:25px;height:25px}
   #crew .crew-row p{min-height:0;font-size:16px}#crew .crew-row b{font-size:17px}
   #crew .crew-row>.crew-ok{position:static}
