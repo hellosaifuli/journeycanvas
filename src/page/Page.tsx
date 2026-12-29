@@ -6,10 +6,11 @@ import { AddIcon, AlertIcon, ChevronSmallDownIcon, CloseIcon, CommentIcon, Ellip
 import { SIZES, approvalStatus, arrange, findGaps, isSlug, screenName } from '../journey';
 import type { Size, Story } from '../journey';
 import { PAGE_URL } from '../protocol';
+import { AddScreens } from './AddScreens';
 import { Button, Popover, many, typing } from './bits';
 import { Canvas } from './Canvas';
 import type { CanvasHandle, Pin, Selection } from './Canvas';
-import { AddScreens, Agents, Approval, Comments, Fix, Panel } from './Panels';
+import { Agents, Approval, Comments, Fix, Panel } from './Panels';
 import type { PanelName } from './Panels';
 import { Play } from './Play';
 import { lastStory } from './entry';
@@ -75,7 +76,7 @@ export function Page() {
   };
   const overCanvas = (e: { clientX: number; clientY: number }) => !!(document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest('.jc-canvas');
   const drag = useStoryDrag((story, e) => { if (overCanvas(e)) canvas.current?.add(story.id, e); });
-  useSidebarDrag(!!journey && !playing && !readOnly, stories, drag.start);
+  useSidebarDrag(!!journey && !playing && !readOnly, stories, drag.start, (id) => api.selectStory(id));
 
   const startPin = (p: Pin) => { setPin(p); setActiveComment(undefined); setCommenting(false); setPanel('comments'); };
   const pressComment = (id: string) => { setActiveComment(id); setPin(undefined); setPanel('comments'); };

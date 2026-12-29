@@ -1,10 +1,10 @@
-/** The boxes on the right: add screens, what's missing, comments, approval and AI agents. */
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
-import { AddIcon, CheckIcon, CloseIcon, PassedIcon, SearchIcon } from './icons';
+/** The boxes on the right: what's missing, comments, approval and AI agents. Adding screens has its own file. */
+import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { AddIcon, CheckIcon, CloseIcon, PassedIcon } from './icons';
 import { AGENTS, STARTERS } from '../agents';
-import { STATES, approvalStatus, freeSpot, holderOf, newId, orList, screenName, stateOf } from '../journey';
-import type { Comment, Gap, Journey, Patch, Prints, Reply, Screen, State, Stories, Story } from '../journey';
+import { STATES, approvalStatus, freeSpot, holderOf, newId, orList, screenName } from '../journey';
+import type { Comment, Gap, Journey, Patch, Prints, Reply, Screen, State, Stories } from '../journey';
 import { Button, Copy, arrows, many, when } from './bits';
 import type { Pin } from './Canvas';
 
@@ -16,45 +16,6 @@ export function Panel({ title, onClose, children }: { title: string; onClose: ()
       <header><h2>{title}</h2><Button icon={<CloseIcon size={11} />} aria-label={`Close ${title.toLowerCase()}`} onClick={onClose} /></header>
       <div className="jc-panel-body" onKeyDown={arrows}>{children}</div>
     </aside>
-  );
-}
-
-/* ---------- Add screens ---------- */
-
-/** Whole screens usually live under one of these names, so they come first. */
-const SCREENS = /(^|\/)(screens?|pages?|views?|templates?|routes?|flows?|layouts?)(\/|$)/i;
-
-export function AddScreens({ stories, journey, replacing, onAdd, onDrag, onMissing }: { stories: Stories; journey: Journey; replacing?: string; onAdd: (story: string) => void; onDrag: (story: Story, e: ReactPointerEvent) => void; onMissing: () => void }) {
-  const [find, setFind] = useState('');
-  const used = new Set(journey.screens.map((s) => s.story));
-  const groups = useMemo(() => {
-    const words = find.toLowerCase().split(/\s+/).filter(Boolean);
-    const by = new Map<string, Story[]>();
-    for (const s of Object.values(stories)) if (words.every((w) => `${s.title} ${s.name}`.toLowerCase().includes(w))) by.set(s.title, [...(by.get(s.title) ?? []), s]);
-    return [...by].sort(([a], [b]) => Number(SCREENS.test(b)) - Number(SCREENS.test(a)));
-  }, [stories, find]);
-  const shown = groups.slice(0, 80);
-  return (
-    <>
-      <label className="jc-search"><SearchIcon size={13} /><input type="search" autoFocus value={find} placeholder="Find a story" aria-label="Find a story" onChange={(e) => setFind(e.target.value)} /></label>
-      <p className="jc-hint">{replacing ? <>Pick the story for <b>{replacing}</b>.</> : 'Press a story to add it, or drag it onto the canvas.'}</p>
-      {shown.map(([title, list]) => {
-        const path = title.split('/'), last = path.pop();
-        return (
-          <section key={title} className="jc-group">
-            <h3>{path.length > 0 && <small>{path.join(' / ')}</small>}{last}</h3>
-            {list.map((s) => (
-              <button key={s.id} type="button" data-row className="jc-row" onClick={() => onAdd(s.id)} onPointerDown={(e) => { if (!replacing) onDrag(s, e); }}>
-                <span>{s.name}</span>{stateOf(s) && <i data-state={stateOf(s)}>{stateOf(s)}</i>}{used.has(s.id) && <em>Added</em>}
-              </button>
-            ))}
-          </section>
-        );
-      })}
-      {groups.length > shown.length && <p className="jc-hint">{many(groups.length - shown.length, 'more component')}. Type a name to find them.</p>}
-      {!groups.length && <p className="jc-none">{find ? `No story matches “${find}”.` : 'This Storybook has no stories yet.'}</p>}
-      {!replacing && <div className="jc-foot"><Button kind="line" onClick={onMissing}>Add a screen that isn’t built yet</Button></div>}
-    </>
   );
 }
 

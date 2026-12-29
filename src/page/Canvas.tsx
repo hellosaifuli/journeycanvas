@@ -74,7 +74,8 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     return { k: to, x: px - ((px - v.x) / v.k) * to, y: py - ((py - v.y) / v.k) * to };
   }), []);
   const fit = useCallback(() => {
-    const el = root.current!;
+    const el = root.current;
+    if (!el) return; // the page can close between a resize and this
     fitted.current = fitView(live.current.j.screens.map((s) => boxOf(live.current.j, s)), el.clientWidth, el.clientHeight);
     move(fitted.current);
   }, []);
@@ -128,8 +129,8 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   };
   /** Moves the canvas only when the card is out of sight. */
   const reveal = (screens: Screen[], id: string, center = false) => {
-    const s = screens.find((o) => o.id === id), el = root.current!;
-    if (!s) return;
+    const s = screens.find((o) => o.id === id), el = root.current;
+    if (!s || !el) return;
     const b = boxOf(j, s), v = live.current.view, w = el.clientWidth, h = el.clientHeight;
     const left = b.x * v.k + v.x, top = (b.y - NAME) * v.k + v.y;
     if (!center && left >= 0 && top >= 0 && left + b.width * v.k <= w && top + (b.height + NAME) * v.k <= h - 60) return;
@@ -156,7 +157,9 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   };
 
   useImperativeHandle(handle, () => ({
-    fit, add, addMissing: () => addMissing(),
+    fit, addMissing: () => addMissing(),
+    // After a drop the keys should work here, not in the list the story came from.
+    add: (story, at) => { const id = add(story, at); if (at) root.current?.focus({ preventScroll: true }); return id; },
     zoom: (by) => { const el = root.current!; setGlide(true); zoomAt(live.current.view.k * by, el.clientWidth / 2, el.clientHeight / 2); },
     show: (id) => { onSelect({ screens: [id] }); reveal(j.screens, id, true); },
   }));

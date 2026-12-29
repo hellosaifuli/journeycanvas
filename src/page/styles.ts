@@ -152,6 +152,24 @@ export const styles = /* css */ `
 .jc-row-add{font-weight:600!important}
 .jc-menu .jc-pop-list+.jc-row-add{margin-top:6px}
 
+/* Stories, laid out like Storybook's sidebar */
+.jc-tree{--component:#006deb;--story:#1ba9a6;--folder:#6f2cac;width:calc(100% + 16px);margin:0 -8px!important;list-style:none}
+.jc[data-dark] .jc-tree{--component:#479dff;--story:#37d5d3;--folder:#b98bea}
+.jc-leaf{display:flex;align-items:center;gap:6px;width:100%;min-height:28px;padding:3px 8px;border:0;border-radius:5px;background:none;font-size:14px!important;line-height:1.35!important;text-align:left;user-select:none}
+.jc-leaf:hover{background:color-mix(in srgb,var(--component) 9%,transparent)}
+.jc-leaf svg{flex:none;color:var(--soft)}
+.jc-leaf[data-leaf]>svg{margin-left:14px}
+.jc-leaf .jc-kind{color:var(--component)}
+.jc-leaf[data-kind=folder] .jc-kind{color:var(--folder)}
+.jc-leaf[data-kind=story] .jc-kind{color:var(--story)}
+.jc-leaf[data-kind=root]{color:var(--soft)}
+.jc-tree li:not(:first-child)>.jc-leaf[data-kind=root]{margin-top:10px}
+.jc-leaf span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jc-leaf small{margin-left:6px;color:var(--soft);font-size:12px}
+.jc-leaf i{padding:0 .45em;border-radius:.4em;background:var(--tint2);color:var(--soft);font-size:11.5px;font-style:normal;line-height:1.6;flex:none}
+.jc-leaf em{margin-left:auto;flex:none}
+.jc-leaf em svg{color:var(--ok)}
+
 /* Side panel */
 .jc-panel{display:flex;flex-direction:column;width:320px;flex:none;border-left:1px solid var(--edge);background:var(--surface);animation:jc-slide .2s cubic-bezier(.2,.8,.2,1)}
 @keyframes jc-slide{from{opacity:0;translate:16px 0}}
