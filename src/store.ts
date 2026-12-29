@@ -8,7 +8,8 @@ import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, rea
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { applyPatch, isSlug, parseJourney, printJourney, readJourney, slugify } from './journey';
 import type { Journey, Patch, Prints, Size, Stories } from './journey';
-import { SERVER_NOTE } from './protocol';
+import { AGENT_NOTES, AGENT_SEEN, SERVER_NOTE } from './protocol';
+import type { AgentNote } from './protocol';
 
 const EXT = '.journey.json';
 const codeOf = (e: unknown) => (e as NodeJS.ErrnoException | undefined)?.code;
@@ -384,4 +385,69 @@ export function writeServerNote(projectRoot: string, note: ServerNote) {
 /** Removes the note, unless another dev server has written its own since. */
 export function removeServerNote(projectRoot: string, pid: number) {
   if (readServerNote(projectRoot)?.pid === pid) rmSync(join(projectRoot, SERVER_NOTE), { force: true });
+}
+
+/* ---------- What the agents are doing ---------- */
+
+/** Notes what this agent works on, so that the canvas can show it. Only for show, so it never gets in the way of the work. */
+export function writeAgentNote(projectRoot: string, note: Omit<AgentNote, 'id' | 'at'>) {
+  try {
+    const dir = join(projectRoot, AGENT_NOTES), file = join(dir, `${process.pid}.json`);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(`${file}.new`, JSON.stringify({ ...note, at: Date.now() }));
+    renameSync(`${file}.new`, file);
+  } catch { /* A read-only folder, for example. */ }
+}
+export const removeAgentNote = (projectRoot: string) => { try { rmSync(join(projectRoot, AGENT_NOTES, `${process.pid}.json`), { force: true }); } catch { /* It gets old by itself. */ } };
+
+/** The agents that did something in the last two minutes and are still running. Clears away the notes of the others. */
+export function readAgentNotes(projectRoot: string, now = Date.now()): AgentNote[] {
+  const dir = join(projectRoot, AGENT_NOTES), found: AgentNote[] = [];
+  let names: string[] = [];
+  try { names = readdirSync(dir).sort(); } catch { return found; }
+  for (const file of names) {
+    const id = file.match(/^(\d+)\.json$/)?.[1];
+    if (!id) continue;
+    try {
+      const { name, slug, screen, comment, at } = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+      if (now - at > AGENT_SEEN || !isAlive(Number(id))) rmSync(join(dir, file), { force: true });
+      else if (typeof name === 'string' && typeof slug === 'string') found.push({ id, name, slug, screen, comment, at });
+    } catch { /* Half written, or somebody else's. */ }
+  }
+  return found;
+}
+
+/* ---------- Where the team's Storybook is online ---------- */
+
+const SETTINGS = 'settings.json';
+
+/** The address without the page that happened to be open: "https://ui.example.com/?path=/story/x" becomes "https://ui.example.com/". */
+export function cleanAddress(text: unknown): string {
+  const given = typeof text === 'string' ? text.trim() : '';
+  if (!given) return '';
+  if (given.length > 2000) throw new Error('That address is too long.');
+  let url: URL | undefined;
+  try { url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(given) ? given : `https://${given}`); } catch { /* said below */ }
+  if (!url || !/^https?:$/.test(url.protocol) || !/[.:]/.test(url.host) || url.username || url.password) throw new Error('That isn\'t a web address. It should look like https://storybook.example.com');
+  if (/^(localhost|.+\.localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1?\])$/i.test(url.hostname)) throw new Error('That address only works on your own computer. Use the one where your built Storybook is online.');
+  return url.origin + url.pathname.replace(/(index|iframe)\.html$/, '').replace(/\/*$/, '/');
+}
+
+function readSettings(dir: string): Record<string, unknown> {
+  const file = join(dir, SETTINGS), stat = lookAt(file);
+  if (!stat) return {};
+  let v: unknown;
+  try { if (stat.isFile()) v = JSON.parse(readFileSync(file, 'utf8')); } catch { /* said below */ }
+  // Somebody's own notes or a merge conflict can be in it, so it is never written over.
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(`"${SETTINGS}" in your journeys folder can't be read, so the address wasn't saved. Fix that file, then try again.`);
+  return v as Record<string, unknown>;
+}
+export function readOnline(dir: string): string | undefined { try { return cleanAddress(readSettings(dir).online) || undefined; } catch { return undefined; } }
+
+/** Keeps it next to the journeys, so the whole team gets it through git. */
+export function writeOnline(dir: string, text: unknown): string | undefined {
+  const online = cleanAddress(text) || undefined, { online: _, ...rest } = readSettings(dir), next = { ...rest, ...(online ? { online } : {}) };
+  if (!Object.keys(next).length) rmSync(join(dir, SETTINGS), { force: true });
+  else { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, SETTINGS), `${JSON.stringify(next, null, 2)}\n`); }
+  return online;
 }

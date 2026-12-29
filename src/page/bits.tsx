@@ -1,0 +1,111 @@
+/** Small shared parts of the page. */
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ButtonHTMLAttributes, CSSProperties, KeyboardEvent, ReactNode } from 'react';
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'plain' | 'solid' | 'play' | 'line' | 'danger'; icon?: ReactNode; tile?: string; count?: number; on?: boolean };
+
+export function Button({ kind = 'plain', icon, tile, count, on, className = '', children, ...rest }: ButtonProps) {
+  // In a narrow window only the icon shows, so the words come back when you point at it.
+  const hint = icon && typeof children === 'string' ? children : undefined;
+  return (
+    <button type="button" title={hint} className={`jc-btn jc-btn-${kind} ${children ? '' : 'jc-btn-icon'} ${className}`} aria-pressed={on} {...rest}>
+      {tile ? <span className="jc-ico" style={{ '--c': tile } as CSSProperties}>{icon}</span> : icon}{children && <span className="jc-btn-text">{children}</span>}{count ? <span className="jc-count">{count}</span> : null}
+    </button>
+  );
+}
+
+export const typing = (e: { target: EventTarget | null }) => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
+
+/**
+ * Single keys that work wherever you last clicked on the page. `act` returns true when it used the key.
+ * Storybook listens on the document for some of them, such as 1, 2 and 3, so this listens one step earlier.
+ */
+export function useKeys(act: (key: string) => boolean) {
+  const latest = useRef(act);
+  latest.current = act;
+  useEffect(() => {
+    const press = (e: globalThis.KeyboardEvent) => {
+      const t = e.target as Element | null;
+      if (typing(e) || e.metaKey || e.ctrlKey || e.altKey || !(t === document.body || t?.closest?.('.jc')) || t?.closest?.('[role=dialog]')) return;
+      if (latest.current(e.key)) { e.preventDefault(); e.stopPropagation(); }
+    };
+    window.addEventListener('keydown', press, true);
+    return () => window.removeEventListener('keydown', press, true);
+  }, []);
+}
+
+/** Calls back on Escape and on a press outside. The button that opened it closes it by itself. */
+export function useDismiss(close: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    const press = (e: PointerEvent) => { const t = e.target as Element; if (!ref.current?.contains(t) && !t.closest?.('[aria-haspopup][aria-expanded=true]')) latest.current(); };
+    const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); latest.current(); } };
+    document.addEventListener('pointerdown', press, true);
+    document.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('pointerdown', press, true); document.removeEventListener('keydown', key, true); };
+  }, []);
+  return ref;
+}
+
+/** Up and down keys move between the buttons of a list. */
+export const arrows = (e: KeyboardEvent<HTMLElement>) => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-row]:not(:disabled)')];
+  if (!all.length) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const at = all.indexOf(document.activeElement as HTMLElement);
+  all[(at + (e.key === 'ArrowDown' ? 1 : at < 0 ? 0 : -1) + all.length) % all.length].focus();
+};
+
+/** A floating box that stays inside its parent. */
+export function Popover({ x, y, label, className = '', focus = true, onClose, children }: { x: number; y: number; label: string; className?: string; focus?: boolean; onClose: () => void; children: ReactNode }) {
+  const ref = useDismiss(onClose);
+  const [at, setAt] = useState({ x, y });
+  useLayoutEffect(() => {
+    const el = ref.current!, room = el.offsetParent as HTMLElement;
+    setAt({ x: Math.max(8, Math.min(x, room.clientWidth - el.offsetWidth - 8)), y: Math.max(8, Math.min(y, room.clientHeight - el.offsetHeight - 8)) });
+  }, [x, y]);
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    if (focus) (ref.current?.querySelector<HTMLElement>('[autofocus], [data-first]') ?? ref.current?.querySelector<HTMLElement>('input, textarea, button'))?.focus();
+    return () => { if (before?.isConnected && (document.activeElement === document.body || !document.activeElement)) before.focus({ preventScroll: true }); };
+  }, []);
+  return (
+    <div ref={ref} className={`jc-pop ${className}`} role="dialog" aria-label={label} style={{ left: at.x, top: at.y }} onKeyDown={arrows} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+      {children}
+    </div>
+  );
+}
+
+export function when(iso: string, now = Date.now()): string {
+  const t = Date.parse(iso);
+  if (!t) return '';
+  const minutes = Math.round((now - t) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60 * 24) return `${Math.round(minutes / 60)} h ago`;
+  if (minutes < 60 * 24 * 7) return `${Math.round(minutes / 60 / 24)} d ago`;
+  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+export const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+
+export async function copyText(text: string) {
+  try { await navigator.clipboard.writeText(text); } catch {
+    // The clipboard API needs https or localhost, and teams do open Storybook over a local network address.
+    const box = Object.assign(document.createElement('textarea'), { value: text });
+    document.body.append(box);
+    box.select();
+    document.execCommand('copy');
+    box.remove();
+  }
+}
+
+export function Copy({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  useEffect(() => { if (done) { const t = setTimeout(() => setDone(false), 1800); return () => clearTimeout(t); } }, [done]);
+  return <Button kind="line" onClick={() => { void copyText(text); setDone(true); }}>{done ? 'Copied' : 'Copy'}</Button>;
+}

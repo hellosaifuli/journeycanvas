@@ -11,7 +11,7 @@ import type { Screen } from '../src/journey';
 import { experimental_serverChannel, managerEntries, staticDirs } from '../src/preset';
 import { EVENT, STATIC_FILE } from '../src/protocol';
 import type { JourneyMessage, Snapshot } from '../src/protocol';
-import { createJourney, fingerprint, listJourneys, loadJourney, patchJourney, readServerNote } from '../src/store';
+import { createJourney, fingerprint, listJourneys, loadJourney, patchJourney, readServerNote, writeAgentNote } from '../src/store';
 
 const top = realpathSync(mkdtempSync(join(tmpdir(), 'journey-preset-')));
 afterAll(() => rmSync(top, { recursive: true, force: true }));
@@ -51,7 +51,7 @@ const options = (more: object = {}) => ({
 async function start(more: object = {}) {
   const channel = new EventEmitter();
   const sent: { event: string; message: any }[] = [];
-  for (const event of [EVENT.STATE, EVENT.JOURNEY, EVENT.PRINTS, EVENT.ERROR]) channel.on(event, (message) => sent.push({ event, message }));
+  for (const event of [EVENT.STATE, EVENT.JOURNEY, EVENT.PRINTS, EVENT.ERROR, EVENT.ONLINE, EVENT.POINTERS, EVENT.AGENTS]) channel.on(event, (message) => sent.push({ event, message }));
   expect(await experimental_serverChannel(channel, options(more))).toBe(channel);
   const until = async <T>(find: () => T | undefined, ms = 5000): Promise<T> => {
     for (const end = Date.now() + ms; ; ) {
@@ -71,7 +71,7 @@ async function start(more: object = {}) {
     ask: async (event: string, message: object) => {
       const ask = `ask-${asks++}`;
       channel.emit(event, { ask, ...message });
-      return until<JourneyMessage & { message?: string }>(() => sent.find((s) => (s.event === EVENT.JOURNEY || s.event === EVENT.ERROR) && s.message.ask === ask)?.message);
+      return until<JourneyMessage & { message?: string }>(() => sent.find((s) => [EVENT.JOURNEY, EVENT.ERROR, EVENT.ONLINE].includes(s.event as any) && s.message.ask === ask)?.message);
     },
   };
 }
@@ -275,6 +275,45 @@ describe('changes on disk', () => {
     expect((await page.load()).prints).toEqual({});
     await page.ask(EVENT.PATCH, { slug: 'order', patch: { screens: { b: screen('b', 'home--default') } } });
     expect((await page.next<{ prints: object }>(EVENT.PRINTS)).prints).toEqual({ 'home--default': fingerprint(project, './src/Home.stories.tsx') });
+  });
+});
+
+it('answers a message that makes no sense, and keeps running', async () => {
+  const page = await start();
+  for (const nonsense of [Infinity, new Date(Number.NaN), 'text', 7, []]) page.channel.emit(EVENT.PATCH, nonsense);
+  await settle();
+  expect(page.sent.filter((s) => s.event === EVENT.ERROR)).toHaveLength(5);
+  expect((await page.load()).journeys).toEqual({});
+});
+
+describe('working together', () => {
+  it('passes a pointer on to the other pages, and nothing else that comes with it', async () => {
+    const page = await start();
+    page.channel.emit(EVENT.POINTER, { id: 'w1', name: ' Kim ', slug: 'a', at: { x: 10, y: Number.NaN, z: 1 }, secret: 'no' });
+    expect(await page.next(EVENT.POINTERS)).toEqual({ id: 'w1', name: 'Kim', slug: 'a', at: { x: 10, y: 0 }, hello: false, gone: false });
+    page.channel.emit(EVENT.POINTER);
+    page.channel.emit(EVENT.POINTER, { id: 7 });
+    expect(page.sent.filter((s) => s.event === EVENT.POINTERS)).toHaveLength(1);
+    page.channel.emit(EVENT.POINTER, { id: 'w2', slug: 'x'.repeat(5000) });
+    expect((await page.next<{ slug?: string }>(EVENT.POINTERS, (m) => m.id === 'w2')).slug).toBeUndefined();
+  });
+
+  it('says what an agent works on, and tells a page that opens later', async () => {
+    const page = await start();
+    writeAgentNote(project, { name: 'Codex', slug: 'a', screen: 's1' });
+    const { agents } = await page.next<{ agents: object[] }>(EVENT.AGENTS, (m) => m.agents.length);
+    expect(agents).toMatchObject([{ name: 'Codex', slug: 'a', screen: 's1' }]);
+    await page.load();
+    expect((await page.next<{ agents: object[] }>(EVENT.AGENTS)).agents).toHaveLength(1);
+  });
+
+  it('keeps where the Storybook is online, and sees it change on disk', async () => {
+    const page = await start();
+    expect(await page.ask(EVENT.SET_ONLINE, { online: 'ui.example.com/?path=/x' })).toMatchObject({ online: 'https://ui.example.com/' });
+    expect((await page.load()).online).toBe('https://ui.example.com/');
+    expect((await page.ask(EVENT.SET_ONLINE, { online: 'nope' })).message).toMatch(/isn't a web address/);
+    put('.storybook/journeys/settings.json', '{"online":"https://new.example.com"}');
+    expect(await page.next(EVENT.ONLINE, (m) => /new/.test(m.online))).toEqual({ ask: undefined, online: 'https://new.example.com/' });
   });
 });
 

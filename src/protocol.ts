@@ -1,12 +1,15 @@
 /** The messages between the canvas page and Storybook's dev server. */
-import type { Journey, Patch, Prints } from './journey';
+import type { Journey, Prints } from './journey';
 
 export const ADDON = 'journey-canvas';
-export const PAGE_URL = '/journeys';
+/** Storybook only shows an addon page for a path with two parts, so the slash at the end matters. */
+export const PAGE_URL = '/journeys/';
 /** Where the static build serves the journeys from, relative to Storybook's address. */
 export const STATIC_FILE = 'journey-canvas/journeys.json';
 /** Where the dev server notes its address, so that an agent can find it. Relative to the project. */
 export const SERVER_NOTE = 'node_modules/.cache/journey-canvas/server.json';
+/** Where each running agent notes what it is working on, one file per agent. Relative to the project. */
+export const AGENT_NOTES = 'node_modules/.cache/journey-canvas/agents';
 
 export const EVENT = {
   /** page to server, no payload. Answered with STATE. */
@@ -29,6 +32,16 @@ export const EVENT = {
   JOURNEY: `${ADDON}/journey`,
   /** server to page: { prints }. Sent when code behind a story changes. */
   PRINTS: `${ADDON}/prints`,
+  /** page to server: { ask, online }. Keeps the address where the team's Storybook is online. Answered with ONLINE. */
+  SET_ONLINE: `${ADDON}/set-online`,
+  /** server to page: { ask?, online } */
+  ONLINE: `${ADDON}/online`,
+  /** page to server: Pointer. Passed on to every open page as POINTERS, because pages can't reach each other. */
+  POINTER: `${ADDON}/pointer`,
+  /** server to page: Pointer, from one of the open pages. */
+  POINTERS: `${ADDON}/pointers`,
+  /** server to page: { agents: AgentNote[] }. The agents that did something in the last two minutes. */
+  AGENTS: `${ADDON}/agents`,
   /** server to page: { ask?, slug?, message } */
   ERROR: `${ADDON}/error`,
 } as const;
@@ -40,7 +53,35 @@ export interface Snapshot {
   prints: Prints;
   /** The name to sign comments with, from git. Empty in a static build. */
   user: string;
+  /** Where the team's Storybook is online, for links that work for everybody. */
+  online?: string;
 }
+
+/** Where somebody's mouse is on a canvas, in canvas units. */
+export interface Pointer {
+  /** Of the page, not the person: somebody can have two windows open. */
+  id: string;
+  name: string;
+  slug?: string;
+  /** Left out when the mouse isn't on the canvas. */
+  at?: { x: number; y: number };
+  /** Asks the other pages to say that they are here. */
+  hello?: boolean;
+  gone?: boolean;
+}
+
+/** What an agent did last. */
+export interface AgentNote {
+  id: string;
+  name: string;
+  slug: string;
+  screen?: string;
+  comment?: string;
+  at: number;
+}
+
+/** Agents think between two steps, so they stay in sight for a while. */
+export const AGENT_SEEN = 120_000;
 
 export interface JourneyMessage {
   slug: string;

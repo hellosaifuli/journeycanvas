@@ -165,14 +165,4 @@ export function editPatch(before: Journey, input: Edit, stories: Stories): { pat
 
 /* ---------- Comments ---------- */
 
-/** After this long a comment is free again, in case the agent that took it was closed. */
-export const TAKEN_FOR = 30 * 60_000;
-
-/** Who is working on the comment right now, if anyone. */
-export const holderOf = ({ taken }: Comment) => {
-  const age = Date.now() - Date.parse(taken?.at ?? '');
-  // A little below zero allows for a clock that runs ahead. Far below means a wrong clock, not a claim.
-  return age > -60_000 && age < TAKEN_FOR ? taken : undefined;
-};
-
 export const withReply = (c: Comment, reply: Reply): Comment => ({ ...c, replies: [...(c.replies ?? []), reply] });
