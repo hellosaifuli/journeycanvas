@@ -256,8 +256,10 @@ export const styles = /* css */ `
 /* Play */
 .jc-play{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--app)}
 .jc-play:focus-visible{box-shadow:none}
-.jc-play-top{display:flex;align-items:center;gap:4px;padding:8px 10px 0}
-.jc-trail{display:flex;flex:1;justify-content:center;min-width:0;list-style:none;overflow:hidden;color:var(--soft);white-space:nowrap}
+.jc-play-top{display:grid;grid-template-columns:1fr minmax(0,auto) 1fr;align-items:center;gap:4px;padding:8px 10px 0}
+.jc-play-top>:first-child{justify-self:start}
+.jc-play-top>:last-child{display:flex;justify-self:end}
+.jc-trail{display:flex;justify-content:center;min-width:0;list-style:none;overflow:hidden;color:var(--soft);white-space:nowrap}
 .jc-trail li+li::before{content:"";display:inline-block;width:16px;height:2px;margin:0 9px;vertical-align:middle;border-radius:1px;background:var(--red)}
 .jc-trail [aria-current]{color:var(--ink);font-weight:700}
 .jc-stage{position:relative;flex:1;min-height:0;margin:14px 20px;display:grid;place-items:center;overflow:hidden;overflow:clip;overflow-clip-margin:40px}

@@ -92,8 +92,10 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
         <ol className="jc-trail" aria-label="Screens so far">
           {trail.slice(-5).map((id, i, all) => <li key={`${i}${id}`} aria-current={i === all.length - 1 ? 'step' : undefined}>{name(id)}</li>)}
         </ol>
-        {!readOnly && <Button icon={<CommentIcon size={13} />} on={commenting} onClick={() => onCommenting(!commenting)}>Comment</Button>}
-        <Button icon={<CloseIcon size={12} />} aria-label="Stop playing" title="Stop playing (Esc)" onClick={onClose} />
+        <div>
+          {!readOnly && <Button icon={<CommentIcon size={13} />} on={commenting} onClick={() => onCommenting(!commenting)}>Comment</Button>}
+          <Button icon={<CloseIcon size={12} />} aria-label="Stop playing" title="Stop playing (Esc)" onClick={onClose} />
+        </div>
       </div>
       <div className="jc-stage" ref={stage}>
         <div className="jc-device" key={screen.id} data-size={sizeOf(j, screen)} style={{ width: size.width * scale, height: size.height * scale }}>

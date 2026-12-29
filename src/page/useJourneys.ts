@@ -87,6 +87,14 @@ export function useJourneys(onError: (message: string) => void) {
     };
   }, []);
 
+  // Edits show at once, so say it when they don't reach the disk.
+  const stuck = waiting.length > 0;
+  useEffect(() => {
+    if (!stuck) return;
+    const t = setTimeout(() => say.current('Your last changes aren’t saved. Check that Storybook is still running in the terminal.'), 8000);
+    return () => clearTimeout(t);
+  }, [stuck]);
+
   const ask = useCallback((event: string, payload: object) => new Promise<Answer>((done, failed) => {
     const id = newId() + newId();
     asked.current.set(id, { done, failed });
@@ -129,7 +137,7 @@ export function useJourneys(onError: (message: string) => void) {
   }, [send]);
 
   return {
-    ready: !!snap, problem, readOnly: BUILT, journeys, broken: snap?.broken ?? {}, prints: snap?.prints ?? {}, user: snap?.user ?? '', saving: waiting.length > 0,
+    ready: !!snap, problem, readOnly: BUILT, journeys, broken: snap?.broken ?? {}, prints: snap?.prints ?? {}, user: snap?.user ?? '',
     edit,
     undo: (slug: string) => travel(slug, 'back'),
     redo: (slug: string) => travel(slug, 'forward'),
