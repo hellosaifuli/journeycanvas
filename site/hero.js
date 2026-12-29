@@ -1,7 +1,7 @@
 /* Hero: four loose screens lie among five loose strands. Throw them at the canvas and it all becomes one journey. */
 (() => {
   const { $, s, node, still, seen, render } = JC, hero = document.querySelector('.ha'), layer = $('loose'), fan = hero.querySelector('.fan'), ab = $('ab');
-  const order = ['home', 'search', 'snack', 'cart'], cards = {};
+  const order = ['explore', 'search', 'event', 'tickets'], cards = {};
   const HEAD = 28;                                       // the name strip on top of a loose screen
   let on = false, idle = 0, flying = false;
 
@@ -97,9 +97,9 @@
     const top = a.y + u * 3, y2 = top + r * 2, y3 = y2 + r * 2, l = a.x + r + u * 2.6, e = a.x + a.w - r - u * 2.6, x = phone ? a.x + a.w * .5 : l, down = d.y + 30;
     const road = JC.trace(`M${w + 40} ${top}H${l}A${r} ${r} 0 0 0 ${l} ${y2}H${e}A${r} ${r} 0 0 1 ${e} ${y3}H${x + r}A${r} ${r} 0 0 0 ${x} ${y3 + r}V${Math.max(down, y3 + r + 1)}`, n);
     /* The stops along it: where each screen used to lie, and the one nobody built */
-    const m = (l + e) / 2, run = k => a.x + a.w * k, spots = small ? { home: [run(.76), top], search: [run(.27), top], snack: [run(.24), y2], soldout: [run(.66), y2], cart: [run(.72), y3] } : { home: [e, top], search: [l - r, top + r], snack: [m, y2], soldout: [e + r, y2 + r], cart: [m, y3] };
+    const m = (l + e) / 2, run = k => a.x + a.w * k, spots = small ? { explore: [run(.76), top], search: [run(.27), top], event: [run(.24), y2], soldout: [run(.66), y2], tickets: [run(.72), y3] } : { explore: [e, top], search: [l - r, top + r], event: [m, y2], soldout: [e + r, y2 + r], tickets: [m, y3] };
     ab.querySelectorAll('.stop').forEach(s => { const [x, y] = spots[s.dataset.k]; s.style.left = x - a.x + 'px'; s.style.top = y - a.y + 'px'; });
-    trip = { road, stops: ['home', 'search', 'snack', 'soldout', 'cart'].map(k => { let best = 0, d0 = 1e9; for (let i = 0; i < road.n; i++) { const d = (road.x[i] - spots[k][0]) ** 2 + (road.y[i] - spots[k][1]) ** 2; if (d < d0) { d0 = d; best = i; } } if (k === 'soldout') best -= Math.round((u * 1.4 + (small ? 62 : 24)) / (road.len / (road.n - 1))); return { i: best, el: ab.querySelector(`[data-k=${k}]`), wait: k === 'soldout' ? 1300 : 0 }; }) };
+    trip = { road, stops: ['explore', 'search', 'event', 'soldout', 'tickets'].map(k => { let best = 0, d0 = 1e9; for (let i = 0; i < road.n; i++) { const d = (road.x[i] - spots[k][0]) ** 2 + (road.y[i] - spots[k][1]) ** 2; if (d < d0) { d0 = d; best = i; } } if (k === 'soldout') best -= Math.round((u * 1.4 + (small ? 62 : 24)) / (road.len / (road.n - 1))); return { i: best, el: ab.querySelector(`[data-k=${k}]`), wait: k === 'soldout' ? 1300 : 0 }; }) };
     const from = LOOSE.map((p, i) => phone && i === 2 ? [[-.4, .5], [-.05, .34], [.2, .5], [.46, .36], [.56, .62], [.4, .84], [.2, .7]] : p).map(p => JC.trace(JC.through(p.map(([x, y]) => [a.x + x * a.w, a.y + y * a.h])), n));
     return { w: u, strokes: [{ lanes: JC.lanes(road, u), from, at: 150, for: 1500 }] };
   }, { area: hero, after: (...a) => trip && ride(...a) });

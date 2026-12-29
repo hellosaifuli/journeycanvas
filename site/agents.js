@@ -17,11 +17,11 @@ const G = {
 
 /* ---------- When things happen, in seconds ---------- */
 const LINE1 = [1.3, 3], LINE2 = [4, 5.6], LINE3 = [5, 5.7], FILL = [6, 7.9], CLEAR = 14, LOOP = 14.7;
-const FLAGS = { 'ok-home': 1.8, 'ok-search': 2.9, 'ok-snack': 4, take: 1.8, gap: 4.7, built: 8, done: 9, wait: 9.9 };
+const FLAGS = { 'ok-explore': 1.8, 'ok-search': 2.9, 'ok-event': 4, take: 1.8, gap: 4.7, built: 8, done: 9, wait: 9.9 };
 const AGENTS = [
-  { id: 'claude', name: 'Claude Code', icon: 'join', taps: [1.25, 3.95], log: [[0, 'Reading the app’s screens'], [1.2, 'Joining Home to Search'], [3.8, 'Joining Search to Snack'], [5.8, 'Drafted the journey', 1]] },
+  { id: 'claude', name: 'Claude Code', icon: 'join', taps: [1.25, 3.95], log: [[0, 'Reading the app’s screens'], [1.2, 'Joining Explore to Search'], [3.8, 'Joining Search to Event'], [5.8, 'Drafted the journey', 1]] },
   { id: 'codex', name: 'Codex', icon: 'look', taps: [4.65], log: [[0, 'Looking for missing screens'], [4.2, 'Adding a Sold out card'], [5.8, 'Found the missing screen', 1]] },
-  { id: 'gemini', name: 'Gemini CLI', icon: 'talk', taps: [1.75, 5.95, 8.95], log: [[0, 'Reading the comments'], [1.8, 'Took the comment on Snack'], [3.4, 'Reading the Snack code'], [5.2, 'Building the Sold out screen'], [9, 'Replied and resolved it', 1]] }
+  { id: 'gemini', name: 'Gemini CLI', icon: 'talk', taps: [1.75, 5.95, 8.95], log: [[0, 'Reading the comments'], [1.8, 'Took the comment on Event'], [3.4, 'Reading the Event code'], [5.2, 'Building the Sold out screen'], [9, 'Replied and resolved it', 1]] }
 ];
 /* The names the addon uses for the agents it supports (src/agents.ts), each with its picture in icons/ */
 const WORKS = { 'Claude Code': 'claude-code', 'Cursor (now Grok Build)': 'cursor', 'VS Code (Copilot)': 'copilot', 'Codex CLI': 'codex', 'Gemini CLI': 'gemini-cli', 'Antigravity CLI': 'antigravity', 'Windsurf (now Devin Desktop)': 'windsurf' };
@@ -31,10 +31,10 @@ const card = (id, name, file) => `<div class="crew-card crew-${id}"><b>${name}<i
 const line = n => `<g class="crew-line crew-l${n}"><path class="crew-edge"/><path class="crew-tip" d="M-4-8.500L9 0-4 8.500z"/><path class="crew-core"/></g>`;
 root.innerHTML = `<div class="crew-panel">
   <div class="crew-head"><h3>Several agents, one journey</h3>${still ? '' : `<button type="button" class="crew-pause" aria-label="Pause the animation">${G.stop}</button>`}</div>
-  <p class="crew-sr">In this picture, three agents work on one journey at the same time. Claude Code joins the Home, Search and Snack screens. Codex notices that a Sold out screen is missing and adds a card for it. Gemini CLI takes the comment on Snack, builds the missing screen and replies. Then the journey waits for a person to approve it.</p>
+  <p class="crew-sr">In this picture, three agents work on one journey at the same time. Claude Code joins the Explore, Search and Event screens. Codex notices that a Sold out screen is missing and adds a card for it. Gemini CLI takes the comment on Event, builds the missing screen and replies. Then the journey waits for a person to approve it.</p>
   <div class="crew-stage" aria-hidden="true">
     <svg class="crew-wires">${line(1)}${line(2)}${line(3)}</svg>
-    ${card('home', 'Home', 'home')}${card('search', 'Search', 'search')}${card('snack', 'Snack', 'snack')}${card('sold', 'Sold out', 'sold-out')}
+    ${card('explore', 'Explore', 'explore')}${card('search', 'Search', 'search')}${card('event', 'Event', 'event')}${card('sold', 'Sold out', 'sold-out')}
     <div class="crew-lens"></div>
     <div class="crew-talk"><p class="crew-say">What if it’s sold out?</p><p class="crew-took">Taken by Gemini CLI</p><p class="crew-reply"><b>Gemini CLI</b> I added the<br>Sold out screen.</p></div>
     <span class="crew-pin"><i>1</i>${G.tick}</span>
@@ -77,10 +77,10 @@ function route(a, b) {
 function measure() {
   const box = id => { const n = one('.crew-card.crew-' + id), l = n.offsetLeft, t = n.offsetTop, w = n.offsetWidth, h = n.offsetHeight; return { l, t, w, h, r: l + w, b: t + h, x: l + w / 2 }; };
   const pin = one('.crew-pin'), face = soldFace;
-  g = { W: stage.clientWidth, H: stage.clientHeight, home: box('home'), search: box('search'), snack: box('snack'), sold: box('sold'), pin: [pin.offsetLeft + pin.offsetWidth * .62, pin.offsetTop + pin.offsetHeight * .7] };
-  g.tall = g.snack.t > g.home.b;                       // two by two, on a phone
+  g = { W: stage.clientWidth, H: stage.clientHeight, explore: box('explore'), search: box('search'), event: box('event'), sold: box('sold'), pin: [pin.offsetLeft + pin.offsetWidth * .62, pin.offsetTop + pin.offsetHeight * .7] };
+  g.tall = g.event.t > g.explore.b;                       // two by two, on a phone
   g.face = { t: g.sold.t + face.offsetTop, h: face.offsetHeight };
-  [[g.home, g.search], [g.search, g.snack], [g.snack, g.sold]].forEach(([a, b], i) => {
+  [[g.explore, g.search], [g.search, g.event], [g.event, g.sold]].forEach(([a, b], i) => {
     const r = route(a, b), w = wires[i]; w.edge.setAttribute('d', r.d); w.core.setAttribute('d', r.d); w.turn = r.turn; w.len = w.core.getTotalLength(); w.end = w.core.getPointAtLength(w.len);
   });
   AGENTS.forEach(a => { a.wide = a.tag.offsetWidth; });
@@ -88,20 +88,20 @@ function measure() {
 
 /* ---------- Where each cursor goes: [from, to, place, how far the path bends] ---------- */
 const along = (i, [a, b]) => t => { const w = wires[i], p = w.core.getPointAtLength(w.len * soft(span(t, a, b))); return [p.x, p.y]; };
-const LOOK = [[.3, 1.2, 'home'], [1.9, 2.4, 'search'], [3, 3.5, 'snack'], [4.1, 4.6, 'sold']];
-const lensAt = t => { let l = g.home.l, y = g.home.t; for (const [a, b, id] of LOOK) { if (t < a) break; const k = back(span(t, a, b)); l += (g[id].l - l) * k; y += (g[id].t - y) * k; } return [l, y]; };
+const LOOK = [[.3, 1.2, 'explore'], [1.9, 2.4, 'search'], [3, 3.5, 'event'], [4.1, 4.6, 'sold']];
+const lensAt = t => { let l = g.explore.l, y = g.explore.t; for (const [a, b, id] of LOOK) { if (t < a) break; const k = back(span(t, a, b)); l += (g[id].l - l) * k; y += (g[id].t - y) * k; } return [l, y]; };
 const edge = t => g.face.t + g.face.h * (1 - soft(span(t, ...FILL)));
 const rest = {
-  claude: () => g.tall ? [g.home.l + g.home.w * .3, g.home.t + g.home.h * .74] : [g.search.l + g.search.w * .3, g.search.b + (g.H - g.search.b) * .24],
-  codex: () => g.tall ? [g.search.l + g.search.w * .3, g.search.t + g.search.h * .7] : [g.snack.l + g.snack.w * .34, g.snack.b + (g.H - g.snack.b) * .3],
+  claude: () => g.tall ? [g.explore.l + g.explore.w * .3, g.explore.t + g.explore.h * .74] : [g.search.l + g.search.w * .3, g.search.b + (g.H - g.search.b) * .24],
+  codex: () => g.tall ? [g.search.l + g.search.w * .3, g.search.t + g.search.h * .7] : [g.event.l + g.event.w * .34, g.event.b + (g.H - g.event.b) * .3],
   gemini: () => [g.sold.l + g.sold.w * .42, g.sold.t + g.sold.h * (g.tall ? .9 : .7)]
 };
-/* On a phone the comment covers the lower half of Snack, so there Codex looks higher up */
-const byLens = t => { const [l, y] = lensAt(t); return [l + g.home.w * .2, y + g.home.h * (g.tall ? .8 - .5 * span(y, g.search.t, g.snack.t) : .8)]; };
+/* On a phone the comment covers the lower half of Event, so there Codex looks higher up */
+const byLens = t => { const [l, y] = lensAt(t); return [l + g.explore.w * .2, y + g.explore.h * (g.tall ? .8 - .5 * span(y, g.search.t, g.event.t) : .8)]; };
 const MOVES = {
   claude: [[.2, 1.2, along(0, LINE1), .1], [3.1, 3.9, along(1, LINE2), -.16], [5.9, 7, rest.claude, .16]],
   codex: [[.3, 1.2, byLens, -.12], [5, 6, rest.codex, .12]],
-  gemini: [[.4, 1.6, () => g.pin, .12], [2.5, 3.4, () => [g.snack.r + 16, g.snack.t + g.snack.h * .66], .2], [4.9, 5.8, t => [g.sold.l + g.sold.w * .66, edge(t)], -.18], [8.1, 8.8, () => g.pin, .16], [9.4, 10.3, rest.gemini, .14]]
+  gemini: [[.4, 1.6, () => g.pin, .12], [2.5, 3.4, () => [g.event.r + 16, g.event.t + g.event.h * .66], .2], [4.9, 5.8, t => [g.sold.l + g.sold.w * .66, edge(t)], -.18], [8.1, 8.8, () => g.pin, .16], [9.4, 10.3, rest.gemini, .14]]
 };
 function place(id, t) {
   let [x, y] = rest[id]();
@@ -129,7 +129,7 @@ function render(t) {
   });
 
   const [lx, ly] = lensAt(t), n = lens.style;
-  n.width = g.home.w + 'px'; n.height = g.home.h + 'px'; n.translate = `${lx}px ${ly}px`;
+  n.width = g.explore.w + 'px'; n.height = g.explore.h + 'px'; n.translate = `${lx}px ${ly}px`;
   lens.classList.toggle('crew-on', t > .9 && t < FLAGS.gap);
 
   const up = (1 - soft(span(t, ...FILL))) * 100;

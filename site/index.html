@@ -44,9 +44,9 @@
 <symbol id="i-replay" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.500v5h5"/><path d="M4.600 9.500A8.500 8.500 0 1 1 3.500 13.500"/></g></symbol>
 <symbol id="i-cross" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></g></symbol>
 <!-- Icons inside the demo window, from @storybook/icons (MIT). Credits are in demo/CREDITS.txt -->
-<symbol id="s-home" viewBox="0 0 14 14"><path d="M2 6.300L7 2l5 4.300V12H8.600V8.700H5.400V12H2z" fill="none" stroke="currentColor" stroke-width="1.300" stroke-linejoin="round"/></symbol>
-<symbol id="s-snack" viewBox="0 0 14 14"><g fill="none" stroke="currentColor" stroke-width="1.300" stroke-linecap="round"><circle cx="7" cy="7" r="5.500"/><circle cx="7" cy="7" r="1.700"/><path d="M4 5l.4.600M7 3.200h.6M10 5.500l-.3.600M9.300 9.800l-.6.200M4.300 9.200l.4.400"/></g></symbol>
-<symbol id="s-cart" viewBox="0 0 14 14"><g fill="none" stroke="currentColor" stroke-width="1.300" stroke-linecap="round" stroke-linejoin="round"><path d="M1.300 2h1.600l1.400 6.500h6l1.300-4.700H3.300"/><circle cx="5.200" cy="11.300" r=".8"/><circle cx="9.600" cy="11.300" r=".8"/></g></symbol>
+<symbol id="s-explore" viewBox="0 0 14 14"><g fill="none" stroke="currentColor" stroke-width="1.300" stroke-linejoin="round"><circle cx="7" cy="7" r="5.600"/><path d="M9.700 4.300L8.200 8.200 4.300 9.700 5.800 5.800z"/></g></symbol>
+<symbol id="s-event" viewBox="0 0 14 14"><g fill="none" stroke="currentColor" stroke-width="1.300" stroke-linecap="round" stroke-linejoin="round"><rect x="1.700" y="2.700" width="10.600" height="9.600" rx="1.800"/><path d="M1.700 5.900h10.600M4.600 1.400v2.400M9.400 1.400v2.400M4.600 9h2"/></g></symbol>
+<symbol id="s-tickets" viewBox="0 0 14 14"><g fill="none" stroke="currentColor" stroke-width="1.300" stroke-linecap="round" stroke-linejoin="round"><path d="M1.300 3.300h11.400v2.200a1.500 1.500 0 0 0 0 3v2.200H1.300V8.500a1.500 1.500 0 0 0 0-3z"/><path d="M8.700 5.300v.2M8.700 7v.1M8.700 8.700v.1"/></g></symbol>
 <symbol id="s-add" viewBox="0 0 14 14"><g fill="currentColor"><path d="M7 3a.5.5 0 01.5.5v3h3a.5.5 0 010 1h-3v3a.5.5 0 01-1 0v-3h-3a.5.5 0 010-1h3v-3A.5.5 0 017 3z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M7 14A7 7 0 107 0a7 7 0 000 14zm0-1A6 6 0 107 1a6 6 0 000 12z"/></g></symbol>
 <symbol id="s-alert" viewBox="0 0 14 14"><g fill="currentColor"><path d="M7 4.5a.5.5 0 01.5.5v3.5a.5.5 0 11-1 0V5a.5.5 0 01.5-.5zM7.75 10.5a.75.75 0 11-1.5 0 .75.75 0 011.5 0z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M7.206 1.045a.498.498 0 01.23.209l6.494 10.992a.5.5 0 01-.438.754H.508a.497.497 0 01-.506-.452.498.498 0 01.072-.31l6.49-10.984a.497.497 0 01.642-.21zM7 2.483L1.376 12h11.248L7 2.483z"/></g></symbol>
 <symbol id="s-back" viewBox="0 0 14 14"><g fill="currentColor"><path d="M5.354 2.146a.5.5 0 010 .708L1.707 6.5H13.5a.5.5 0 010 1H1.707l3.647 3.646a.5.5 0 01-.708.708l-4.5-4.5a.5.5 0 010-.708l4.5-4.5a.5.5 0 01.708 0z"/></g></symbol>
@@ -94,7 +94,7 @@
       <p class="acts-row"><a class="btn" href="#demo">Try the demo</a><a class="btn ghost" href="#pricing">See the price</a></p>
       <p class="soon">Not released yet. The free addon comes first, and review links for clients follow.</p>
     </div>
-    <div class="art" id="ab" aria-hidden="true"><div class="fan"></div><span class="stop" data-k="home" style="--c:#e0447f;--n:0"><span class="tile"><svg class="ic"><use href="#s-home"/></svg></span>Home</span><span class="stop" data-k="search" style="--c:#2f74e8;--n:1"><span class="tile"><svg class="ic"><use href="#s-search"/></svg></span>Search</span><span class="stop" data-k="snack" style="--c:#e8600f;--n:2"><span class="tile"><svg class="ic"><use href="#s-snack"/></svg></span>Snack</span><span class="stop" data-k="soldout" style="--c:#d93a1a;--n:3"><span class="tile"><svg class="ic"><use href="#s-alert"/></svg></span>Sold out?</span><span class="stop" data-k="cart" style="--c:#178a5c;--n:4"><span class="tile"><svg class="ic"><use href="#s-cart"/></svg></span>Cart</span></div>
+    <div class="art" id="ab" aria-hidden="true"><div class="fan"></div><span class="stop" data-k="explore" style="--c:#e0447f;--n:0"><span class="tile"><svg class="ic"><use href="#s-explore"/></svg></span>Explore</span><span class="stop" data-k="search" style="--c:#2f74e8;--n:1"><span class="tile"><svg class="ic"><use href="#s-search"/></svg></span>Search</span><span class="stop" data-k="event" style="--c:#e8600f;--n:2"><span class="tile"><svg class="ic"><use href="#s-event"/></svg></span>Event</span><span class="stop" data-k="soldout" style="--c:#d93a1a;--n:3"><span class="tile"><svg class="ic"><use href="#s-alert"/></svg></span>Sold out?</span><span class="stop" data-k="tickets" style="--c:#178a5c;--n:4"><span class="tile"><svg class="ic"><use href="#s-tickets"/></svg></span>Tickets</span></div>
   </div>
   <div class="wrap wide" id="demo">
     <div class="deck">
@@ -111,7 +111,7 @@
       <div class="sb" id="sb">
         <section class="side" id="side" aria-label="Storybook sidebar">
           <div class="side-in">
-            <div class="brand"><b>Jetsnack</b><svg class="ic" aria-hidden="true"><use href="#s-cog"/></svg><button type="button" class="b icon" id="side-close" aria-label="Close stories"><svg class="ic" aria-hidden="true"><use href="#s-close"/></svg></button></div>
+            <div class="brand"><b>EventBookings</b><svg class="ic" aria-hidden="true"><use href="#s-cog"/></svg><button type="button" class="b icon" id="side-close" aria-label="Close stories"><svg class="ic" aria-hidden="true"><use href="#s-close"/></svg></button></div>
             <label class="search"><svg class="ic" aria-hidden="true"><use href="#s-search"/></svg><input id="find" type="search" placeholder="Find components" aria-label="Find components" autocomplete="off"></label>
             <div class="tree" id="tree" role="tree" aria-label="Stories"></div>
           </div>
@@ -121,15 +121,15 @@
           <div class="canvas" id="canvas">
             <svg class="wires" id="wires" aria-hidden="true"></svg>
             <!-- Demo screens. Replace the files in demo/ with your own app’s screens: same names, 468 by 832. -->
-            <div class="node n1" id="n-home" role="button" tabindex="0" aria-label="Home: today’s picks, and popular snacks"><b class="name">Home</b><div class="face"><img src="demo/home.webp" width="468" height="832" alt="" draggable="false"><span class="tap" style="left:49%;top:95%"></span></div></div>
-            <div class="node n2" id="n-search" role="button" tabindex="0" aria-label="Search: snack categories, and popular searches"><b class="name">Search</b><div class="face"><img src="demo/search.webp" width="468" height="832" alt="" draggable="false"><span class="tap" style="left:16%;top:67%"></span></div></div>
-            <div class="node n3" id="n-snack" role="button" tabindex="0" aria-label="Snack: a glazed donut with an Add to cart button"><b class="name">Snack</b><div class="face"><img src="demo/snack.webp" width="468" height="832" alt="" draggable="false"><span class="tap" style="left:70%;top:95%"></span></div></div>
-            <div class="node n4" id="n-cart" role="button" tabindex="0" aria-label="Cart: one donut and a Checkout button"><b class="name">Cart</b><div class="face"><img src="demo/cart.webp" width="468" height="832" alt="" draggable="false"><span class="tap" style="left:50%;top:95%"></span></div></div>
-            <div class="node n5" id="n-soldout" role="button" tabindex="0" aria-label="Sold out" hidden><b class="name">Sold out</b><div class="face"><img src="demo/sold-out.webp" width="468" height="832" alt="" draggable="false"><div class="gap"><span class="tag">Not built yet</span><b>Sold out</b><p>A snack can sell out, but there’s no screen for it.</p></div></div></div>
-            <div class="node n6" id="n-loading" role="button" tabindex="0" aria-label="Home while it loads" hidden><b class="name">Home <i>loading</i></b><div class="face"><img src="demo/home-loading.webp" width="468" height="832" alt="" draggable="false" loading="lazy"></div></div>
-            <div class="node n7" id="n-empty" role="button" tabindex="0" aria-label="Cart with nothing in it" hidden><b class="name">Cart <i>empty</i></b><div class="face"><img src="demo/cart-empty.webp" width="468" height="832" alt="" draggable="false" loading="lazy"></div></div>
+            <div class="node n1" id="n-explore" role="button" tabindex="0" aria-label="Explore: kinds of events, and what’s coming up"><b class="name">Explore</b><div class="face"><img src="demo/explore.webp" width="468" height="832" alt="" draggable="false"><span class="tap" style="left:30%;top:95%"></span></div></div>
+            <div class="node n2" id="n-search" role="button" tabindex="0" aria-label="Search: a list of events, with Harbour Jazz Night first"><b class="name">Search</b><div class="face"><img src="demo/search.webp" width="468" height="832" alt="" draggable="false"><span class="tap" style="left:50%;top:60%"></span></div></div>
+            <div class="node n3" id="n-event" role="button" tabindex="0" aria-label="Event: Harbour Jazz Night, with a Purchase Ticket button"><b class="name">Event</b><div class="face"><img src="demo/event.webp" width="468" height="832" alt="" draggable="false"><span class="tap" style="left:50%;top:94.500%"></span></div></div>
+            <div class="node n4" id="n-tickets" role="button" tabindex="0" aria-label="Tickets: two tickets picked, and a Checkout button"><b class="name">Tickets</b><div class="face"><img src="demo/tickets.webp" width="468" height="832" alt="" draggable="false"><span class="tap" style="left:50%;top:94.500%"></span></div></div>
+            <div class="node n5" id="n-soldout" role="button" tabindex="0" aria-label="Sold out" hidden><b class="name">Sold out</b><div class="face"><img src="demo/sold-out.webp" width="468" height="832" alt="" draggable="false"><div class="gap"><span class="tag">Not built yet</span><b>Sold out</b><p>An event can sell out, but there’s no screen for it.</p></div></div></div>
+            <div class="node n6" id="n-loading" role="button" tabindex="0" aria-label="Explore while it loads" hidden><b class="name">Explore <i>loading</i></b><div class="face"><img src="demo/explore-loading.webp" width="468" height="832" alt="" draggable="false" loading="lazy"></div></div>
+            <div class="node n7" id="n-empty" role="button" tabindex="0" aria-label="Tickets with none picked" hidden><b class="name">Tickets <i>empty</i></b><div class="face"><img src="demo/tickets-empty.webp" width="468" height="832" alt="" draggable="false" loading="lazy"></div></div>
             <div class="marks" id="marks"></div>
-            <button type="button" class="port" id="port" aria-label="Connect Snack to Cart"></button>
+            <button type="button" class="port" id="port" aria-label="Connect Event to Tickets"></button>
             <svg class="hold" id="hold" aria-hidden="true"><path id="rope"/><circle id="knob" r="6"/></svg>
             <span class="token" id="token" aria-hidden="true" hidden></span>
           </div>
@@ -140,7 +140,7 @@
           <span class="slam" id="slam" aria-hidden="true" hidden>Approved</span>
         </div>
         <section class="panel" id="panel" aria-label="Side panel"></section>
-        <button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="side"><svg class="ic" aria-hidden="true"><use href="#s-menu"/></svg>Jetsnack stories</button>
+        <button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="side"><svg class="ic" aria-hidden="true"><use href="#s-menu"/></svg>EventBookings stories</button>
         <div class="toast" id="toast" role="status"></div>
       </div>
     </div>
@@ -167,13 +167,13 @@
     <h3 class="loop-h">One comment, from question to approval</h3>
     <p class="loop-p">This is how client review will work. It’s planned for the Team plan, after the free addon.</p>
     <ol class="loop" id="loop">
-      <li><div class="vig v1"><div class="phone" aria-hidden="true"><img class="shot" src="demo/snack.webp" width="468" height="832" alt="" draggable="false"></div><span class="vpin" aria-hidden="true">1</span><p class="say">What happens if it’s sold out?</p></div>
-        <h3><svg class="i" aria-hidden="true"><use href="#i-comment"/></svg>A client comments</h3><p>They pin the question to the snack screen.</p></li>
-      <li><div class="vig v2" aria-hidden="true"><p>Reading comment 1</p><p>Snack has no sold out screen</p><p>Drafting “Sold out”</p><p class="y">Ready to review</p></div>
+      <li><div class="vig v1"><div class="phone" aria-hidden="true"><img class="shot" src="demo/event.webp" width="468" height="832" alt="" draggable="false"></div><span class="vpin" aria-hidden="true">1</span><p class="say">What happens if it’s sold out?</p></div>
+        <h3><svg class="i" aria-hidden="true"><use href="#i-comment"/></svg>A client comments</h3><p>They pin the question to the event screen.</p></li>
+      <li><div class="vig v2" aria-hidden="true"><p>Reading comment 1</p><p>Event has no sold out screen</p><p>Drafting “Sold out”</p><p class="y">Ready to review</p></div>
         <h3><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg>Your agent suggests a fix</h3><p>A sold out screen, built from your own components.</p></li>
       <li><div class="vig v3" aria-hidden="true"><div class="before"><span>No screen</span></div><div class="after"><div class="phone"><img class="shot" src="demo/sold-out.webp" width="468" height="832" alt="" draggable="false"></div></div><span class="wipe"></span></div>
         <h3><svg class="i" aria-hidden="true"><use href="#i-pull"/></svg>A developer says yes</h3><p>The change goes into a pull request, with before and after.</p></li>
-      <li><div class="vig v4" aria-hidden="true"><span class="n"><img class="shot" src="demo/home.webp" width="468" height="832" alt="" draggable="false"></span><span class="n"><img class="shot" src="demo/search.webp" width="468" height="832" alt="" draggable="false"></span><span class="n"><img class="shot" src="demo/snack.webp" width="468" height="832" alt="" draggable="false"></span><span class="stamp">Approved</span></div>
+      <li><div class="vig v4" aria-hidden="true"><span class="n"><img class="shot" src="demo/explore.webp" width="468" height="832" alt="" draggable="false"></span><span class="n"><img class="shot" src="demo/search.webp" width="468" height="832" alt="" draggable="false"></span><span class="n"><img class="shot" src="demo/event.webp" width="468" height="832" alt="" draggable="false"></span><span class="stamp">Approved</span></div>
         <h3><svg class="i" aria-hidden="true"><use href="#i-stamp"/></svg>The client approves</h3><p>They open the same link and see the new version.</p></li>
     </ol>
     <div class="rule">
@@ -233,7 +233,7 @@
     </div>
     <nav aria-labelledby="f-work"><h3 id="f-work">My work</h3><a href="https://www.hellosaiful.com/case-study-kavia-ai/">KAVIA AI</a><a href="https://www.hellosaiful.com/case-study-datalogz/">Datalogz</a><a href="https://www.hellosaiful.com/case-study-eventbookings/">EventBookings</a><a href="https://www.hellosaiful.com/case-study-nintendo/">Nintendo Australia</a></nav>
     <nav aria-labelledby="f-find"><h3 id="f-find">Find me</h3><a href="https://www.hellosaiful.com/about/">hellosaiful.com</a><a href="https://www.linkedin.com/in/hellosaiful/">LinkedIn</a><a href="https://dribbble.com/hellosaiful">Dribbble</a><a href="https://x.com/hellosaiful">X</a></nav>
-    <p class="fine"><span>Journey Canvas is not affiliated with Storybook.</span> <a href="demo/CREDITS.txt">Image credits</a></p>
+    <p class="fine"><span>Journey Canvas is not affiliated with Storybook. The demo app is EventBookings.</span> <a href="demo/CREDITS.txt">Image credits</a></p>
   </div>
 </footer>
 <script src="main.js"></script>

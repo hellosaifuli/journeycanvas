@@ -1,4 +1,4 @@
-/* The demo window: Journey Canvas open in a Storybook for the snack app Jetsnack.
+/* The demo window: Journey Canvas open in a Storybook for the ticket app EventBookings.
    Wording, panels and lines follow the real addon (src/page in this repo). Nothing is saved. */
 {
 const { $, still, wait, esc } = JC;
@@ -8,26 +8,26 @@ const hover = matchMedia('(hover: hover)').matches;
 
 /* ---------- What is in this Storybook ---------- */
 const TREE = [
-  ['Screens', [['Home', ['Default', 'Loading']], ['Search', ['Default']], ['Snack', ['Default']], ['Sold out', ['Default']], ['Cart', ['Default', 'Empty']]]],
-  ['Components', [['Button', ['Primary', 'Disabled']], ['Snack card', ['Default', 'Loading']], ['Filter', ['Default', 'Selected']], ['Quantity', ['Default']]]]
+  ['Screens', [['Explore', ['Default', 'Loading']], ['Search', ['Default']], ['Event', ['Default']], ['Sold out', ['Default']], ['Tickets', ['Default', 'Empty']]]],
+  ['Components', [['Button', ['Primary', 'Disabled']], ['Event card', ['Default', 'Loading']], ['Banner', ['Default', 'Sold out']], ['Quantity', ['Default']]]]
 ];
 const CARD = {                                     // the screens that can be on the canvas, and the story each one shows
-  home: { name: 'Home', story: 'Home:Default' }, search: { name: 'Search', story: 'Search:Default' }, snack: { name: 'Snack', story: 'Snack:Default' }, cart: { name: 'Cart', story: 'Cart:Default' },
-  soldout: { name: 'Sold out', story: 'Sold out:Default' }, loading: { name: 'Home, loading', story: 'Home:Loading', of: 'home' }, empty: { name: 'Cart, empty', story: 'Cart:Empty', of: 'cart' }
+  explore: { name: 'Explore', story: 'Explore:Default' }, search: { name: 'Search', story: 'Search:Default' }, event: { name: 'Event', story: 'Event:Default' }, tickets: { name: 'Tickets', story: 'Tickets:Default' },
+  soldout: { name: 'Sold out', story: 'Sold out:Default' }, loading: { name: 'Explore, loading', story: 'Explore:Loading', of: 'explore' }, empty: { name: 'Tickets, empty', story: 'Tickets:Empty', of: 'tickets' }
 };
 const LINK = [                                     // hit: where the button is on the picture, in percent
-  { id: 'hs', from: 'home', to: 'search', label: 'Search', hit: [40, 91, 19, 9], more: ['Cupcake', 'Glazed donut'] },
-  { id: 'sn', from: 'search', to: 'snack', label: 'Glazed donut', hit: [3, 60, 94, 14], more: ['Donuts', 'Desserts'] },
-  { id: 'nc', from: 'snack', to: 'cart', label: 'Add to cart', hit: [43, 90, 55, 10], more: ['Back', 'One more'] },
-  { id: 'nx', from: 'snack', to: 'soldout' }, { id: 'hl', from: 'home', to: 'loading' }, { id: 'ce', from: 'cart', to: 'empty' }
+  { id: 'hs', from: 'explore', to: 'search', label: 'Search', hit: [20, 91, 20, 9], more: ['Festivals', 'Blossom Festival'] },
+  { id: 'sn', from: 'search', to: 'event', label: 'Jazz Night', hit: [5, 30, 90, 43], more: ['Blossom Festival', 'Australia'] },
+  { id: 'nc', from: 'event', to: 'tickets', label: 'Purchase', hit: [5, 91, 90, 8], more: ['Back', 'Share'] },
+  { id: 'nx', from: 'event', to: 'soldout' }, { id: 'hl', from: 'explore', to: 'loading' }, { id: 'ce', from: 'tickets', to: 'empty' }
 ];
 const node = Object.fromEntries(Object.keys(CARD).map(k => [k, $('n-' + k)]));
 /* Each screen has its own colour and icon: on the canvas, in the sidebar, and on the line that leads to it */
-const HUE = { home: '#e0447f', search: '#2f74e8', snack: '#e8600f', cart: '#178a5c', soldout: '#d93a1a', loading: '#8a56ea', empty: '#a87600' };
-const GLYPH = { home: 'home', search: 'search', snack: 'snack', cart: 'cart', soldout: 'alert', loading: 'sync', empty: 'cart' };
+const HUE = { explore: '#e0447f', search: '#2f74e8', event: '#e8600f', tickets: '#178a5c', soldout: '#d93a1a', loading: '#8a56ea', empty: '#a87600' };
+const GLYPH = { explore: 'explore', search: 'search', event: 'event', tickets: 'tickets', soldout: 'alert', loading: 'sync', empty: 'tickets' };
 Object.entries(node).forEach(([k, n]) => { n.style.setProperty('--c', HUE[k]); n.querySelector('.name').insertAdjacentHTML('afterbegin', `<span class="tile">${ic(GLYPH[k])}</span>`); });
-const PART = { Button: '#2f74e8', 'Snack card': '#e8600f', Filter: '#e0447f', Quantity: '#a87600' };
-const hueOf = id => { const c = id.split(':')[0]; return PART[c] || HUE[cardOf(id)] || HUE[{ Home: 'home', Search: 'search', Snack: 'snack', Cart: 'cart', 'Sold out': 'soldout' }[c]]; };
+const PART = { Button: '#2f74e8', 'Event card': '#e8600f', Banner: '#e0447f', Quantity: '#a87600' };
+const hueOf = id => { const c = id.split(':')[0]; return PART[c] || HUE[cardOf(id)] || HUE[{ Explore: 'explore', Search: 'search', Event: 'event', Tickets: 'tickets', 'Sold out': 'soldout' }[c]]; };
 const cardOf = story => Object.keys(CARD).find(k => CARD[k].story === story);
 const tag = story => (story.match(/Loading|Empty/) || [''])[0].toLowerCase();
 
@@ -95,7 +95,7 @@ const status = () => !s.approved ? '' : s.approved === print() ? 'yes' : 'stale'
 /* ---------- The bar ---------- */
 function bar() {
   const b = (name, icon, text, n = 0, cls = '') => `<button type="button" class="b ${cls}" data-do="panel" data-v="${name}" aria-pressed="${s.panel === name}" title="${text}"><span class="tile">${ic(icon)}</span><span class="t">${text}</span>${n ? `<span class="count">${n}</span>` : ''}</button>`;
-  const st = status(), html = `<div class="top-in"><button type="button" class="b switch" data-do="journeys" aria-haspopup="dialog"><span>Order a snack</span>${ic('down')}</button>`
+  const st = status(), html = `<div class="top-in"><button type="button" class="b switch" data-do="journeys" aria-haspopup="dialog"><span>Buy a ticket</span>${ic('down')}</button>`
     + b('add', 'add', 'Add screens') + b('fix', 'alert', 'Missing', gaps().length) + b('comments', 'comment', 'Comments', open()) + b('approval', 'passed', st === 'yes' ? 'Approved' : st ? 'Out of date' : 'Approval', 0, st) + b('agents', 'bolt', 'AI agents')
     + (s.trail ? '' : `<button type="button" class="b go" id="play" data-do="play" title="Play">${ic('play')}<span class="t">Play</span></button>`) + '</div>';
   swap($('bar'), html);
@@ -153,7 +153,7 @@ function findStory(q) {
 
 /* ---------- Storybook's sidebar ---------- */
 let cur = 'Screens', used = '', shut = new Set();   // cur: the row the keyboard is on. used: a part the agent is using now
-const opened = new Set(['Screens', 'Components', 'Home', 'Cart']);
+const opened = new Set(['Screens', 'Components', 'Explore', 'Tickets']);
 const match = (q, text) => q.toLowerCase().split(/\s+/).every(w => text.toLowerCase().includes(w));
 function rows() {
   const q = $('find').value.trim(), out = [], is = id => q ? !shut.has(id) : opened.has(id);
@@ -232,8 +232,8 @@ sb.addEventListener('pointerdown', e => {
 function render() {
   Object.entries(node).forEach(([k, n]) => { n.classList.toggle('out', s.out.has(k)); n.hidden = !on(k) && !s.out.has(k); n.setAttribute('aria-pressed', !!s.sel && CARD[k].story === s.sel); });
   node.soldout.classList.toggle('missing', !s.built && !s.building); node.soldout.classList.toggle('building', s.building);
-  node.soldout.setAttribute('aria-label', s.built ? 'Sold out: a message and a button to see similar snacks' : 'Sold out: not built yet');
-  $('start').hidden = onCanvas().length > 0; port.hidden = s.linked || !on('snack') || !on('cart') || s.asking;
+  node.soldout.setAttribute('aria-label', s.built ? 'Sold out: a message and a button to see similar events' : 'Sold out: not built yet');
+  $('start').hidden = onCanvas().length > 0; port.hidden = s.linked || !on('event') || !on('tickets') || s.asking;
   canvas.classList.toggle('asking', s.asking); $('tip').hidden = !s.asking; $('tools').hidden = s.asking || !!s.trail; $('commenting').setAttribute('aria-pressed', s.asking); canvas.inert = !!s.trail;
   const html = links().filter(l => s.labels[l.id]).map(l => `<button type="button" class="pill" style="--c:${HUE[l.to]}" data-do="label" data-v="${l.id}" aria-label="${CARD[l.from].name} to ${CARD[l.to].name}: ${esc(s.labels[l.id])}">${esc(s.labels[l.id])}</button>`).join('')
     + s.notes.filter(n => !n.done).map(n => `<button type="button" class="pin" data-do="note" data-v="${n.id}" data-k="${n.k}" data-x="${n.x}" data-y="${n.y}" ${n.id === s.active ? 'data-on' : ''} aria-label="Comment ${n.id} on ${CARD[n.k].name}">${n.id}</button>`).join('')
@@ -245,25 +245,25 @@ function render() {
 /* ---------- What to do next. This speaks for the page, not for the addon ---------- */
 function guide() {
   const last = s.trail?.at(-1), way = last && links().find(l => l.from === last && s.labels[l.id]);
-  const [say, label, act] = s.trail ? [way ? `Press ${s.labels[way.id]} on the screen to move on.` : !s.linked && last === 'snack' ? 'This path stops at Snack. Nothing connects it to Cart yet.' : 'That’s the whole path, as a user would walk it.', 'Back to the canvas', stopPlay]
+  const [say, label, act] = s.trail ? [way ? `Press ${s.labels[way.id]} on the screen to move on.` : !s.linked && last === 'event' ? 'This path stops at Event. Nothing connects it to Tickets yet.' : 'That’s the whole path, as a user would walk it.', 'Back to the canvas', stopPlay]
     : s.step === 0 ? s.out.size ? ['Single screens. Nothing shows how they join up.', 'Put them on the canvas', () => { front(); JC.placeAll(); }]
       : s.linked ? ['Four screens, one journey. It’s saved as a file in your repo.', 'Next: check it', () => go(1)]
-      : [hover ? 'You’re holding the line. Touch Cart with it.' : 'Press the dot on Snack to connect it to Cart.', 'Connect it for me', link]
+      : [hover ? 'You’re holding the line. Touch Tickets with it.' : 'Press the dot on Event to connect it to Tickets.', 'Connect it for me', link]
     : s.step === 1 ? s.building ? ['Claude Code is building it from parts you already have.', 'Building it', null]
-      : s.built ? ['Found and fixed before anyone tested it.', 'Next: get it approved', () => go(2)] : ['A snack can sell out, but nobody has built that screen.', 'Let an agent build it', build]
+      : s.built ? ['Found and fixed before anyone tested it.', 'Next: get it approved', () => go(2)] : ['An event can sell out, but nobody has built that screen.', 'Let an agent build it', build]
     : status() === 'yes' ? ['Signed off. Everyone can see what was agreed.', 'Start again', reset]
       : s.panel === 'approval' ? ['Now you’re the reviewer. Happy with the journey?', 'Approve it for me', approve] : ['Now you’re the reviewer. Press any screen to comment on it.', 'Review and approve', () => { s.panel = 'approval'; s.asking = false; s.draft = null; render(); if (stacked()) reveal(panel); }];
   if ($('say').textContent !== say) $('say').textContent = say;
   $('next').textContent = label; $('next').setAttribute('aria-disabled', !act); $('next').onclick = act && (() => act());
 }
 
-/* ---------- Hold the red line: it follows the mouse until it touches Cart ---------- */
+/* ---------- Hold the red line: it follows the mouse until it touches Tickets ---------- */
 const hold = $('hold'), rope = $('rope'), knob = $('knob');
 let grip = null;
 const canHold = () => !s.linked && !s.out.size && !s.trail && !s.asking && !pop;
-const start = () => { const n = box(node.snack); return [n.r, n.y]; };
+const start = () => { const n = box(node.event); return [n.r, n.y]; };
 function aim(e) {
-  const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, c = box(node.cart), a = start();
+  const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, c = box(node.tickets), a = start();
   if (!grip) { grip = { x: a[0], y: a[1], vx: 0, vy: 0 }; requestAnimationFrame(swing); }
   Object.assign(grip, { tx: x, ty: y, free: false });
   if (x > c.l - 10 && x < c.r + 6 && y > c.t - 8 && y < c.b + 8) link();
@@ -280,7 +280,7 @@ function swing() {
 function letGo() { grip = null; hold.classList.remove('on'); canvas.classList.remove('holding'); }
 function link() {
   if (s.linked) return;
-  letGo(); s.linked = true; fresh = 'nc'; render(); pulse('cart', 'land');
+  letGo(); s.linked = true; fresh = 'nc'; render(); pulse('tickets', 'land');
   if (!still) { const me = running; setTimeout(() => { if (me === running && s.linked && !s.trail) run(); }, 700); }   // the reward: watch it run
 }
 canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.buttons && canHold()) aim(e); });
@@ -307,7 +307,7 @@ const travel = (key, me) => new Promise(done => {
 });
 async function run() {
   stop(); const me = running;
-  for (const [k, key] of [['home'], ['search', 'hs'], ['snack', 'sn'], ['cart', 'nc']]) {
+  for (const [k, key] of [['explore'], ['search', 'hs'], ['event', 'sn'], ['tickets', 'nc']]) {
     if (key) await travel(key, me); if (me !== running) return;
     node[k].classList.add('live'); await wait(420); if (me !== running) return; node[k].classList.remove('live');
   }
@@ -319,7 +319,7 @@ async function build() {
   if (s.building || s.built) return; stop(); const me = ++job;
   if (still) { s.built = true; answer(); return render(); }
   Object.assign(s, { building: true, log: [], panel: 'fix' }); node.soldout.style.setProperty('--cut', '100%'); render(); pulse('soldout', 'land'); reveal(node.soldout);
-  for (const [text, part, cut] of [['Reading the Snack screen', 'Snack', 55], ['Using your Snack card', 'Snack card', 30], ['Adding your Button', 'Button', 0]]) {
+  for (const [text, part, cut] of [['Reading the Event screen', 'Event', 55], ['Using your Banner', 'Banner', 30], ['Adding your Button', 'Button', 0]]) {
     await wait(350); if (me !== job) return;
     s.log.push(text); used = part; node.soldout.style.setProperty('--cut', cut + '%'); side(); side2();
     await wait(520); if (me !== job) return;
@@ -328,9 +328,9 @@ async function build() {
 }
 function endBuild() { job++; s.building = false; used = ''; }
 /* Tom asks when the journey is checked. Another agent answers once the screen is there, or when it is asked to. */
-function ask() { if (!s.notes.length) s.notes.push({ id: ++count, k: 'snack', x: 72, y: 86, by: 'Tom', at: '1 d ago', text: 'What happens if it’s sold out?', replies: [] }); }
+function ask() { if (!s.notes.length) s.notes.push({ id: ++count, k: 'event', x: 72, y: 86, by: 'Tom', at: '1 d ago', text: 'What happens if it’s sold out?', replies: [] }); }
 function answer(n = s.notes.find(x => x.id === 1 && !x.done)) {
-  const text = n?.id !== 1 ? 'I’ll take this one.' : s.built ? 'There’s a Sold out screen now, under Snack.' : 'Nobody has built that screen yet.';
+  const text = n?.id !== 1 ? 'I’ll take this one.' : s.built ? 'There’s a Sold out screen now, under Event.' : 'Nobody has built that screen yet.';
   if (!n || n.replies.some(r => r.text === text)) return false; n.replies.push({ by: 'Gemini CLI', at: 'just now', text }); return true;
 }
 
@@ -361,7 +361,7 @@ function approve() {
 }
 
 /* ---------- Play mode: walk through the screens one at a time ---------- */
-function play(at = 'home') { stop(); closePop(); endBuild(); JC.force(); Object.assign(s, { trail: [at], asking: false, draft: null, panel: s.panel === 'add' ? null : s.panel }); screen(); player.focus({ preventScroll: true }); fit(); }
+function play(at = 'explore') { stop(); closePop(); endBuild(); JC.force(); Object.assign(s, { trail: [at], asking: false, draft: null, panel: s.panel === 'add' ? null : s.panel }); screen(); player.focus({ preventScroll: true }); fit(); }
 /* The whole player on screen, its buttons included: the bar goes right under the guide row */
 function fit() {
   const row = document.querySelector('.now'), css = getComputedStyle(row), edge = css.position === 'sticky' ? parseFloat(css.top) + row.offsetHeight : 62, y = $('bar').getBoundingClientRect().top - edge;
@@ -372,7 +372,7 @@ function screen() {
   render(); player.hidden = !s.trail; if (!s.trail) { player.innerHTML = ''; return; }
   const k = s.trail.at(-1), out = links().filter(l => l.from === k), none = k === 'soldout' && !s.built;
   player.innerHTML = `<div class="play-top"><button type="button" class="b" data-do="back" ${s.trail.length < 2 ? 'disabled' : ''}>${ic('back')}Back</button><ol class="trail" aria-label="Screens so far">${s.trail.slice(small() ? -2 : -4).map((t, i, a) => `<li ${i === a.length - 1 ? 'aria-current="step"' : ''}>${CARD[t].name}</li>`).join('')}</ol><button type="button" class="b icon" data-do="stop" aria-label="Stop playing">${ic('close')}</button></div>`
-    + `<div class="stage"><div class="device">${none ? '<div class="gap"><span class="tag">Not built yet</span><b>Sold out</b><p>A snack can sell out, but there’s no screen for it.</p></div>' : `<img src="${node[k].querySelector('img').getAttribute('src')}" width="468" height="832" alt="${node[k].getAttribute('aria-label')}" draggable="false">`}${out.filter(l => l.hit).map(l => `<button type="button" class="hit" data-do="exit" data-v="${l.to}" tabindex="-1" aria-hidden="true" style="left:${l.hit[0]}%;top:${l.hit[1]}%;width:${l.hit[2]}%;height:${l.hit[3]}%"></button>`).join('')}</div></div>`
+    + `<div class="stage"><div class="device">${none ? '<div class="gap"><span class="tag">Not built yet</span><b>Sold out</b><p>An event can sell out, but there’s no screen for it.</p></div>' : `<img src="${node[k].querySelector('img').getAttribute('src')}" width="468" height="832" alt="${node[k].getAttribute('aria-label')}" draggable="false">`}${out.filter(l => l.hit).map(l => `<button type="button" class="hit" data-do="exit" data-v="${l.to}" tabindex="-1" aria-hidden="true" style="left:${l.hit[0]}%;top:${l.hit[1]}%;width:${l.hit[2]}%;height:${l.hit[3]}%"></button>`).join('')}</div></div>`
     + `<div class="exits">${out.length ? `<span>${out.length > 1 ? 'Go to' : 'Next'}</span>${out.map(l => `<button type="button" class="exit" data-do="exit" data-v="${l.to}"><b>${CARD[l.to].name}</b>${s.labels[l.id] ? `<small>${esc(s.labels[l.id])}</small>` : ''}</button>`).join('')}` : `<span>This path ends here.</span>${b('again', '', 'Play again')}${b('review', '', 'Review and approve', 'go')}`}</div>`;
 }
 player.addEventListener('click', e => { if (e.target.closest('.device') && !e.target.closest('.hit')) { const x = player.querySelector('.exits'); x.classList.remove('nudge'); void x.offsetWidth; x.classList.add('nudge'); } });
@@ -399,17 +399,17 @@ let gone; const toast = t => { $('toast').textContent = t; clearTimeout(gone); g
 /* ---------- What each button inside the window does ---------- */
 const act = {
   panel(v) { s.panel = s.panel === v ? null : v; s.draft = null; if (v !== 'comments') s.asking = false; render(); if (s.panel && stacked()) reveal(panel); },
-  journeys(v, el) { if (pop) return closePop(); openPop(el, 'Journeys', `<button type="button" class="pick"><b>Order a snack</b><em>${onCanvas().length} screen${onCanvas().length === 1 ? '' : 's'}</em></button><p class="hint">Each journey is a file in your repo. This one is order-a-snack.journey.json.</p>`); pop.el.querySelector('.pick').onclick = () => closePop(); },
+  journeys(v, el) { if (pop) return closePop(); openPop(el, 'Journeys', `<button type="button" class="pick"><b>Buy a ticket</b><em>${onCanvas().length} screen${onCanvas().length === 1 ? '' : 's'}</em></button><p class="hint">Each journey is a file in your repo. This one is buy-a-ticket.journey.json.</p>`); pop.el.querySelector('.pick').onclick = () => closePop(); },
   play: () => play(), stop: stopPlay, back() { s.trail.pop(); screen(); player.focus({ preventScroll: true }); }, exit(v) { s.trail.push(v); screen(); player.focus({ preventScroll: true }); },
-  again() { s.trail = ['home']; screen(); player.focus({ preventScroll: true }); }, review() { stopPlay(); go(2); s.panel = 'approval'; s.asking = false; render(); $('next').focus({ preventScroll: true }); },
+  again() { s.trail = ['explore']; screen(); player.focus({ preventScroll: true }); }, review() { stopPlay(); go(2); s.panel = 'approval'; s.asking = false; render(); $('next').focus({ preventScroll: true }); },
   story(v) { if (!dropped) pick(v); }, extra, show,
   label(v, el) { if (pop) return closePop(true); letGo(); relabel(v, el); },
   note(v) { const n = s.notes.find(x => x.id === +v); if (s.trail) stopPlay(); s.active = n.id; s.draft = null; s.asking = false; s.panel = 'comments'; render(); panel.querySelector('[data-on]')?.scrollIntoView?.({ block: 'nearest' }); if (n.done) return; pulse(n.k, 'flash'); if (stacked()) reveal(panel); },
   comment() { if (!onCanvas().length) return toast('Add a screen first. Then you can comment on it.'); act.ask(); },
-  ask() { if (s.trail) stopPlay(); s.asking = !s.asking; s.draft = null; letGo(); render(); if (s.asking) reveal(node.snack); },
+  ask() { if (s.trail) stopPlay(); s.asking = !s.asking; s.draft = null; letGo(); render(); if (s.asking) reveal(node.event); },
   cancel() { s.draft = null; render(); }, resolve(v) { s.notes.find(n => n.id === +v).done = true; render(); }, reopen(v) { s.notes.find(n => n.id === +v).done = false; render(); }, remove(v) { s.notes = s.notes.filter(n => n.id !== +v); render(); },
   approve, takeback() { s.approved = ''; render(); },
-  try(v) { if (v === 'fix') { s.panel = 'fix'; return render(); } if (v === 'reply') { const left = s.notes.filter(n => !n.done); s.panel = 'comments'; s.draft = null; if (!left.some(n => answer(n))) toast(left.length ? 'Gemini CLI has answered already.' : 'No comment is open.'); return render(); } if (s.built) return toast('It’s built already. Sold out is on the canvas, under Snack.'); if (s.step !== 1) go(1); build(); },
+  try(v) { if (v === 'fix') { s.panel = 'fix'; return render(); } if (v === 'reply') { const left = s.notes.filter(n => !n.done); s.panel = 'comments'; s.draft = null; if (!left.some(n => answer(n))) toast(left.length ? 'Gemini CLI has answered already.' : 'No comment is open.'); return render(); } if (s.built) return toast('It’s built already. Sold out is on the canvas, under Event.'); if (s.step !== 1) go(1); build(); },
   tidy() { home(); draw(); onCanvas().forEach(k => pulse(k, 'land')); }
 };
 sb.addEventListener('click', e => { const x = e.target.closest('[data-do]'); if (x) act[x.dataset.do](x.dataset.v, x); });
@@ -442,7 +442,7 @@ Object.values(node).forEach(n => n.addEventListener('pointerdown', e => {
 
 /* ---------- What hero.js uses ---------- */
 Object.assign(JC, { s, node, render, force() { s.out.clear(); }, placeAll() { JC.force(); render(); }, send(k) { JC.place(k); }, land(k) { JC.place(k); },
-  place(k) { s.out.delete(k); fresh = k === 'home' ? 'hs' : k === 'search' && on('home') ? 'hs' : k === 'cart' ? '' : 'sn'; render(); pulse(k, 'land'); } });   // a loose screen has landed
+  place(k) { s.out.delete(k); fresh = k === 'explore' ? 'hs' : k === 'search' && on('explore') ? 'hs' : k === 'tickets' ? '' : 'sn'; render(); pulse(k, 'land'); } });   // a loose screen has landed
 render();
 new ResizeObserver(() => { if (innerWidth < 861) home(); draw(); }).observe(canvas);
 document.fonts?.ready.then(draw);
