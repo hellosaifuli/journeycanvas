@@ -10,6 +10,8 @@
 .steps button{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:48px;padding:0 16px 0 10px;border:0;border-radius:13px;background:#1d5348;color:#fff;font:600 16px/1 var(--body);letter-spacing:-.01em;cursor:pointer;transition:background .2s,color .2s}
 .steps button+button::before{content:"";position:absolute;right:100%;top:calc(50% - 5px);width:26px;height:10px;background:#1d5348;transition:background .2s}
 @media(max-width:1179px){.steps{gap:14px}.steps button+button::before{width:14px}}
+/* The longest words have to fit in two lines here, or the bar grows and moves the page */
+@media(min-width:901px) and (max-width:1023px){.steps .tile{display:none}.steps button{padding-inline:16px}}
 .steps button:hover{background:#2a6659}
 .steps button[aria-pressed=true]{background:#fff;color:var(--ink)}
 .steps button:has(~[aria-pressed=true])+button::before{background:var(--yellow)}
@@ -27,197 +29,93 @@
 .browser .ic{margin-right:8px}.browser .ic+.ic{opacity:.45}.browser .ic+.ic+.ic{opacity:1}
 .browser span{position:absolute;left:50%;translate:-50% 0;display:grid;place-items:center;width:min(320px,34%);height:28px;border-radius:9px;background:#fff}
 
-/* ---------- Storybook ---------- */
-.sb{--line:#12805a;--ui:"Nunito Sans",-apple-system,"Segoe UI",sans-serif;--text:#2e3338;--mute:#5c6570;--app:#f6f9fc;--surface:#fff;--edge:hsl(212 50% 30%/.15);--sbblue:#006deb;--shade:rgb(13 59 51/.22);--tint:rgb(46 51 56/.07);--tint2:rgb(46 51 56/.12);
-  position:relative;isolation:isolate;display:grid;grid-template:48px auto/264px minmax(0,1fr) auto;grid-template-areas:"side top top" "side view panel";background:var(--surface);color:var(--text);font:400 14px/1.45 var(--ui);-webkit-font-smoothing:antialiased}
-.sb :focus-visible{outline:2px solid var(--sbblue);outline-offset:1px;border-radius:6px}
+/* ---------- Storybook ----------
+   Its own window: the sizes and colours of Storybook 11's light theme. What is inside .jc is the addon, with the addon's own styles.
+   It is as high as the room under the bars that stay in view: 136 pixels for those, 44 for the browser's bar and 8 for its frame. */
+.host{position:relative;isolation:isolate;height:clamp(460px,100svh - 188px,780px);background:#f6f9fc}
+.sb{--side:#f6f9fc;--ink:#2e3338;--soft:#5c6570;--edge:hsl(212 50% 30%/.15);--go:#006deb;position:absolute;inset:0;display:grid;grid-template-columns:300px minmax(0,1fr);background:#fff;color:var(--ink);font:400 14px/20px "Nunito Sans",-apple-system,"Segoe UI",sans-serif;text-align:start;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+/* The base rules that Storybook gives every page in it, no stronger than there, so the addon's own styles win in the same places */
+:where(.sb) :is(h1,h2,h3,h4,h5,h6){margin:0;padding:0;font-weight:400}
+:where(.sb) :is(b,strong){font-weight:700}
+:where(.sb) :is(button,input,textarea,select){font-family:inherit;font-size:inherit}
+:where(.sb) hr{clear:both;margin-bottom:1.25rem;border:0 solid var(--edge);border-top-width:1px}
+:where(.sb) code{display:inline-block;padding-inline:2px;font-family:var(--mono);-webkit-font-smoothing:antialiased}
+:where(.sb) pre{margin:1rem 0;padding:11px 1rem;border-radius:3px;font-family:var(--mono);line-height:18px;white-space:pre-wrap}
+:is(.sb-side,.sb-tools) button,.sb-menu{font:inherit;color:inherit}
 .ic{width:14px;height:14px;flex:none}
-/* Buttons */
-.b{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:0 10px;border:0;border-radius:6px;background:none;color:inherit;font:600 14px/1.2 var(--ui);white-space:nowrap;cursor:pointer}
-.b:hover{background:var(--tint)}.b[aria-pressed=true]{background:var(--tint2)}
-.b.icon{width:32px;padding:0;flex:none}
-.b.edge{box-shadow:inset 0 0 0 1px var(--edge)}
-.b.solid{background:var(--text);color:#fff}.b.solid:hover{background:#474d54}
-.b.go{background:var(--ink);color:#fff;padding:0 14px}.b.go:hover{background:var(--ink)}
-.b.red{color:#e0401c;padding-inline:4px}
-.b:disabled{opacity:.45;cursor:default}
-.tag{align-self:start;padding:1px 6px;border-radius:5px;background:var(--yellow);color:var(--ink);font-size:11px;font-weight:700;white-space:nowrap}
-.search{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border-radius:6px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--edge);color:var(--mute);cursor:text}
-.search input{flex:1;height:100%;padding:0;border:0;background:none;color:var(--text);font:400 14px/1.2 var(--ui)}.search input:focus{outline:0}
-.search input::placeholder,.write ::placeholder{color:var(--mute);opacity:1}
+.sb-side{position:relative;display:flex;flex-direction:column;min-height:0;container-type:inline-size;border-right:1px solid var(--edge);background:var(--side)}
+.sb-side,.sb-tools{line-height:normal}
+/* The small buttons. Only Journeys does something, the others are there because Storybook has them */
+:where(.sb-brand,.sb-find,.sb-tools) :where(i,.sb-zoom),.sb-find button{display:flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;padding:0;border:0;border-radius:4px;background:none;color:var(--soft);cursor:pointer;user-select:none;transition:background .15s ease-out}
+:where(.sb-brand,.sb-find,.sb-tools) :where(i,.sb-zoom):hover,.sb-find button:hover{color:var(--go);background:rgb(0 109 235/.14)}
+.sb-side :focus-visible{outline:2px solid var(--go);outline-offset:2px}
+.sb-brand{display:flex;align-items:center;gap:9px;flex:none;height:42px;margin:16px 12px;padding-left:8px}.sb-brand b{margin-right:auto;font-size:14px}.sb-brand i{width:32px;height:32px}
+.sb-find{display:flex;align-items:center;gap:2px;flex:none;height:32px;margin:0 12px;padding:2px;border-radius:6px;box-shadow:inset 0 0 0 1px #d9e5f2;color:var(--soft)}
+.sb-find:has(input:focus){background:#f6f9fc;outline:2px solid var(--go);outline-offset:2px}
+.sb-find label{display:flex;align-items:center;flex:1;min-width:0;height:28px;padding-left:7px}.sb-find label svg{flex:none;margin-right:7px}
+.sb-find input{flex:1;min-width:0;height:100%;padding:0;border:0;background:none;color:var(--ink);font-size:13px;appearance:none}.sb-find input::placeholder{color:var(--soft);opacity:1}.sb-find input:focus{outline:0}
+.sb-find kbd{margin:6px 3px 5px 5px;padding:0 2px;font:400 11px/16px "Nunito Sans",sans-serif;user-select:none}
+/* The list. A row is as wide as the search field, and the scrollbar gets the space next to it */
+.sb-tree{display:grid;grid-template-columns:calc(100cqw - 24px);align-content:start;flex:1;min-height:0;margin:16px 3px 20px 12px;overflow:hidden auto}
+.sb-tree::-webkit-scrollbar{width:6px;background:none}.sb-tree::-webkit-scrollbar-thumb{border-radius:6px}.sb-tree:hover::-webkit-scrollbar-thumb{background:rgb(92 101 112/.5)}
+@supports not selector(::-webkit-scrollbar){.sb-tree{scrollbar-width:thin;scrollbar-color:transparent transparent}.sb-tree:hover{scrollbar-color:rgb(92 101 112/.5) transparent}}
+/* A group's name stays in view while its stories scroll, and the end of the list fades out */
+.sb-row[data-nodetype=root]{position:sticky;top:0;z-index:1;background:var(--side)}
+.sb-side::after{content:"";position:absolute;inset:auto 3px 20px 12px;height:16px;background:linear-gradient(to top,var(--side),transparent);pointer-events:none}
+.sb-row:not([data-nodetype=root]){position:relative}
+.sb-row button{display:flex;align-items:center;gap:6px;width:100%;height:28px;padding:0 0 0 27px;border:0;border-radius:4px;background:none;text-align:left;cursor:pointer}
+.sb-row svg{flex:none;color:var(--go)}.sb-row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-row .sb-chevron{margin:3px;color:inherit;transition:rotate .1s ease-out}.sb-chevron[data-open]{rotate:90deg}
+.sb-row[data-nodetype=root] button{padding-left:7px;color:var(--soft)}.sb-row:not([data-nodetype=root])+[data-nodetype=root]{margin-top:14px}
+.sb-row[data-nodetype=component] .sb-chevron,.sb-row .sb-dots{display:none}
+.sb-row[data-nodetype=story] button{padding-left:47px}.sb-row[data-nodetype=story] svg{color:#37d5d3}
+/* Lines from a group to what is in it. The outer one shows while the list is in use */
+.sb-row:not([data-nodetype=root]) button::after,.sb-row[data-nodetype=story] button::before{content:"";position:absolute;inset-block:0;left:33px;width:1px;background:var(--edge)}
+.sb-row button::after{left:13px!important;opacity:0;transition:opacity .15s}.sb-tree:is(:hover,:has(:focus-visible)) .sb-row button::after{opacity:1}
+.sb-row button:is(:hover,:focus-visible){color:#005cc7;background:#dbecff}
+.sb-row button:is(:hover,:focus-visible) svg{color:inherit}
+.sb-row button:is(:hover,:focus-visible)::before,.sb-row button:is(:hover,:focus-visible)::after{background:rgb(0 109 235/.48)}
+.sb-row[data-nodetype=component] button:is(:hover,:focus-visible) svg:first-child{display:none}.sb-row button:is(:hover,:focus-visible) svg:is(.sb-chevron,.sb-dots){display:block}
+.sb-row button .sb-dots{margin-right:7px;color:var(--soft)!important}
+.sb-row button:focus-visible{outline:0;box-shadow:inset 0 0 0 2px var(--go),inset 0 0 0 4px #f6f9fc}
+.sb-row[data-on] button{color:#fff!important;font-weight:700;background:var(--go)!important}.sb-row[data-on] svg{color:#fff!important}.sb-row[data-on] button:hover{border-radius:4px 0 0 4px}
+/* What the search field finds */
+.sb-tree ol{margin:0;padding:0;list-style:none}
+.sb-tree li{display:flex;align-items:flex-start;gap:6px;padding:7px 8px;border-radius:4px;cursor:pointer}.sb-tree li:is(:hover,[aria-selected=true]){background:#dbecff}
+.sb-tree li svg{flex:none;margin-top:2px;color:var(--go)}.sb-tree li svg[data-kind=story]{color:#37d5d3}
+.sb-tree li div{flex:1;min-width:0}.sb-tree li small{display:block;font-size:11px}.sb-tree li small span+span::before{content:" / "}
+.sb-tree mark{background:none;color:var(--go)}
+.sb-seen{display:flex;align-items:center;height:28px;margin-bottom:4px;color:var(--soft);font-size:11px;font-weight:700;letter-spacing:1.76px;text-transform:uppercase}
+.sb-none{padding:20px 0;color:var(--soft);font-size:12px;line-height:18px;text-align:center}.sb-none b{display:block;margin-bottom:4px;color:var(--ink);font-size:14px}
+.sb-close,.sb-menu{display:none}
+.sb-main{position:relative;min-width:0;overflow:hidden}
+/* One story on its own */
+.sb-preview{position:absolute;inset:0;display:flex;flex-direction:column}.sb-preview iframe{flex:1;width:100%;border:0;background:#fff}.sb-preview>p{margin:auto}
+.sb-tools{display:flex;align-items:center;gap:6px;flex:none;height:40px;padding:0 10px;box-shadow:inset 0 -1px var(--edge);color:var(--soft);font-size:12px}
+.sb-tools span{flex:1}.sb-tools .sb-zoom{width:auto;min-width:48px;padding:0 7px;line-height:12px}
 
-/* The sidebar, with the sizes and colours of Storybook 11 */
-.side{grid-area:side;position:relative;border-right:1px solid var(--edge);background:var(--app)}
-.side-in{position:absolute;inset:0;display:flex;flex-direction:column;padding:0 12px}
-.brand{display:flex;align-items:center;gap:4px;height:66px;padding:2px 6px 0 8px;flex:none}
-.brand b{margin-right:auto;font-size:18px;font-weight:800;letter-spacing:-.01em}
-.side .search{flex:none;background:none;box-shadow:inset 0 0 0 1px #d9e5f2}
-.side .search:focus-within{box-shadow:inset 0 0 0 2px var(--sbblue)}
-.tree{position:relative;flex:1;margin:0 -12px;padding:16.5px 12px 20px;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
-.row{position:relative;display:flex;align-items:center;gap:6px;min-height:28px;padding:0 7px;border-radius:4px;font-size:14px;line-height:1.2;cursor:pointer;user-select:none}
-.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row[aria-level="1"]{color:var(--mute)}.row[aria-level="1"]:not(:first-child){margin-top:12px}
-.row[aria-level="3"]{padding-left:47px}
-.row[aria-level="2"] .turn{visibility:hidden}
-.row[aria-expanded=true] .turn{rotate:90deg}
-.row .kind{display:inline-grid;color:var(--c)}.row .tile.kind{width:18px;height:18px;border-radius:6px;color:#fff;background:var(--c)}.row .tile .ic{width:11px;height:11px}
-/* The addon’s own tools, each in its colour */
-.top .tile{width:24px;height:24px;border-radius:8px;background:color-mix(in srgb,var(--c) 17%,#fff);color:var(--c);transition:background .15s,color .15s}.top .b:hover .tile,.top [aria-pressed=true] .tile{background:var(--c);color:#fff}
-.top [data-v=add]{--c:#2f74e8}.top [data-v=fix]{--c:#d93a1a}.top [data-v=comments]{--c:#d9327a}.top [data-v=approval]{--c:#1a8259}.top [data-v=agents]{--c:#a87600}
-.top .b:not(.go,.switch){padding-left:6px}
-.pick .tile{width:20px;height:20px;border-radius:6px}.pick .tile .ic{width:12px;height:12px}
-.name .tile{width:20px;height:20px;border-radius:6px}.name .tile .ic{width:12px;height:12px}
-.tools [data-do=tidy] .ic{color:#2f6fdb}.tools [data-do=comment] .ic{color:#d9327a}
-/* The thin lines that show what belongs to what */
-.row:not([aria-level="1"])::before,.row[aria-level="3"]::after{content:"";position:absolute;inset-block:0;left:13px;width:1px;background:var(--edge)}
-.row[aria-level="3"]::after{left:33px}
-.row:hover{background:rgb(0 109 235/.13);color:#005cc7}
-.row[aria-selected=true]{background:var(--sbblue);color:#fff;font-weight:700}.row[aria-selected=true] .kind:not(.tile){color:#fff}.row[aria-selected=true]::before,.row[aria-selected=true]::after{opacity:0}
-.row.used{background:var(--yellow);color:var(--ink)}
-.nothing{padding:14px 8px;color:var(--mute)}.nothing b{display:block;color:var(--text)}
-#side-close,.menu{display:none}
-
-/* The addon's bar */
-.top{grid-area:top;container-type:inline-size;border-bottom:1px solid var(--edge);background:var(--surface)}
-.top-in{display:flex;align-items:center;gap:2px;height:100%;padding:0 10px}
-.b.switch{margin-right:auto;font-size:15px;font-weight:700}.b.switch span{overflow:hidden;text-overflow:ellipsis}.b.switch .ic{opacity:.6;margin-left:1px}
-.top .b.go{margin-left:6px}
-.count{min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--tint2);font-size:12px;line-height:19px;text-align:center}
-.top .b.yes .tile{background:#1a8259;color:#fff}.top .b.stale{--c:#8f5b00}
-@container (max-width:900px){.top .b:not(.go,.switch) .t{display:none}}
-
-/* ---------- The canvas ---------- */
-.view{grid-area:view;position:relative;container-type:inline-size;overflow:hidden;background:var(--app)}
-.canvas{position:relative;display:grid;grid-template-columns:repeat(4,min(14cqw,112px));grid-auto-rows:max-content;justify-content:center;gap:66px min(11.6cqw,96px);padding:54px 0 70px;min-height:574px;height:100%;background:radial-gradient(circle at 1px 1px,rgb(13 59 51/.15) 1px,transparent 1.2px) 0 0/18px 18px}
-.view.hot::after{content:"";position:absolute;inset:0;z-index:5;box-shadow:inset 0 0 0 3px var(--line);pointer-events:none}
-.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-.wires path{fill:none;stroke:var(--c,var(--line));stroke-width:2.500;stroke-linecap:round;stroke-linejoin:round}
-.wires .draw{animation:draw .5s var(--out) backwards}.wires .draw+.tip-end{animation:fade .2s .15s backwards}
-@keyframes draw{from{stroke-dashoffset:var(--len);stroke-dasharray:var(--len)}to{stroke-dashoffset:0;stroke-dasharray:var(--len)}}@keyframes fade{from{opacity:0}}
-.n1{grid-area:1/1}.n2{grid-area:2/2}.n3{grid-area:1/3}.n4{grid-area:1/4}.n5{grid-area:2/3}.n6{grid-area:2/1}.n7{grid-area:2/4}
-.node{position:relative;border-radius:10px;translate:var(--x,0) var(--y,0);user-select:none;cursor:pointer}
-.node.out{visibility:hidden}
-.name{position:absolute;left:0;bottom:100%;display:flex;align-items:center;gap:5px;padding-bottom:5px;font-size:13px;font-weight:700;line-height:1.3;white-space:nowrap}
-.name i,.pick i{padding:0 5px;border-radius:5px;background:var(--tint2);color:var(--mute);font-size:11px;font-style:normal;font-weight:500;line-height:1.6}
-.face{position:relative;overflow:hidden;border-radius:10px;background:#fff;box-shadow:0 0 0 1px var(--edge),0 10px 24px -14px var(--shade)}
-.face img{display:block;width:100%;height:auto}
-/* The dot on the right edge: every line starts at one */
-.node::after{content:"";position:absolute;right:-4px;top:calc(50% - 4px);width:12px;height:12px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2.5px var(--app)}
-.node:hover .face{box-shadow:0 0 0 1px rgb(46 51 56/.35),0 14px 28px -14px var(--shade)}
-.node[aria-pressed=true] .face{box-shadow:0 0 0 2.5px var(--text)}
-.sb .node:focus-visible{outline:0}.node:focus-visible .face{box-shadow:0 0 0 3px var(--app),0 0 0 5.5px var(--line)}
-@media(hover:hover) and (min-width:861px){.node{cursor:grab}.node.drag{cursor:grabbing;z-index:2}}
-.asking .node{cursor:copy}
-.node.land{animation:land .38s var(--back)}@keyframes land{0%{scale:1.07}100%{scale:1}}
-.node.flash .face{animation:flash .7s}@keyframes flash{30%{box-shadow:0 0 0 4px var(--line)}}
-.node.live .face{box-shadow:0 0 0 3.5px var(--line)}
-.tap{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border:2px solid var(--line);border-radius:50%;background:rgb(18 128 90/.35);scale:0;opacity:0}
-.node.live .tap{animation:tap .42s ease-out}@keyframes tap{0%{scale:.2;opacity:1}60%{opacity:1}100%{scale:1.25;opacity:0}}
-/* A screen nobody built yet */
-.gap{position:absolute;inset:0;display:none;flex-direction:column;gap:6px;padding:9px 8px;font-size:12px;line-height:1.4}.gap b{font-size:14px;line-height:1.36}
-.missing .face{background:var(--surface);box-shadow:none!important}.missing .gap{display:flex;border:2px dashed rgb(224 64 28/.65);border-radius:10px}.missing img{visibility:hidden}
-.building .face{background:repeating-linear-gradient(135deg,#fff 0 8px,#eef3f8 8px 16px)}
-.building img{clip-path:inset(0 0 var(--cut,100%) 0);transition:clip-path .3s var(--out)}
-
-/* The words on a line, and comments */
-.marks{position:absolute;inset:0;pointer-events:none}.marks>*{pointer-events:auto}
-.pill{position:absolute;left:0;top:0;height:22px;margin-top:-11px;padding:0 8px;border:0;border-radius:11px;background:var(--c,var(--line));color:#fff;font:700 11px/22px var(--ui);white-space:nowrap;transform:translateX(-50%);cursor:pointer}
-.pill:hover{filter:brightness(.86)}
-.pill::before,.pin::before{content:"";position:absolute;inset:-9px 0}
-.pin{position:absolute;left:0;top:0;width:26px;height:26px;margin:-26px 0 0;padding:0;border:0;border-radius:13px 13px 13px 3px;background:var(--yellow);color:var(--ink);box-shadow:0 0 0 2px var(--ink),0 4px 10px -2px rgb(0 0 0/.35);font:700 12.5px/26px var(--ui);text-align:center;cursor:pointer}
-.pin::before{inset:-8px}
-.pin:hover,.pin[data-on]{background:var(--ink);color:var(--yellow)}
-.pin.fresh{pointer-events:none;animation:drop .25s var(--back)}@keyframes drop{from{margin-top:-46px;opacity:0}}
-
-/* The line you hold */
-.port{position:absolute;left:0;top:0;width:44px;height:44px;margin:-20px 0 0 -25px;padding:0;border:0;background:none;cursor:pointer;touch-action:none;z-index:1}
-.port::before{content:"";position:absolute;inset:14px;border-radius:50%;background:var(--line);animation:pulse 1.6s infinite}.holding .port::before{animation:none}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgb(18 128 90/.5)}70%,100%{box-shadow:0 0 0 14px rgb(18 128 90/0)}}
-.hold{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;visibility:hidden;z-index:2}.hold.on{visibility:visible}
-.hold path{fill:none;stroke:var(--line);stroke-width:2.75;stroke-linecap:round}.hold circle{fill:var(--line);stroke:#fff;stroke-width:2.5}
-.token{position:absolute;left:0;top:0;width:20px;height:20px;margin:-10px 0 0 -10px;border:3px solid var(--ink);border-radius:50%;background:var(--yellow);z-index:2;pointer-events:none}
-
-/* Small floating parts */
-.tools,.ask,.popup{position:absolute;background:var(--surface);box-shadow:0 0 0 1px var(--edge),0 12px 28px -10px var(--shade)}
-.tools{left:50%;bottom:14px;translate:-50% 0;display:flex;gap:1px;padding:4px;border-radius:10px;z-index:3}
-.ask{left:50%;bottom:14px;translate:-50% 0;display:flex;align-items:center;gap:6px;padding:4px 4px 4px 14px;border-radius:10px;white-space:nowrap;z-index:3}
-.start{position:absolute;left:50%;top:44%;translate:-50% -50%;width:min(290px,90%);text-align:center}.start b{font-size:19px}.start p{margin-top:4px;color:var(--mute)}.start p+p{display:none}
-.popup{z-index:6;width:270px;max-width:calc(100% - 16px);padding:12px;border-radius:12px;display:grid;gap:9px;animation:rise .14s ease-out}@keyframes rise{from{opacity:0;translate:0 4px}}
-.popup input{width:100%;height:36px;padding:0 10px;border:0;border-radius:7px;box-shadow:inset 0 0 0 1px var(--edge);background:#fff;color:var(--text);font:400 14px/1 var(--ui)}
-.popup input:focus{outline:0;box-shadow:inset 0 0 0 2px var(--text)}
-.popup h3{font-size:14px;line-height:1.35;font-weight:700}.popup .pick{margin:-4px -8px;width:calc(100% + 16px)}
-.chips{display:flex;flex-wrap:wrap;gap:6px}.chips .b{border-radius:16px;background:var(--tint);font-weight:400}.chips .b:hover{background:var(--tint2)}
-.toast{position:absolute;left:50%;bottom:69px;z-index:7;translate:-50% 0;width:max-content;max-width:calc(100% - 24px);padding:9px 14px;border-radius:9px;background:var(--ink);color:#fff;font-size:14px;animation:rise .16s ease-out}.toast:empty{display:none}
-.carry{position:fixed;left:0;top:0;z-index:50;display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:8px;background:var(--yellow);color:var(--ink);font:600 14px/1.4 "Nunito Sans",sans-serif;white-space:nowrap;box-shadow:0 12px 24px -8px rgb(13 59 51/.3);transform:translate(10px,8px) rotate(-2deg);pointer-events:none}
-
-/* ---------- The panel on the right ---------- */
-.panel{grid-area:panel;position:relative;width:300px;border-left:1px solid var(--edge);background:var(--surface)}
-.panel-in{position:absolute;inset:0;display:flex;flex-direction:column}
-.panel-top{display:flex;align-items:center;justify-content:space-between;padding:9px 9px 4px 16px}.panel-top h2{margin-bottom:2px;font:700 14px/1.4 var(--ui);letter-spacing:0}
-.panel-body{flex:1;min-height:0;overflow:auto;padding:4px 16px 20px;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
-.panel-body>*{flex:none}
-.panel h3{margin-bottom:4px;color:var(--mute);font-size:13px;line-height:1.35;font-weight:400}
-.panel .b.edge,.panel .search,.prompt{background:var(--tint);box-shadow:none}.panel .b.edge:hover,.prompt:hover{background:var(--tint2)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.hint{color:var(--mute);font-size:13px}
-.panel .search:focus-within{box-shadow:inset 0 0 0 2px var(--text)}
-.pick{display:flex;align-items:center;gap:8px;width:calc(100% + 16px);min-height:30px;margin:0 -8px;padding:2px 8px 4px;border:0;border-radius:6px;background:none;color:inherit;font:400 14px/1.4 var(--ui);text-align:left;cursor:pointer}
-.pick:hover{background:var(--tint)}.pick small{color:var(--mute);font-size:14px}.pick em{display:grid;margin-left:auto;color:#1a7f45}.pick em .ic{width:14px;height:14px}
-.item{display:flex;align-items:center;gap:10px;line-height:1.3}.item p{flex:1}.item small{display:block;color:var(--mute);font-size:13px}.item .tile{width:28px;height:28px;border-radius:8px}
-.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.log{list-style:none;margin:-8px 0 0;padding:0 0 0 38px;color:var(--mute);font-size:13px}
-.thread-card{position:relative;display:grid;gap:3px;padding-left:32px;overflow-wrap:anywhere}.thread-card[data-done]{color:var(--mute)}.thread-card:not(:has(.num)){padding-left:0}
-.num{position:absolute;left:0;top:0;display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:11px 11px 11px 3px;background:var(--yellow);color:var(--ink);font:700 12px/1 var(--ui);cursor:pointer}.num .ic{width:10px}[data-done] .num{background:var(--tint2);color:var(--mute)}
-.who{display:flex;align-items:center;gap:5px}p+.who{margin-top:8px}.who span,.who time{color:var(--mute);font-size:13px}.who time{margin-left:auto}
-.write textarea{display:block;width:100%;margin-top:7px;padding:7px 10px;border:0;border-radius:7px;background:var(--tint);color:var(--text);font:400 14px/1.45 var(--ui);resize:none;field-sizing:content;max-height:200px}
-.sb .write textarea:focus{outline:0;box-shadow:inset 0 0 0 2px var(--text);border-radius:7px}
-.write.small:not(:focus-within):not(:has(textarea:not(:placeholder-shown))) .acts{display:none}
-.write+.acts,.who+p+.acts{margin:2px 0 0 -10px;gap:0}.b.quiet{color:var(--mute);font-weight:400}.b.quiet:hover{color:var(--text)}
-.yes-line{display:flex;align-items:center;gap:7px;color:#1a7f45;font-weight:600}.warn{color:#8f5b00;font-weight:600}
-.prompt{display:flex;align-items:center;gap:12px;min-height:52px;padding:7px 12px;border:0;border-radius:10px;color:inherit;font:600 14px/1.3 var(--ui);text-align:left;cursor:pointer}.prompt small{display:block;color:var(--mute);font-size:13px;font-weight:400}.prompt+.prompt{margin-top:-6px}
-.agent-face{flex:none;width:18px;height:18px}.prompt .agent-face{box-sizing:content-box;width:20px;height:20px;padding:6px;border-radius:9px;background:#fff}
-
-/* ---------- Play mode ---------- */
-.play{position:absolute;inset:0 0 auto;height:min(100%,max(330px,100svh - 184px));z-index:4;display:flex;flex-direction:column;background:var(--app)}.play:focus-visible{outline:0}
-.play-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:8px 10px 0}.play-top>:last-child{justify-self:end}.play-top>:first-child{justify-self:start}
-.trail{display:flex;margin:0;padding:0;list-style:none;color:var(--mute);white-space:nowrap}.trail li+li::before{content:"";display:inline-block;width:14px;height:2px;margin:0 8px;vertical-align:middle;background:var(--line)}.trail [aria-current]{color:var(--text);font-weight:700}
-.stage{flex:1;min-height:0;position:relative;margin:10px 0}
-.device{position:absolute;inset:0;margin:auto;height:100%;max-width:92%;aspect-ratio:468/832;border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px var(--edge),0 24px 48px -24px var(--shade);animation:next .32s var(--out)}@keyframes next{from{opacity:0;translate:36px 0}}
-.device img{display:block;width:100%;height:100%;object-fit:cover}
-.device .hit{position:absolute;padding:0;border:0;background:none;cursor:pointer}
-.device .gap{display:flex;inset:0;align-items:center;justify-content:center;text-align:center;border:2px dashed rgb(224 64 28/.65);border-radius:inherit;padding:20px;font-size:14px;gap:9px}.device .gap b{font-size:20px}.device .tag{align-self:center}
-.exits{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 12px 12px;color:var(--mute)}
-.exit{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 15px;border:0;border-radius:19px;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--line);color:var(--text);font:400 14px/1 var(--ui);cursor:pointer}.exit small{font-size:13px;color:var(--mute)}
-.exit:hover{background:var(--line);color:#fff}.exit:hover small{color:inherit}
-/* The buttons at the end of a path, as in the addon */
-.exits .b.edge{background:var(--tint);box-shadow:none;color:var(--text)}.exits .b.edge:hover{background:var(--tint2)}.exits .b.go{background:var(--yellow);color:var(--ink)}.exits .b.go:hover{background:#ffd52b}
-.exits.nudge .exit{animation:nudge .4s}@keyframes nudge{40%{translate:0 -6px}}
-
-/* The stamp */
-.slam{position:absolute;left:50%;top:46%;translate:-50% -50%;z-index:5;padding:.06em .32em .1em;border:7px solid var(--line);border-radius:16px;background:rgb(255 255 255/.92);color:var(--line);font:700 clamp(44px,8vw,92px)/1.1 var(--display);letter-spacing:-.03em;rotate:-8deg;pointer-events:none;animation:slam 1.9s both}
-@keyframes slam{0%{opacity:0;scale:2.6;rotate:4deg;animation-timing-function:cubic-bezier(.6,0,.9,.4)}14%{opacity:1;scale:.94;rotate:-9deg}20%,78%{opacity:1;scale:1;rotate:-8deg}100%{opacity:0;scale:1}}
-.win.thud{animation:thud .3s .24s}@keyframes thud{30%{translate:0 7px}60%{translate:0 -3px}}
+/* A page scrolls past the canvas until somebody zooms in on it */
+.host .jc-canvas{touch-action:pan-y}:is(.host[data-close] .jc-canvas,.host .jc-port){touch-action:none}
+/* While the loose screens fly in (hero.js), the canvas already knows where they go */
+.host.now .jc-world{transition:none!important}
+.host.flying :is(.jc-lines,.jc-label){opacity:0!important}
+.host.landed :is(.jc-lines,.jc-label:not([data-empty])){animation:sb-in .5s}@keyframes sb-in{from{opacity:0}}
+.host.hot::after{content:"";position:absolute;inset:0;z-index:5;box-shadow:inset 0 0 0 4px var(--green);pointer-events:none}
+/* Shows the drag that "Connect it for me" makes */
+.hand{position:absolute;left:0;top:0;z-index:40;width:22px;height:24px;pointer-events:none;filter:drop-shadow(0 3px 4px rgb(13 59 51/.35))}
 .demo-note{margin-top:34px;color:var(--soft)}
 
 /* ---------- Smaller windows ---------- */
-@media(max-width:1179px){                          /* the panel moves under the canvas */
-  .sb{grid-template:48px auto auto/240px minmax(0,1fr);grid-template-areas:"side top" "side view" "side panel"}
-  .canvas{min-height:0}
-  .panel{width:auto;border-left:0;border-top:1px solid var(--edge)}.panel-in{position:static;min-height:190px;max-height:290px}
-  .item,.thread-card,.prompt{max-width:440px}.prompt{width:100%}
-}
-@media(min-width:641px) and (max-width:1179px){
-  .panel .group{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:32px}.panel h3{grid-column:1/-1}.panel .search{width:280px}
-}
+@media(max-width:1179px){.sb{grid-template-columns:240px minmax(0,1fr)}.sb-find kbd{display:none}}
 @media(max-width:860px){                           /* the sidebar becomes a sheet, opened from the bar at the bottom, as in Storybook */
-  .sb{grid-template:48px auto auto 48px/minmax(0,1fr);grid-template-areas:"top" "view" "panel" "menu"}
-  .menu{grid-area:menu;display:flex;align-items:center;gap:10px;padding:0 16px;border:0;border-top:1px solid var(--edge);background:var(--surface);color:var(--mute);font:600 14px/1 var(--ui);cursor:pointer}
-  .menu:focus-visible{outline-offset:-3px}
-  .side{position:absolute;inset:auto 0 0;z-index:9;height:min(560px,100%);border:0;border-radius:14px 14px 0 0;overflow:hidden;translate:0 100%;visibility:hidden;transition:translate .28s var(--out),visibility 0s .28s}
-  .menu-open .side{translate:0 0;visibility:visible;transition:translate .28s var(--out)}
-  .sb::after{content:"";position:absolute;inset:0;z-index:8;background:rgb(13 59 51/.4);opacity:0;pointer-events:none;transition:opacity .2s}.menu-open::after{opacity:1!important;pointer-events:auto!important}
-  #side-close{display:inline-flex}.brand{padding-right:0}
-  .start p{display:none}.start p+p{display:block}
+  .host{height:clamp(460px,100svh - 188px,700px)}
+  .sb{grid-template:minmax(0,1fr) 48px/minmax(0,1fr);overflow:hidden}
+  .sb-menu{display:flex;align-items:center;gap:10px;grid-row:2;padding:0 16px;border:0;border-top:1px solid var(--edge);background:#fff;color:var(--soft);font-weight:600!important;cursor:pointer}
+  .sb{--side:#fff}.sb-side{position:absolute;inset:auto 0 0;z-index:9;height:min(560px,92%);border:0;border-radius:14px 14px 0 0;overflow:hidden;translate:0 100%;visibility:hidden;transition:translate .28s var(--out),visibility 0s .28s}
+  [data-sheet] .sb-side{translate:0 0;visibility:visible;transition:translate .28s var(--out)}
+  .sb-veil{position:absolute;inset:0;z-index:8;background:rgb(13 59 51/.4)}
+  .sb-brand i{display:none}.sb-close{display:grid;place-items:center;width:40px;height:40px;border:0;background:none;cursor:pointer}
+  .sb-tools>:is(i,b,span){display:none}
 }
 @media(max-width:900px){                           /* the steps scroll away, what to do next stays */
   .win{border-radius:14px}
@@ -227,19 +125,12 @@
 }
 @media(max-width:640px){
   .steps{width:auto;gap:12px}.steps button+button::before{width:12px}.steps button{flex:1;padding:0 6px;min-height:44px;gap:6px;font-size:14.500px}.steps .tile{width:24px;height:24px;border-radius:8px}.steps .tile .i{width:15px;height:15px}
-  .now{top:62px;gap:12px;min-height:70px;padding-block:7px}.now p{font-size:14.500px;line-height:1.250;letter-spacing:-.03em;text-wrap:pretty}.now .btn{min-height:44px;padding-inline:15px;font-size:15px;white-space:normal;max-width:46%;line-height:1.1;text-wrap:balance}
+  .now{top:62px;gap:12px;min-height:70px;padding-block:7px}.now p{font-size:14.500px;line-height:1.250;letter-spacing:-.03em;text-wrap:pretty}.now .btn{min-height:44px;padding-inline:15px;font-size:15px;white-space:normal;max-width:38%;line-height:1.1;text-wrap:balance}
   .win{border-radius:14px;box-shadow:0 0 0 5px var(--ink)}
+  .host{height:clamp(400px,100svh - 265px,640px)}
   .browser{height:40px;padding:0 12px;gap:7px}.browser i{width:10px;height:10px}.browser i+i+i{margin-right:8px}.browser .ic{margin-right:4px}.browser span{left:auto;right:12px;translate:0;width:calc(100% - 158px)}
-  .canvas{grid-template:repeat(3,max-content)/repeat(2,min(29cqw,130px));column-gap:min(25cqw,120px);row-gap:70px;padding-top:52px}
-  .n1{grid-area:1/1}.n2{grid-area:1/2}.n3{grid-area:2/1}.n4{grid-area:2/2}.n5{grid-area:3/1}.n7{grid-area:3/2}.n6{grid-area:4/1}
-  .pill{font-size:clamp(10px,3cqw,11.5px)}
-  .top-in{gap:1px;padding:0 6px 0 2px}.top .b{padding:0 10px}.top .b.go{margin-left:4px;padding:0 12px}.top .go .t{display:none}
-  .top .b[data-do=panel]{position:relative}.top .count{position:absolute;right:-1px;top:3px;min-width:16px;height:16px;padding:0 4px;background:var(--text);color:#fff;font-size:11px;line-height:16px}
-  .top .b.switch{padding-right:5px}
-  .view:has(.play:not([hidden])){height:clamp(330px,100svh - 184px,620px)}
-  .slam{font-size:52px;border-width:5px}
 }
-@media(max-width:380px){.now{gap:9px}.now p{font-size:14.5px;letter-spacing:-.01em}.now .btn{padding-inline:12px;font-size:14px;max-width:42%}}
+@media(max-width:380px){.now{gap:9px}.now p{font-size:14.5px;letter-spacing:-.01em}.now .btn{padding-inline:12px;font-size:14px}}
 @media(max-height:520px){.deck,.steps,.now{position:relative;top:0}}
-@media(pointer:coarse){.b{min-height:40px}.b.icon{width:40px}.row,.pick{min-height:40px}.win input,.win textarea{font-size:16px!important}.search{height:42px}.prompt{min-height:44px}.num::after{content:"";position:absolute;inset:-9px}}
-@media(max-width:350px){.steps button{gap:4px;font-size:13px;padding:0 2px}.steps .tile{width:21px;height:21px}}
+@media(pointer:coarse){.sb-row button{height:40px}.sb-find{height:42px}.host :is(input,textarea,select){font-size:16px!important}}
+@media(max-width:350px){.now{min-height:87px}.steps button{gap:4px;font-size:13px;padding:0 2px}.steps .tile{width:21px;height:21px}}

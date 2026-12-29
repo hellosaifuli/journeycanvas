@@ -27,7 +27,7 @@ const AGENTS = [
 const WORKS = { 'Claude Code': 'claude-code', 'Cursor (now Grok Build)': 'cursor', 'VS Code (Copilot)': 'copilot', 'Codex CLI': 'codex', 'Gemini CLI': 'gemini-cli', 'Antigravity CLI': 'antigravity', 'Windsurf (now Devin Desktop)': 'windsurf' };
 
 /* ---------- The page ---------- */
-const card = (id, name, file) => `<div class="crew-card crew-${id}"><b>${name}<i class="crew-ok">${G.tick}</i></b><div class="crew-face">${id === 'sold' ? '<span class="crew-none"><i>?</i>No screen yet</span>' : ''}<img src="demo/${file}.webp" width="468" height="832" alt="" draggable="false"></div></div>`;
+const card = (id, name, file) => `<div class="crew-card crew-${id}"><b>${name}<i class="crew-ok">${G.tick}</i></b><div class="crew-face">${id === 'sold' ? '<span class="crew-none"><i>?</i>No screen yet</span>' : ''}<img src="demo/${file}.webp" width="468" height="832" alt=""${id === 'sold' ? '' : ' loading="lazy"'} draggable="false"></div></div>`;   // the last one starts out clipped, and a browser won't load a clipped picture lazily
 const line = n => `<g class="crew-line crew-l${n}"><path class="crew-edge"/><path class="crew-tip" d="M-4-8.500L9 0-4 8.500z"/><path class="crew-core"/></g>`;
 root.innerHTML = `<div class="crew-panel">
   <div class="crew-head"><h3>Several agents, one journey</h3>${still ? '' : `<button type="button" class="crew-pause" aria-label="Pause the animation">${G.stop}</button>`}</div>

@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- One story of the demo app on its own. The addon opens this address in a frame for each screen, as it does in a real Storybook.
+     The screens are pictures with working buttons on top. Replace the files in demo/app/ with your own: same names, 750 by 1624. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Demo story</title>
+<style>
+*{box-sizing:border-box}
+html{height:100%;overflow:auto;scrollbar-width:none}
+body{height:100%;margin:0;background:#fff;color:#0b0b0b;font:400 15px/1.4 Rubik,system-ui,sans-serif}
+#storybook-root{position:relative;width:390px;max-width:100%;margin:auto}
+.screen img{display:block;width:100%;height:auto;user-select:none}
+.screen button{position:absolute;padding:0;border:0;border-radius:10px;background:none;font-size:0;cursor:pointer}
+.screen button:hover{background:rgb(23 160 154/.12)}
+:focus-visible{outline:3px solid #006deb;outline-offset:-3px}
+.part{display:grid;place-items:center;min-height:100vh;padding:24px 20px}
+.go{width:100%;max-width:335px;height:44px;border:0;border-radius:4px;background:#17a09a;color:#fff;font:500 15px/1 Rubik,system-ui,sans-serif;cursor:pointer}.go:disabled{background:#d5e6e4;color:#6d8582;cursor:default}
+.crop{width:335px;height:288px;max-width:100%;border-radius:8px;background:var(--at) -20px -200px/375px auto no-repeat;box-shadow:0 1px 6px rgb(0 0 0/.14)}
+.note{width:100%;max-width:335px;padding:12px 14px;border-radius:8px;background:#e2f4f2;font-weight:500}.note.bad{background:#fde6e1;color:#a82411}
+.count{display:flex;align-items:center;gap:6px}.count button{width:36px;height:36px;border:0;background:none;color:#17a09a;font:500 22px/1 Rubik,system-ui,sans-serif;cursor:pointer}.count output{display:grid;place-items:center;width:36px;height:32px;border-radius:6px;box-shadow:inset 0 0 0 1px #ddd;font-weight:500}
+</style>
+<div id="storybook-root"></div>
+<script>
+/* Each button: its words, then where it is on the 375 by 812 picture: left, top, width, height */
+const TABS = ['Home', 'Search', 'Explore', 'Tickets', 'You'].map((t, i) => [t, i * 75, 729, 75, 56]), HEAD = [['Back', 6, 48, 44, 38], ['Share', 282, 48, 38, 38], ['Save', 330, 48, 38, 38]], CLOSE = ['Close', 336, 48, 34, 34];
+const SCREENS = {
+  'screens-explore--default': ['explore', 'Explore: kinds of events, and what’s coming up', [['Top events', 20, 146, 116, 125], ['Festivals', 152, 146, 116, 125], ['This week', 284, 146, 91, 125], ['Blossom Festival', 20, 343, 335, 288], ['See all', 296, 660, 64, 30], ...TABS]],
+  'screens-explore--loading': ['explore-loading', 'Explore while it loads', TABS],
+  'screens-search--default': ['search', 'Search: a list of events, with Harbour Jazz Night first', [['Jazz Night', 20, 200, 335, 288], ['Blossom Festival', 20, 503, 335, 224], ...TABS]],
+  'screens-event--default': ['event', 'Event: Harbour Jazz Night, with a Purchase Ticket button', [...HEAD, ['Purchase Ticket', 20, 728, 335, 44]]],
+  'screens-sold-out--default': ['sold-out', 'Sold out: a message, and a button to see similar events', [...HEAD, ['See similar events', 20, 728, 335, 44]]],
+  'screens-tickets--default': ['tickets', 'Tickets: two tickets picked, and a Checkout button', [CLOSE, ['Checkout', 20, 728, 335, 44]]],
+  'screens-tickets--empty': ['tickets-empty', 'Tickets with none picked', [CLOSE]]
+};
+const PARTS = {
+  'components-button--primary': '<button class="go">Purchase Ticket</button>', 'components-button--disabled': '<button class="go" disabled>Checkout</button>',
+  'components-event-card--default': '<div class="crop" role="img" aria-label="Event card for Harbour Jazz Night" style="--at:url(demo/app/search.webp)"></div>', 'components-event-card--loading': '<div class="crop" role="img" aria-label="Event card while it loads" style="--at:url(demo/app/explore-loading.webp);background-position:-20px -331px"></div>',
+  'components-banner--default': '<p class="note">Your tickets are held for 10 minutes.</p>', 'components-banner--sold-out': '<p class="note bad">This event is sold out.</p>',
+  'components-quantity--default': '<div class="count"><button aria-label="One less">−</button><output>2</output><button aria-label="One more">+</button></div>'
+};
+const id = new URLSearchParams(location.search).get('id'), root = document.getElementById('storybook-root'), screen = SCREENS[id];
+if (screen) {
+  const [file, alt, buttons] = screen, at = ([t, x, y, w, h]) => `<button type="button" style="left:${x / 3.75}%;top:${y / 8.12}%;width:${w / 3.75}%;height:${h / 8.12}%">${t}</button>`;
+  root.className = 'screen'; root.innerHTML = `<img src="demo/app/${file}.webp" width="750" height="1624" alt="${alt}" draggable="false">${buttons.map(at).join('')}`;
+} else {
+  document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500&display=swap">');
+  root.innerHTML = `<div class="part">${PARTS[id] || '<p>This story isn’t there.</p>'}</div>`;
+  const out = root.querySelector('output'); if (out) root.querySelectorAll('.count button').forEach((b, i) => b.onclick = () => { out.textContent = Math.max(0, +out.textContent + (i ? 1 : -1)); });
+}
+</script>
+</html>
