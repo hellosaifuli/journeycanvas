@@ -2,14 +2,35 @@
   "name": "storybook-addon-journey-canvas",
   "version": "0.1.0",
   "description": "Connect your Storybook screens into user journeys, see which screens are missing, then comment and approve.",
-  "author": { "name": "Saiful", "url": "https://hellosaiful.com" },
+  "author": {
+    "name": "Saiful",
+    "url": "https://hellosaiful.com"
+  },
   "license": "MIT",
   "type": "module",
-  "repository": { "type": "git", "url": "git+https://github.com/hellosaifuli/journeycanvas.git" },
-  "keywords": ["storybook-addon", "design", "organize", "user-flow", "user-journey", "prototype", "design-review", "approval", "mcp"],
+  "homepage": "https://journeycanvas.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hellosaifuli/journeycanvas.git"
+  },
+  "bugs": "https://github.com/hellosaifuli/journeycanvas/issues",
+  "keywords": [
+    "storybook-addon",
+    "design",
+    "organize",
+    "user-flow",
+    "user-journey",
+    "prototype",
+    "design-review",
+    "approval",
+    "mcp"
+  ],
   "storybook": {
     "displayName": "Journey Canvas",
-    "supportedFrameworks": ["react"]
+    "icon": "https://raw.githubusercontent.com/hellosaifuli/journeycanvas/main/docs/icon.png",
+    "supportedFrameworks": [
+      "react"
+    ]
   },
   "exports": {
     ".": "./dist/journey.js",
@@ -17,9 +38,17 @@
     "./manager": "./dist/manager.js",
     "./package.json": "./package.json"
   },
-  "bin": { "journey-canvas": "./dist/mcp.js" },
-  "files": ["dist", "README.md", "LICENSE"],
-  "engines": { "node": ">=20.19" },
+  "bin": {
+    "journey-canvas": "dist/mcp.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
@@ -29,7 +58,9 @@
     "example": "npm --prefix example run storybook",
     "prepack": "npm run build"
   },
-  "peerDependencies": { "storybook": "^10.6.0 || ^11.0.0" },
+  "peerDependencies": {
+    "storybook": "^10.6.0 || ^11.0.0"
+  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.6.7"

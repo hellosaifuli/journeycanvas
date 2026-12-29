@@ -2,7 +2,7 @@
 
 A Storybook addon that connects your coded screens into user journeys. See the whole path on one canvas, find the screens nobody built, then comment on it and approve it.
 
-![The canvas inside Storybook, with nine connected screens and two comments](docs/canvas.png)
+![The canvas inside Storybook, with nine connected screens and two comments](https://raw.githubusercontent.com/hellosaifuli/journeycanvas/main/docs/canvas.png)
 
 - **Connect.** Drag stories from Storybook's sidebar onto a canvas and draw lines between them. The cards are your real, working stories, not pictures.
 - **Play.** Walk through the journey one screen at a time. Pressing the real button on a screen moves you on.
@@ -14,9 +14,13 @@ Journeys are small files in your repo, so they go through pull requests like the
 
 ## Install
 
-> Not on npm yet. Until it is, install the `.tgz` file from a build of this repo: `npm install -D ./storybook-addon-journey-canvas-0.1.0.tgz`
+```sh
+npx storybook add storybook-addon-journey-canvas
+```
 
-You need Storybook 10.6 or 11, and Node 20.19 or later. It's tested with React and Vite. Add it to `.storybook/main.ts`:
+You need Storybook 10.6 or 11, and Node 20.19 or later. It's tested with React and Vite.
+
+To add it by hand, run `npm install -D storybook-addon-journey-canvas` and put it in `.storybook/main.ts`:
 
 ```ts
 export default defineMain({
@@ -60,7 +64,7 @@ addons: [{ name: 'storybook-addon-journey-canvas', options: { dir: 'design/journ
 
 ## Connect an AI agent
 
-Open **AI agents** on the canvas and copy the setup for your app. [The full guide](docs/agents.md) has every app, several agents at once, and what to do when something goes wrong.
+Open **AI agents** on the canvas and copy the setup for your app. [The full guide](https://github.com/hellosaifuli/journeycanvas/blob/main/docs/agents.md) has every app, several agents at once, and what to do when something goes wrong.
 
 ## Good to know
 
