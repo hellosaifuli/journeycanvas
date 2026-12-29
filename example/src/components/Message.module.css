@@ -1,0 +1,7 @@
+.message { padding: 24px 30px; text-align: center; }
+.icon { display: grid; place-items: center; width: 150px; height: 150px; margin: 0 auto 32px; border-radius: 50%; }
+.done { background: var(--ocean); color: #fff; }
+.quiet { background: var(--brand-tint); color: var(--brand); }
+.bad { background: var(--red-soft); color: var(--red); }
+.message h1, .message h2 { font-size: 27px; line-height: 1.2; }
+.message p { margin-top: 10px; font-size: 19px; text-wrap: balance; }

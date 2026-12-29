@@ -1,0 +1,41 @@
+.open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.open { font: inherit; color: inherit; text-align: left; border-radius: inherit; }
+.open:focus-visible { outline: 0; }
+.open:focus-visible::after { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 164px;
+  height: 100%;
+  padding: 38px 16px 16px;
+  border-radius: 18px;
+  background: var(--tint, var(--ocean)) top / 100% 96px no-repeat #fff;
+  box-shadow: 0 1px 2px #0002, 0 2px 6px #0002;
+  transition: translate .15s, box-shadow .15s;
+}
+.card:has(.open):hover { translate: 0 -2px; box-shadow: 0 2px 4px #0002, 0 6px 14px #0003; }
+.card img { width: 116px; height: 116px; margin: 0 auto 10px; border-radius: 50%; object-fit: cover; }
+.card .open::after { border-radius: 18px; }
+.card h3 { font-size: 18px; }
+.card p { margin-top: 2px; font-size: 15px; }
+
+.row { position: relative; display: flex; align-items: center; gap: 14px; padding: 12px var(--side); }
+.row img { flex: none; width: 72px; height: 72px; border-radius: 50%; object-fit: cover; }
+.row.big img { width: 88px; height: 88px; }
+/* The stepper's tap area is wider than its circle. Line the circle up with the prices. */
+.row > [role='group'] { flex: none; margin-inline: -4px -9px; }
+.row .text { flex: 1; min-width: 0; }
+.row h3 { font-size: 17px; }
+.row.big h3 { font-size: 18px; }
+.row p { font-size: 16px; }
+.row .price { color: var(--brand); font: 600 17px/1.4 var(--heading); }
+.row:has(.open):hover { background: #fafafe; }
+.row .open:focus-visible::after { outline-offset: -4px; border-radius: 12px; }
+
+@media (max-width: 359px) {
+  .row { gap: 12px; }
+  .row.big img { width: 64px; height: 64px; }
+}
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }

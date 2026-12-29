@@ -1,0 +1,263 @@
+import { describe, expect, it } from 'vitest';
+import {
+  SIZES, applyPatch, approvalStatus, arrange, cardOf, emptyJourney, exitsOf, findGaps, freeSpot, gapText, isEmptyPatch, isSlug, makeApproval, newId, orList,
+  parseJourney, printJourney, readJourney, screenName, slugify, startOf, stateOf, undoPatch,
+} from '../src/journey';
+import type { Comment, Gap, Journey, Link, Patch, Screen, Stories } from '../src/journey';
+
+const screen = (id: string, more: Partial<Screen> = {}): Screen => ({ id, x: 0, y: 0, story: `${id}--default`, ...more });
+const link = (from: string, to: string, label?: string): Link => ({ id: `${from}-${to}`, from, to, ...(label ? { label } : {}) });
+const comment = (id: string, on: string, more: Partial<Comment> = {}): Comment => ({ id, screen: on, x: 0.5, y: 0.25, text: 'Hi', by: 'Sam', at: '2026-01-01T00:00:00.000Z', ...more });
+const journey = (more: Partial<Journey> = {}): Journey => ({ ...emptyJourney('Order a snack', 'phone'), ...more });
+const story = (id: string, title: string, name = 'Default') => ({ id, title, name, importPath: `./src/${title}.stories.tsx` });
+const stories = (...list: ReturnType<typeof story>[]): Stories => Object.fromEntries(list.map((s) => [s.id, s]));
+
+const full = journey({
+  screens: [screen('home'), screen('cart', { x: 350, note: 'Keep it short', size: 'tablet', skip: ['error'] }), { id: 'sold', x: 700, y: -20, missing: 'Sold out', note: 'Offer another snack' }],
+  links: [link('home', 'cart', 'Add "to" cart'), link('cart', 'sold')],
+  comments: [
+    comment('c1', 'cart', { agent: true, done: { by: 'Kim', at: '2026-01-02T00:00:00.000Z', agent: true }, replies: [{ text: 'Done\n\u2028', by: 'Kim', at: '2026-01-02T00:00:00.000Z' }] }),
+    comment('c2', 'home', { taken: { by: 'Claude', at: '2026-01-02T00:00:00.000Z' } }),
+  ],
+  approvals: [{ by: 'Kim', at: '2026-01-03T00:00:00.000Z', screens: { home: 'home--default#abc' }, links: ['home>cart>'] }],
+});
+
+describe('names', () => {
+  it('makes slugs that are safe as file names', () => {
+    expect(slugify('Order a snack!')).toBe('order-a-snack');
+    expect(slugify('  Café \u2014 Über/uns ')).toBe('cafe-uber-uns');
+    expect(slugify('注文')).toBe('journey');
+    expect(slugify('../../etc/passwd')).toBe('etc-passwd');
+    for (const name of ['x'.repeat(200), `${'a'.repeat(59)} b`, '', '--', 'Order a snack']) expect(isSlug(slugify(name))).toBe(true);
+  });
+  it('refuses everything else as a slug', () => {
+    for (const bad of ['', '..', '../a', 'a/b', 'a\\b', '/etc', 'C:', 'A', 'a--b', '-a', 'a-', 'a.b', 'a b', 'a\n', 'a'.repeat(81), undefined, null, 4, ['a']]) expect(isSlug(bad)).toBe(false);
+  });
+  it('makes ids of six characters', () => { for (let i = 0; i < 200; i++) expect(newId()).toMatch(/^[a-z0-9]{6}$/); });
+  it('names a screen after its story', () => {
+    const all = stories(story('a', 'Screens/Cart'), story('b', 'Screens/Cart', 'Empty'), story('c', 'Cart', 'cart'));
+    expect(screenName(screen('1', { story: 'a' }), all)).toBe('Cart');
+    expect(screenName(screen('1', { story: 'b' }), all)).toBe('Cart, empty');
+    expect(screenName(screen('1', { story: 'c' }), all)).toBe('Cart');
+    expect(screenName(screen('1', { story: 'zz' }), all)).toBe('zz');
+    expect(screenName({ id: '1', x: 0, y: 0, missing: 'Sold out' }, all)).toBe('Sold out');
+  });
+  it('writes lists the way people do', () => {
+    expect([[], ['a'], ['a', 'b'], ['a', 'b', 'c']].map(orList)).toEqual(['', 'a', 'a or b', 'a, b or c']);
+  });
+});
+
+describe('reading and writing a file', () => {
+  it('gives back exactly what was written', () => {
+    expect(parseJourney(printJourney(full))).toEqual(full);
+    const saved = printJourney(parseJourney(printJourney(full)));
+    expect(printJourney(parseJourney(saved))).toBe(saved);
+    expect(parseJourney(printJourney(emptyJourney('Empty')))).toEqual(emptyJourney('Empty'));
+  });
+  it('writes one line for each screen, link, comment and approval', () => {
+    const lines = printJourney(full).split('\n');
+    expect(lines.filter((l) => l.startsWith('    {'))).toHaveLength(3 + 2 + 2 + 1);
+    expect(printJourney(full).endsWith('}\n')).toBe(true);
+    JSON.parse(printJourney(full));
+  });
+  it.each([
+    ['{', /isn't valid JSON/],
+    ['[]', /does not hold a journey/],
+    ['null', /does not hold a journey/],
+    ['{"version":2}', /newer version of Journey Canvas \(2\)/],
+    ['{"screens":{}}', /"screens" should be a list/],
+    ['{"links":"x"}', /"links" should be a list/],
+    ['{"screens":[{"story":"a"}]}', /Every screen needs an "id"/],
+    ['{"screens":[{"id":"a"}]}', /Screen "a" needs a "story"/],
+    ['{"screens":[{"id":"a","story":"x"},{"id":"a","story":"y"}]}', /Two screens share the id "a"/],
+    ['{"links":[{"from":"a"}]}', /Every link needs/],
+    ['{"comments":[{"id":"c","screen":"a"}]}', /needs a "text"/],
+    ['{"comments":[{"text":"c"}]}', /needs an "id" and a "screen"/],
+    ['{"approvals":[{}]}', /Every approval needs a "by"/],
+  ])('explains what is wrong with %s', (source, why) => expect(() => parseJourney(source)).toThrow(why));
+
+  it('fills in what a hand-written file leaves out', () => {
+    expect(readJourney({})).toEqual(emptyJourney('Untitled journey'));
+    const j = readJourney({ name: ' Pay ', size: 'huge', screens: [{ id: 'a', story: 's', missing: 'no', x: 1.6, y: 'low', skip: ['error', 'nope'], size: 'toString' }], links: [{ from: 'a', to: 'b' }], comments: [{ id: 'c', screen: 'a', text: 'Hi', x: 7, y: -1 }] });
+    expect(j).toMatchObject({ name: 'Pay', size: 'desktop', links: [] });
+    expect(j.screens).toEqual([{ id: 'a', x: 2, y: 0, story: 's', skip: ['error'] }]);
+    expect(j.comments[0]).toMatchObject({ x: 1, y: 0, by: 'Someone' });
+  });
+  it('drops links and comments without a screen, and links from a screen to itself', () => {
+    const j = readJourney({ screens: [screen('a'), screen('b')], links: [link('a', 'b'), link('a', 'x'), link('a', 'a')], comments: [comment('1', 'a'), comment('2', 'x')] });
+    expect(j.links.map((l) => l.id)).toEqual(['a-b']);
+    expect(j.comments.map((c) => c.id)).toEqual(['1']);
+  });
+});
+
+describe('patches', () => {
+  it('adds, replaces in place, and removes by id', () => {
+    const j = applyPatch(full, { name: ' New ', size: 'tablet', screens: { home: screen('ignored', { x: 9 }), pay: screen('pay'), sold: null }, links: { 'home-cart': null } });
+    expect(j.name).toBe('New');
+    expect(j.size).toBe('tablet');
+    expect(j.screens.map((s) => [s.id, s.x])).toEqual([['home', 9], ['cart', 350], ['pay', 0]]);
+    expect(j.links).toEqual([]);
+    expect(full.screens).toHaveLength(3);
+  });
+  it('keeps the name and size when the new ones make no sense', () => expect(applyPatch(full, { name: '  ', size: 'huge' as 'phone' })).toEqual(full));
+  it('never touches approvals', () => {
+    expect(applyPatch(full, { approvals: [], version: 9 } as Patch)).toEqual(full);
+  });
+  it('refuses a screen without a story', () => expect(() => applyPatch(full, { screens: { x: { id: 'x', x: 0, y: 0 } } })).toThrow(/needs a "story"/));
+  it('merges changes that two people make to different things', () => {
+    const a: Patch = { screens: { home: screen('home', { x: 5 }) } }, b: Patch = { screens: { cart: screen('cart', { x: 6 }) }, comments: { c2: null } };
+    expect(applyPatch(applyPatch(full, a), b)).toEqual(applyPatch(applyPatch(full, b), a));
+  });
+  it('knows an empty patch', () => {
+    expect([{}, { screens: {} }, { name: undefined }].map(isEmptyPatch)).toEqual([true, true, true]);
+    expect([{ name: 'a' }, { screens: { a: null } }].map(isEmptyPatch)).toEqual([false, false]);
+  });
+
+  const inOrder = (j: Journey) => ({ ...j, screens: byId(j.screens), links: byId(j.links), comments: byId(j.comments) });
+  const byId = <T extends { id: string }>(items: T[]) => items.toSorted((a, b) => a.id.localeCompare(b.id));
+  it.each<[string, Patch]>([
+    ['a new name and size', { name: 'Other', size: 'desktop' }],
+    ['a new screen with a link and a comment', { screens: { pay: screen('pay') }, links: { p: { ...link('cart', 'pay'), id: 'p' } }, comments: { c9: comment('c9', 'pay') } }],
+    ['a moved screen', { screens: { cart: screen('cart', { x: 1, y: 2 }) } }],
+    ['a removed last screen', { screens: { sold: null } }],
+    ['a removed screen, with its links and comments', { screens: { cart: null } }],
+    ['every screen removed', { screens: { home: null, cart: null, sold: null } }],
+    ['a removed link and comment', { links: { 'home-cart': null }, comments: { c1: null } }],
+    ['a resolved comment', { comments: { c2: comment('c2', 'home', { done: { by: 'Sam', at: '2026-01-05T00:00:00.000Z' } }) } }],
+    ['nothing', {}],
+    ['the removal of things that are not there', { screens: { nope: null }, links: { nope: null } }],
+  ])('undoes %s', (_, patch) => {
+    const undo = undoPatch(full, patch), after = applyPatch(full, patch);
+    expect(inOrder(applyPatch(after, undo))).toEqual(inOrder(full));
+    // And back again: undoing the undo is a redo.
+    expect(inOrder(applyPatch(applyPatch(after, undo), undoPatch(after, undo)))).toEqual(inOrder(after));
+  });
+  it('undoes only its own change', () => {
+    const undo = undoPatch(full, { screens: { cart: null } });
+    const later = applyPatch(applyPatch(full, { screens: { cart: null } }), { name: 'Later', screens: { home: screen('home', { x: 77 }) } });
+    const back = applyPatch(later, undo);
+    expect(back.name).toBe('Later');
+    expect(back.screens.find((s) => s.id === 'home')!.x).toBe(77);
+    expect(back.links).toHaveLength(2);
+    expect(back.comments).toHaveLength(2);
+  });
+  it('brings a removed screen back at the end of the list, because a patch holds no order', () => {
+    const patch: Patch = { screens: { home: null } };
+    expect(applyPatch(applyPatch(full, patch), undoPatch(full, patch)).screens.map((s) => s.id)).toEqual(['cart', 'sold', 'home']);
+  });
+  it('makes an empty undo for a patch that changes nothing', () => expect(isEmptyPatch(undoPatch(full, { name: full.name, screens: { nope: null } }))).toBe(true));
+});
+
+describe('gaps', () => {
+  const kinds = (gaps: Gap[]) => gaps.map((g) => g.kind);
+  const complete = [story('cart', 'Cart'), story('cart-l', 'Cart', 'Loading'), story('cart-e', 'Cart', 'No items'), story('cart-x', 'Cart', 'Payment_failed')];
+
+  it('reads the state from the name of a story', () => {
+    expect(['Default', 'Loading', 'NoResults', 'No results', 'Zero-orders', 'Card declined', 'Terror', 'Emptying'].map((n) => stateOf(story('a', 'A', n)))).toEqual([undefined, 'loading', undefined, 'empty', 'empty', 'error', undefined, undefined]);
+  });
+  it('finds a screen that nobody built, first', () => {
+    const gaps = findGaps(journey({ screens: [screen('a', { story: 'cart' }), { id: 'b', x: 0, y: 0, missing: 'Sold out' }], links: [link('a', 'b')] }), stories(story('cart', 'Cart')));
+    expect(gaps[0]).toEqual({ kind: 'missing', screen: 'b', name: 'Sold out' });
+    expect(gapText(gaps[0])).toBe('Sold out isn\'t built yet.');
+  });
+  it('finds a story that is gone', () => {
+    const [gap] = findGaps(journey({ screens: [screen('a', { story: 'old' })] }), {});
+    expect(gap).toEqual({ kind: 'gone', screen: 'a', name: 'old', story: 'old' });
+    expect(gapText(gap)).toBe('The story "old" no longer exists.');
+  });
+  it('finds states that exist but are not on the canvas', () => {
+    const gaps = findGaps(journey({ screens: [screen('a', { story: 'cart' })] }), stories(...complete));
+    expect(gaps).toEqual((['loading', 'empty', 'error'] as const).map((state, i) => ({ kind: 'unused', screen: 'a', name: 'Cart', state, story: complete[i + 1].id })));
+    expect(gaps.map(gapText)).toEqual(['Cart has a loading state that isn\'t in this journey.', 'Cart has an empty state that isn\'t in this journey.', 'Cart has an error state that isn\'t in this journey.']);
+  });
+  it('finds states that have no story, once for each component', () => {
+    const all = stories(story('cart', 'Cart'), story('cart-big', 'Cart', 'Big'));
+    const gaps = findGaps(journey({ screens: [screen('a', { story: 'cart' }), screen('b', { story: 'cart-big' })], links: [link('a', 'b')] }), all);
+    expect(gaps).toEqual([{ kind: 'states', screen: 'a', name: 'Cart', states: ['loading', 'empty', 'error'] }]);
+    expect(gapText(gaps[0])).toBe('Cart has no loading, empty or error state.');
+  });
+  it('leaves out states that were skipped, on any card of the component', () => {
+    const all = stories(story('cart', 'Cart'), story('cart-big', 'Cart', 'Big'));
+    const j = journey({ screens: [screen('a', { story: 'cart' }), screen('b', { story: 'cart-big', skip: ['loading', 'error'] })], links: [link('a', 'b')] });
+    expect(findGaps(j, all)).toMatchObject([{ kind: 'states', states: ['empty'] }]);
+  });
+  it('finds a screen that is not connected, but not when it is the only one', () => {
+    const all = stories(...complete, story('home', 'Home', 'Loading'));
+    expect(kinds(findGaps(journey({ screens: [screen('h', { story: 'home' })] }), all))).toEqual([]);
+    const gaps = findGaps(journey({ screens: [screen('h', { story: 'home' }), screen('i', { story: 'home' }), screen('j', { story: 'home' })], links: [link('h', 'i')] }), all);
+    expect(gaps).toEqual([{ kind: 'alone', screen: 'j', name: 'Home, loading' }]);
+    expect(gapText(gaps[0])).toBe('Home, loading isn\'t connected to anything.');
+  });
+  it('is quiet about a complete journey', () => {
+    const j = journey({ screens: complete.map((s) => screen(s.id, { story: s.id })), links: complete.slice(1).map((s) => link('cart', s.id)) });
+    expect(findGaps(j, stories(...complete))).toEqual([]);
+  });
+  it('puts the most urgent kind first', () => {
+    const j = journey({ screens: [screen('a', { story: 'cart' }), { id: 'm', x: 0, y: 0, missing: 'M' }, screen('g', { story: 'gone' })] });
+    expect(kinds(findGaps(j, stories(story('cart', 'Cart'), story('cart-l', 'Cart', 'Loading'))))).toEqual(['gone', 'missing', 'unused', 'alone', 'states']);
+  });
+});
+
+describe('approval', () => {
+  const j = journey({ screens: [screen('a'), screen('b'), { id: 'm', x: 0, y: 0, missing: 'Sold out' }], links: [link('a', 'b', 'Buy'), link('b', 'm')] });
+  const prints = { 'a--default': '111', 'b--default': '222' };
+  const approved = { ...j, approvals: [makeApproval(j, prints, 'Kim', '2026-01-01T00:00:00.000Z')] };
+  const status = (next: Journey, now = prints) => approvalStatus(next, now)[0];
+
+  it('holds until something changes, also after saving and loading', () => {
+    expect(status(parseJourney(printJourney(approved)))).toEqual({ by: 'Kim', at: '2026-01-01T00:00:00.000Z', current: true, changed: [], added: [], removed: 0, linksChanged: false });
+  });
+  it('is not affected by moving cards, comments or the order of things', () => {
+    expect(status({ ...applyPatch(approved, { screens: { a: screen('a', { x: 500 }) }, comments: { c: comment('c', 'a') } }), links: approved.links.toReversed() }).current).toBe(true);
+  });
+  it.each<[string, Patch, object]>([
+    ['a screen was added', { screens: { c: screen('c') } }, { added: ['c'] }],
+    ['a screen was removed', { screens: { m: null } }, { removed: 1, linksChanged: true }],
+    ['a screen shows another story', { screens: { b: screen('b', { story: 'other' }) } }, { changed: ['b'] }],
+    ['a missing screen was built', { screens: { m: screen('m') } }, { changed: ['m'] }],
+    ['a link was added', { links: { x: { ...link('b', 'a'), id: 'x' } } }, { linksChanged: true }],
+    ['a link has another label', { links: { 'a-b': link('a', 'b', 'Pay') } }, { linksChanged: true }],
+  ])('is out of date when %s', (_, patch, why) => expect(status(applyPatch(approved, patch))).toMatchObject({ current: false, changed: [], added: [], ...why }));
+  it('is out of date when the code behind a screen changed', () => expect(status(approved, { ...prints, 'b--default': '333' })).toMatchObject({ current: false, changed: ['b'], added: [] }));
+});
+
+describe('layout', () => {
+  const overlaps = (j: Journey) => j.screens.some((a, i) => j.screens.some((b, k) => {
+    const ca = cardOf(j, a), cb = cardOf(j, b);
+    return i < k && a.x < b.x + cb.width && b.x < a.x + ca.width && a.y < b.y + cb.height && b.y < a.y + ca.height;
+  }));
+  const arranged = (j: Journey) => applyPatch(j, arrange(j));
+
+  it('starts at the screen that nothing leads to', () => {
+    expect(startOf(journey({ screens: [screen('b'), screen('x'), screen('a')], links: [link('a', 'b')] }))!.id).toBe('a');
+    expect(startOf(journey({ screens: [screen('x'), screen('a'), screen('b')], links: [link('a', 'b'), link('b', 'a')] }))!.id).toBe('a');
+    expect(startOf(journey({ screens: [screen('x')] }))!.id).toBe('x');
+    expect(startOf(journey())).toBeUndefined();
+    expect(exitsOf(full, 'home').map((l) => l.to)).toEqual(['cart']);
+  });
+  it('puts each step in its own column', () => {
+    const j = arranged(journey({ screens: ['d', 'c', 'b', 'a'].map((id) => screen(id)), links: [link('a', 'b'), link('a', 'c'), link('b', 'd')] }));
+    const at = Object.fromEntries(j.screens.map((s) => [s.id, s]));
+    expect(at.a.x).toBe(0);
+    expect(at.b.x).toBe(at.c.x);
+    expect(at.b.x).toBeGreaterThan(at.a.x + SIZES.phone.card.width);
+    expect(at.d.x).toBeGreaterThan(at.b.x);
+    expect(overlaps(j)).toBe(false);
+  });
+  it('copes with cycles, islands, loose screens and mixed sizes', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    const j = arranged(journey({ screens: ids.map((id, i) => screen(id, i % 2 ? { size: 'desktop' } : {})), links: [link('a', 'b'), link('b', 'c'), link('c', 'a'), link('d', 'e'), link('e', 'd')] }));
+    expect(overlaps(j)).toBe(false);
+    expect(arranged(j)).toEqual(j);
+    const loose = j.screens.filter((s) => s.id === 'f' || s.id === 'g');
+    expect(Math.min(...loose.map((s) => s.y))).toBeGreaterThan(Math.max(...j.screens.filter((s) => !loose.includes(s)).map((s) => s.y)));
+    expect(arrange(journey())).toEqual({});
+  });
+  it('can be undone', () => expect(applyPatch(arranged(full), undoPatch(full, arrange(full)))).toEqual(full));
+  it('finds a free spot for a new card', () => {
+    expect(freeSpot(journey())).toEqual({ x: 0, y: 0 });
+    let j = journey({ screens: [screen('a')] });
+    for (let i = 0; i < 12; i++) j = applyPatch(j, { screens: { [`n${i}`]: screen(`n${i}`, freeSpot(j, 'phone', i % 2 ? j.screens[0] : undefined)) } });
+    expect(overlaps(j)).toBe(false);
+  });
+});
