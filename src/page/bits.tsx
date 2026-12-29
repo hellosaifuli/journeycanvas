@@ -5,8 +5,10 @@ import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from 'react';
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'plain' | 'solid' | 'play' | 'line' | 'danger'; icon?: ReactNode; count?: number; on?: boolean };
 
 export function Button({ kind = 'plain', icon, count, on, className = '', children, ...rest }: ButtonProps) {
+  // In a narrow window only the icon shows, so the words come back when you point at it.
+  const hint = icon && typeof children === 'string' ? children : undefined;
   return (
-    <button type="button" className={`jc-btn jc-btn-${kind} ${children ? '' : 'jc-btn-icon'} ${className}`} aria-pressed={on} {...rest}>
+    <button type="button" title={hint} className={`jc-btn jc-btn-${kind} ${children ? '' : 'jc-btn-icon'} ${className}`} aria-pressed={on} {...rest}>
       {icon}{children && <span className="jc-btn-text">{children}</span>}{count ? <span className="jc-count">{count}</span> : null}
     </button>
   );

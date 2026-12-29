@@ -12,7 +12,7 @@ export const styles = /* css */ `
 .jc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
 /* Buttons */
-.jc-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 9px;border:0;border-radius:6px;background:none;font-weight:600!important;white-space:nowrap;flex:none}
+.jc-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 9px;border:0;border-radius:6px;background:none;font-weight:600!important;white-space:nowrap;flex:none}
 .jc-btn svg{flex:none}
 .jc-btn-icon{width:30px;padding:0}
 .jc-btn:hover:not(:disabled){background:var(--tint)}
@@ -42,8 +42,8 @@ export const styles = /* css */ `
 .jc-switch svg{flex:none;opacity:.6}
 .jc-switch:hover,.jc-switch[aria-expanded=true]{background:var(--tint)}
 .jc-title{padding:0 9px;font-size:14px}
-@container (max-width:940px){.jc-top .jc-btn:not(.jc-btn-play) .jc-btn-text{display:none}.jc-top .jc-btn:not(.jc-btn-play):not(.jc-btn-icon){padding:0 8px}}
-@container (max-width:520px){.jc-top .jc-btn-play .jc-btn-text,.jc-count{display:none}.jc-top-side{gap:0}}
+@container (max-width:940px){.jc-top .jc-btn:not(.jc-btn-play) .jc-btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-top .jc-btn:not(.jc-btn-play):not(.jc-btn-icon){padding:0 8px}}
+@container (max-width:520px){.jc-top .jc-btn-play .jc-btn-text,.jc-count{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-top-side{gap:0}}
 
 .jc-body{position:relative;display:flex;flex:1;min-height:0}
 .jc-main{position:relative;flex:1;min-width:0;overflow:hidden}
@@ -119,7 +119,7 @@ export const styles = /* css */ `
 .jc-tools hr{width:1px;height:18px;margin:0 5px;border:0;background:var(--edge)}
 .jc-tools output{min-width:40px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
 .jc-flip svg{transform:scaleX(-1)}
-@container (max-width:640px){.jc-tools .jc-btn-text,.jc-tools output{display:none}.jc-tools .jc-btn{width:30px;padding:0}}
+@container (max-width:640px){.jc-tools .jc-btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-tools output{display:none}.jc-tools .jc-btn{width:30px;padding:0}}
 .jc-bar{position:absolute;display:flex;align-items:center;gap:1px;padding:4px;border-radius:10px;transform:translateX(-50%);cursor:default}
 .jc-select{position:relative;display:flex;align-items:center;font-weight:600}
 .jc-select select{height:30px;padding:0 24px 0 9px;border:0;border-radius:6px;background:none;appearance:none;font-weight:600}
