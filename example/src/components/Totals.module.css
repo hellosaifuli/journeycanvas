@@ -1,0 +1,6 @@
+.totals { padding: 0 var(--side); }
+.totals div { display: flex; align-items: baseline; justify-content: space-between; padding: 5px 0; }
+.totals dd { color: var(--ink); font: 600 17px/1.35 var(--heading); }
+.totals .total { margin-top: 10px; padding-top: 14px; border-top: 1.5px solid var(--line); }
+.total dt { color: var(--ink); font-weight: 700; font-size: 18px; }
+.totals .total dd { color: var(--brand); font-size: 20px; }

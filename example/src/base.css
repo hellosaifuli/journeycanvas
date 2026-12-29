@@ -1,0 +1,53 @@
+:root {
+  --brand: #4b30ed;
+  --brand-soft: #f1efff;
+  --brand-tint: #e6e3ff;
+  --ink: #222;
+  --text: #5a5a5a;
+  --label: #66666f;
+  --line: #e3e3e3;
+  --field-line: #d9d9e6;
+  --field: #f3f3f6;
+  --red: #d00036;
+  --red-soft: #fbe3e8;
+  --ocean: linear-gradient(100deg, #7057f5, #86f7fa);
+  --button: linear-gradient(90deg, #7057f5, #0e0a8c);
+  --outline: linear-gradient(135deg, #86f0fa, #7057f5);
+  --heading: Montserrat, 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  --body: Karla, 'Helvetica Neue', Arial, system-ui, sans-serif;
+  --side: 24px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  background: #fff;
+  color: var(--text);
+  font: 500 17px/1.35 var(--body);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 { color: var(--ink); font-family: var(--heading); font-weight: 600; line-height: 1.25; }
+ul, ol, dl, dd { padding: 0; margin: 0; list-style: none; }
+img, svg { display: block; }
+fieldset { border: 0; padding: 0; min-width: 0; }
+legend { padding: 0; }
+
+button, input, select { font: inherit; color: inherit; }
+button { border: 0; padding: 0; background: none; cursor: pointer; }
+
+/* Wider than a phone: keep the phone shape, on a quiet backdrop. */
+@media (min-width: 481px) { body { background: var(--field); } }
+
+:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

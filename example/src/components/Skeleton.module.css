@@ -1,0 +1,8 @@
+.bone {
+  display: block;
+  max-width: 100%;
+  background: linear-gradient(100deg, #ececf4 40%, #f8f8fc 50%, #ececf4 60%) 100% 0 / 300% 100%;
+  animation: shine 1.6s linear infinite;
+}
+@keyframes shine { to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .bone { animation: none; background: #ececf4; } }

@@ -1,0 +1,28 @@
+{
+  "name": "journey-canvas-example",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Jetsnack, a small snack ordering app, shown only through Storybook. The sample project for Journey Canvas.",
+  "type": "module",
+  "imports": {
+    "#storybook/preview": "./.storybook/preview.tsx"
+  },
+  "scripts": {
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@storybook/react-vite": "^11.1.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "storybook": "^11.1.2",
+    "storybook-addon-journey-canvas": "file:..",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

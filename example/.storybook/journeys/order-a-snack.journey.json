@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "name": "Order a snack",
+  "size": "phone",
+  "screens": [
+    {"id":"home","x":0,"y":0,"story":"screens-home--default"},
+    {"id":"search","x":350,"y":523,"story":"screens-search--default"},
+    {"id":"snack","x":700,"y":0,"story":"screens-snack--default"},
+    {"id":"cart","x":1050,"y":0,"story":"screens-cart--default"},
+    {"id":"delivery","x":1400,"y":0,"story":"screens-delivery--default"},
+    {"id":"payment","x":1750,"y":0,"story":"screens-payment--default"},
+    {"id":"placed","x":2100,"y":0,"story":"screens-order-placed--default"},
+    {"id":"declined","x":2100,"y":523,"story":"screens-payment--declined"},
+    {"id":"sold-out","x":1400,"y":523,"missing":"Sold out","note":"Snack ran out while it was in the cart. Offer something close to it."}
+  ],
+  "links": [
+    {"id":"home-snack","from":"home","to":"snack","label":"Glazed donut"},
+    {"id":"home-search","from":"home","to":"search","label":"Search"},
+    {"id":"search-snack","from":"search","to":"snack","label":"Glazed donut"},
+    {"id":"snack-cart","from":"snack","to":"cart","label":"Add to cart"},
+    {"id":"cart-delivery","from":"cart","to":"delivery","label":"Checkout"},
+    {"id":"cart-sold-out","from":"cart","to":"sold-out"},
+    {"id":"delivery-payment","from":"delivery","to":"payment","label":"Continue"},
+    {"id":"payment-placed","from":"payment","to":"placed","label":"Pay now"},
+    {"id":"payment-declined","from":"payment","to":"declined","label":"Card declined"}
+  ],
+  "comments": [
+    {"id":"sold-out-in-cart","screen":"cart","x":0.5,"y":0.13,"text":"What happens if the donut sells out while it is in the cart?","by":"Product manager","at":"2026-12-28T09:20:00.000Z"},
+    {"id":"amount-on-button","screen":"payment","x":0.72,"y":0.94,"text":"Can this button show the amount, like \"Pay $6.68\"?","by":"Designer","at":"2026-12-28T10:05:00.000Z"}
+  ],
+  "approvals": []
+}
