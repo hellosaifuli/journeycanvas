@@ -45,13 +45,15 @@ export const styles = /* css */ `
 .jc-switch:hover,.jc-switch[aria-expanded=true]{background:var(--tint)}
 .jc-title{padding:0 9px;font-size:14px}
 @container (max-width:1080px){.jc-top .jc-btn:not(.jc-btn-play) .jc-btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-top .jc-btn:not(.jc-btn-play):not(.jc-btn-icon){padding:0 8px}}
+@container (max-width:370px){.jc-top .jc-extra{display:none}}
 @container (max-width:520px){.jc-top .jc-btn-play .jc-btn-text,.jc-count{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-top-side{gap:0}.jc-top .jc-btn:has(.jc-ico){padding:0 4px!important}.jc-top .jc-btn-play{margin:0 3px;padding:0 10px}}
 
 .jc-body{position:relative;display:flex;flex:1;min-height:0}
-.jc-main{position:relative;flex:1;min-width:0;overflow:hidden}
+/* The tools at the bottom follow this width, which is smaller while a side panel is open. */
+.jc-main{position:relative;flex:1;min-width:0;overflow:hidden;container-type:inline-size}
 
 /* Canvas */
-.jc-canvas{position:absolute;inset:0;overflow:hidden;background-color:var(--app);background-image:radial-gradient(circle at 1px 1px,var(--dot) 1px,transparent 1.2px);cursor:grab;touch-action:none;user-select:none}
+.jc-canvas{position:absolute;inset:0;overflow:hidden;overflow:clip;background-color:var(--app);background-image:radial-gradient(circle at 1px 1px,var(--dot) 1px,transparent 1.2px);cursor:grab;touch-action:none;user-select:none}
 .jc-canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--red)}
 .jc-canvas[data-drag=pan]{cursor:grabbing}
 .jc-hand{position:absolute;inset:0;cursor:grab}
@@ -69,9 +71,12 @@ export const styles = /* css */ `
 .jc-line-new{stroke-dasharray:1 8;stroke-width:calc(3px*max(min(1,1.2/var(--k)),.62/var(--k)))}
 .jc-guide{fill:none;stroke:var(--red);stroke-width:calc(1px/var(--k));opacity:.55}
 
-.jc-label{position:absolute;--z:max(min(1,1/var(--k)),min(1.7,.66/var(--k)));max-width:calc(var(--room)/var(--z) + 14px);height:22px;padding:0 8px;transform:translate(-50%,-50%) scale(var(--z));border:0;border-radius:11px;background:var(--c);color:#fff!important;font-size:11.5px!important;font-weight:600!important;line-height:22px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jc-label{position:absolute;--z:max(min(1,1/var(--k)),min(2,.8/var(--k)));max-width:calc(var(--room)/var(--z) + 14px);height:22px;padding:0 8px;transform:translate(-50%,-50%) scale(var(--z));border:0;border-radius:11px;background:var(--c);color:#fff!important;font-size:11.5px!important;font-weight:600!important;line-height:22px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jc-label[data-empty]{display:grid;place-items:center;width:22px;padding:0;opacity:0;transition:opacity .15s}
 .jc-canvas:hover .jc-label[data-empty],.jc-label[data-empty]:focus-visible,.jc-label[data-on]{opacity:1}
+.jc-canvas[data-far] .jc-label{height:17px;padding:0 6px;line-height:17px!important}
+.jc-canvas[data-far] .jc-label[data-empty]{width:17px;padding:0}
+.jc-canvas[data-tiny] .jc-label:not([data-on],:focus-visible){opacity:0}
 .jc-label:focus-visible{box-shadow:0 0 0 2px var(--app),0 0 0 4px var(--ink)}
 
 .jc-card{position:absolute;top:0;left:0;cursor:default}
@@ -80,7 +85,7 @@ export const styles = /* css */ `
 .jc-name b{display:grid;place-items:center;width:20px;height:20px;border-radius:6px;background:var(--c);color:#fff;flex:none}
 .jc-name span{overflow:hidden;text-overflow:ellipsis}
 .jc-name i,.jc-row i{padding:0 .45em;border-radius:.4em;background:var(--tint2);color:var(--soft);font-size:.82em;font-style:normal;font-weight:500;line-height:1.6;flex:none}
-.jc i[data-state=error]{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red)}
+.jc i[data-state=error]{background:color-mix(in srgb,var(--red) 14%,transparent);color:color-mix(in srgb,var(--red) 78%,var(--ink))}
 .jc-face{position:absolute;inset:0;border-radius:min(12px,14px/var(--k));overflow:hidden;background:#fff;box-shadow:0 0 0 min(1px,1px/var(--k)) var(--edge),0 10px 24px -14px var(--shade)}
 .jc-canvas:not([data-drag]) .jc-card:hover .jc-face{box-shadow:0 0 0 calc(1.5px/var(--k)) var(--line)}
 .jc-canvas .jc-card[data-on] .jc-face{box-shadow:0 0 0 calc(2.5px/var(--k)) var(--line)!important}
@@ -100,7 +105,9 @@ export const styles = /* css */ `
 .jc-missing b,.jc-missing input{font-size:17px!important;font-weight:700!important;line-height:1.25!important}
 .jc-missing :is(input,textarea){width:calc(100% + 12px);margin:0 -6px;padding:4px 6px;border:0;border-radius:6px;background:none;cursor:text}
 .jc-missing :is(input,textarea):hover{background:var(--tint)}
-.jc-missing textarea{flex:1;resize:none;line-height:1.45!important}
+/* Only as tall as its words, so that the rest of the card can be dragged. */
+.jc-canvas[data-far] .jc-missing :is(input,textarea){pointer-events:none}
+.jc-missing textarea{flex:0 1 auto;field-sizing:content;min-height:3.4em;resize:none;line-height:1.45!important}
 .jc-missing ::placeholder{color:var(--soft);opacity:1}
 .jc-gone{position:absolute;inset:0;display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px;background:var(--surface);overflow-wrap:anywhere}
 .jc code{font:12px/1.5 var(--mono)}
@@ -133,7 +140,7 @@ export const styles = /* css */ `
 .jc-tools output{min-width:42px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
 .jc-whole{min-width:76px}
 .jc-flip svg{transform:scaleX(-1)}
-@container (max-width:640px){.jc-tools .jc-btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-tools .jc-btn:not(.jc-whole){width:30px;padding:0}.jc-tools .jc-whole .jc-btn-text{position:static;width:auto;height:auto;clip-path:none}.jc-tools hr{margin:0 2px}.jc-tools output{min-width:36px}}
+@container (max-width:500px){.jc-tools .jc-btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-tools .jc-btn:not(.jc-whole){width:30px;padding:0}.jc-tools .jc-whole .jc-btn-text{position:static;width:auto;height:auto;clip-path:none}.jc-tools hr{margin:0 2px}.jc-tools output{min-width:36px}}
 .jc-bar{position:absolute;display:flex;align-items:center;gap:1px;padding:4px;border-radius:10px;transform:translateX(-50%);cursor:default}
 .jc-select{position:relative;display:flex;align-items:center;font-weight:600}
 .jc-select select{height:30px;padding:0 24px 0 9px;border:0;border-radius:6px;background:none;appearance:none;font-weight:600}

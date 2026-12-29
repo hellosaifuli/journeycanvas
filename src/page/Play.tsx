@@ -4,7 +4,7 @@ import type { CSSProperties, KeyboardEvent } from 'react';
 import { ArrowLeftIcon, CloseIcon, CommentIcon } from './icons';
 import { SIZES, exitsOf, screenName, sizeOf, startOf } from '../journey';
 import type { Journey, Link, Stories } from '../journey';
-import { Button, typing } from './bits';
+import { Button, typing, useKeys } from './bits';
 import { colorsOf } from './look';
 import { cleanText, storyUrl, tappable, textOf } from './Live';
 import type { Pin } from './Canvas';
@@ -94,8 +94,8 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
     if (e.key === 'Escape') { used(); if (commenting) onCommenting(false); else onClose(); }
     else if (e.key === 'ArrowLeft' || e.key === 'Backspace') { used(); back(); }
     else if (e.key === 'ArrowRight' && exits.length === 1) { used(); go(exits[0].to); }
-    else if (/^[1-9]$/.test(e.key)) { used(); const l = exits[Number(e.key) - 1]; if (l) go(l.to); }
   };
+  useKeys((k) => { if (!/^[1-9]$/.test(k)) return false; const l = exits[Number(k) - 1]; if (l) go(l.to); return true; });
   if (!screen) return null;
 
   return (

@@ -68,6 +68,7 @@ export function useJourneys(onError: (message: string) => void) {
     };
     const onFail = ({ ask, message }: { ask?: string; message: string }) => {
       const who = settle(ask);
+      if (ask && !who) return; // Another window asked, and it is told there.
       if (who) who.failed(message);
       if (!who?.quiet) say.current(message);
     };

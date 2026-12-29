@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, wat
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { makeApproval, printJourney } from './journey';
+import { isSlug, makeApproval, printJourney } from './journey';
 import type { Journey, Patch, Prints, Size, Stories } from './journey';
 import { ADDON, AGENT_NOTES, EVENT, SERVER_NOTE, STATIC_FILE } from './protocol';
 import type { JourneyMessage, Pointer, Snapshot } from './protocol';
@@ -199,7 +199,7 @@ function serve(channel: Channel, options: Options) {
       let message: any = {};
       try {
         // Storybook 10 turns every string that looks like a date into a Date on the way here. JSON turns it back.
-        message = JSON.parse(JSON.stringify(sent ?? {}));
+        message = JSON.parse(JSON.stringify(sent ?? {})) ?? {};
         await act(message);
       } catch (e) { channel.emit(EVENT.ERROR, { ask: message.ask, slug: message.slug, message: explain(e) }); }
     });
@@ -220,7 +220,7 @@ function serve(channel: Channel, options: Options) {
   channel.on(EVENT.POINTER, (p?: Pointer) => {
     // Straight on to the other pages. It is the only message that comes many times a second.
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-    if (typeof p?.id === 'string') channel.emit(EVENT.POINTERS, { id: p.id.slice(0, 40), name: cleanName(p.name), slug: p.slug, at: p.at && { x: num(p.at.x), y: num(p.at.y) }, hello: p.hello === true, gone: p.gone === true } satisfies Pointer);
+    if (typeof p?.id === 'string') channel.emit(EVENT.POINTERS, { id: p.id.slice(0, 40), name: cleanName(p.name), slug: isSlug(p.slug) ? p.slug : undefined, at: p.at && { x: num(p.at.x), y: num(p.at.y) }, hello: p.hello === true, gone: p.gone === true } satisfies Pointer);
   });
   on(EVENT.PATCH, ({ ask, slug, patch }) => {
     tell(slug, patchJourney(dir, slug, patch), ask);

@@ -16,6 +16,24 @@ export function Button({ kind = 'plain', icon, tile, count, on, className = '', 
 
 export const typing = (e: { target: EventTarget | null }) => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
 
+/**
+ * Single keys that work wherever you last clicked on the page. `act` returns true when it used the key.
+ * Storybook listens on the document for some of them, such as 1, 2 and 3, so this listens one step earlier.
+ */
+export function useKeys(act: (key: string) => boolean) {
+  const latest = useRef(act);
+  latest.current = act;
+  useEffect(() => {
+    const press = (e: globalThis.KeyboardEvent) => {
+      const t = e.target as Element | null;
+      if (typing(e) || e.metaKey || e.ctrlKey || e.altKey || !(t === document.body || t?.closest?.('.jc')) || t?.closest?.('[role=dialog]')) return;
+      if (latest.current(e.key)) { e.preventDefault(); e.stopPropagation(); }
+    };
+    window.addEventListener('keydown', press, true);
+    return () => window.removeEventListener('keydown', press, true);
+  }, []);
+}
+
 /** Calls back on Escape and on a press outside. The button that opened it closes it by itself. */
 export function useDismiss(close: () => void) {
   const ref = useRef<HTMLDivElement>(null);

@@ -425,15 +425,23 @@ const SETTINGS = 'settings.json';
 export function cleanAddress(text: unknown): string {
   const given = typeof text === 'string' ? text.trim() : '';
   if (!given) return '';
+  if (given.length > 2000) throw new Error('That address is too long.');
   let url: URL | undefined;
   try { url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(given) ? given : `https://${given}`); } catch { /* said below */ }
   if (!url || !/^https?:$/.test(url.protocol) || !/[.:]/.test(url.host) || url.username || url.password) throw new Error('That isn\'t a web address. It should look like https://storybook.example.com');
+  if (/^(localhost|.+\.localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1?\])$/i.test(url.hostname)) throw new Error('That address only works on your own computer. Use the one where your built Storybook is online.');
   return url.origin + url.pathname.replace(/(index|iframe)\.html$/, '').replace(/\/*$/, '/');
 }
 
-const readSettings = (dir: string): Record<string, unknown> => {
-  try { const v = JSON.parse(readFileSync(join(dir, SETTINGS), 'utf8')); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
-};
+function readSettings(dir: string): Record<string, unknown> {
+  const file = join(dir, SETTINGS), stat = lookAt(file);
+  if (!stat) return {};
+  let v: unknown;
+  try { if (stat.isFile()) v = JSON.parse(readFileSync(file, 'utf8')); } catch { /* said below */ }
+  // Somebody's own notes or a merge conflict can be in it, so it is never written over.
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(`"${SETTINGS}" in your journeys folder can't be read, so the address wasn't saved. Fix that file, then try again.`);
+  return v as Record<string, unknown>;
+}
 export function readOnline(dir: string): string | undefined { try { return cleanAddress(readSettings(dir).online) || undefined; } catch { return undefined; } }
 
 /** Keeps it next to the journeys, so the whole team gets it through git. */

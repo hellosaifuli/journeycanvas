@@ -169,8 +169,9 @@ export function Approval({ journey: j, stories, prints, gaps, user, onName, read
   const list = approvalStatus(j, prints);
   const mine = list.find((a) => a.by === user);
   const open = j.comments.filter((c) => !c.done).length;
-  const missing = gaps.filter((g) => g.kind === 'missing' || g.kind === 'gone').length;
-  const left = [missing && `${many(missing, 'screen')} ${missing === 1 ? 'isn’t' : 'aren’t'} built`, open && `${many(open, 'comment')} ${open === 1 ? 'is' : 'are'} open`].filter(Boolean);
+  // The same number as on the Missing button.
+  const missing = gaps.filter((g) => g.kind !== 'states').length;
+  const left = [missing && `${many(missing, 'thing')} ${missing === 1 ? 'is' : 'are'} missing`, open && `${many(open, 'comment')} ${open === 1 ? 'is' : 'are'} open`].filter(Boolean);
   const name = (id: string) => { const s = j.screens.find((o) => o.id === id); return s ? screenName(s, stories) : ''; };
 
   return (

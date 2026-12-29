@@ -342,5 +342,13 @@ describe('where the team\'s Storybook is online', () => {
     expect(readFileSync(join(dir, 'settings.json'), 'utf8')).toBe('{\n  "later": 1\n}\n');
     put('.storybook/journeys/settings.json', 'broken');
     expect(readOnline(dir)).toBeUndefined();
+    // It can hold a merge conflict, so it stays as it is until somebody fixes it.
+    for (const text of ['', 'ui.example.com']) expect(() => writeOnline(dir, text)).toThrow(/can't be read/);
+    expect(readFileSync(join(dir, 'settings.json'), 'utf8')).toBe('broken');
+  });
+
+  it('refuses an address that only works here, and one that is too long', () => {
+    for (const own of ['localhost:6006', 'http://127.0.0.1:6006/', 'http://[::1]:6006', '0.0.0.0:6006']) expect(() => writeOnline(dir, own)).toThrow(/your own computer/);
+    expect(() => writeOnline(dir, `ui.example.com/${'x'.repeat(3000)}`)).toThrow(/too long/);
   });
 });

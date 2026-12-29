@@ -321,9 +321,9 @@ export function addTools(server: McpServer, options: Options, me: () => string) 
     const journeys = journey === undefined ? listJourneys(dirOf()).journeys : { [journey]: open(journey) };
     const stories = await getStories();
     const rows = Object.entries(journeys).map(([slug, j]) => ({ slug, name: j.name, gaps: findGaps(j, stories).map(gapFacts) }));
-    const total = rows.reduce((n, r) => n + r.gaps.length, 0);
+    const total = rows.reduce((n, r) => n + r.gaps.length, 0), ideas = rows.flatMap((r) => r.gaps).filter((g) => g.kind === 'states').length;
     const text = [
-      total ? `${plural(total, 'gap')}.` : rows.length ? 'No gaps.' : 'There are no journeys yet. Make one with draft_journey.',
+      total ? `${plural(total, 'gap')}.${ideas ? ` ${ideas === total ? 'All' : ideas} of them ${ideas === 1 ? 'is a suggestion' : 'are suggestions'}, for states that have no story. The canvas doesn't count those.` : ''}` : rows.length ? 'No gaps.' : 'There are no journeys yet. Make one with draft_journey.',
       ...rows.filter((r) => r.gaps.length).flatMap((r) => [`${quote(r.name)} (${r.slug}):`, ...r.gaps.map((g) => `- ${g.screen}: ${g.text}${g.kind === 'unused' ? ` Add ${g.story} with edit_journey.` : ''}`)]),
     ];
     return answer(text, { total, journeys: rows });

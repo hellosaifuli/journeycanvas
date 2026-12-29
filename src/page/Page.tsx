@@ -134,8 +134,8 @@ export function Page() {
             <Button icon={<PassedIcon size={13} />} tile={status === 'old' ? '#956800' : '#1a8259'} on={panel === 'approval'} onClick={() => toggle('approval')}>{status === 'ok' ? 'Approved' : status === 'old' ? 'Out of date' : 'Approval'}</Button>
           </>
         )}
-        {!readOnly && <Button icon={<LightningIcon size={13} />} tile="#a87600" on={panel === 'agents'} onClick={() => toggle('agents')}>AI agents</Button>}
-        {journey && <Button icon={<LinkIcon size={13} />} tile="#0b7f8c" aria-haspopup="dialog" aria-expanded={menu === 'share'} onClick={() => setMenu(menu === 'share' ? null : 'share')}>Share</Button>}
+        {!readOnly && <Button className="jc-extra" icon={<LightningIcon size={13} />} tile="#a87600" on={panel === 'agents'} onClick={() => toggle('agents')}>AI agents</Button>}
+        {journey && <Button className="jc-extra" icon={<LinkIcon size={13} />} tile="#0b7f8c" aria-haspopup="dialog" aria-expanded={menu === 'share'} onClick={() => setMenu(menu === 'share' ? null : 'share')}>Share</Button>}
         {journey && !playing && <Button kind="play" icon={<PlayIcon size={11} />} disabled={!journey.screens.length} onClick={() => { setCommenting(false); go(slug!, '/play'); }}>Play</Button>}
         <Button icon={<CloseIcon size={12} />} aria-label="Close journeys" title="Back to your stories" onClick={() => api.navigate(lastStory())} />
       </div>
@@ -240,7 +240,7 @@ const Ghost = ({ story, x, y }: { story: Story; x: number; y: number }) => <div 
 function Rename({ name, onName }: { name: string; onName: (name: string) => void }) {
   const [text, setText] = useState(name);
   const save = () => { if (text.trim() && text.trim() !== name) onName(text.trim()); };
-  return <label className="jc-field"><span>Name</span><input data-first value={text} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} /></label>;
+  return <label className="jc-field"><span>Name</span><input data-first value={text} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} /></label>;
 }
 
 function NewJourney({ onCreate }: { onCreate: (name: string, size: Size) => Promise<void> }) {

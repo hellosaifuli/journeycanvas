@@ -4,13 +4,22 @@ A Storybook addon that connects your coded screens into user journeys. See the w
 
 ![The canvas inside Storybook, with nine connected screens and two comments](https://raw.githubusercontent.com/hellosaifuli/journeycanvas/main/docs/canvas.png)
 
-- **Connect.** Drag stories from Storybook's sidebar onto a canvas and draw lines between them. The cards are your real, working stories, not pictures.
-- **Play.** Walk through the journey one screen at a time. Pressing the real button on a screen moves you on.
-- **Find what's missing.** See screens that aren't built, screens that lead nowhere, and loading, empty and error states nobody covered.
-- **Comment and approve.** An approval covers the code as it is now. When the code behind a screen changes, the approval shows as out of date and names the screen.
-- **Bring your own AI agent.** Claude Code, Codex, VS Code Copilot and others can draft journeys and work through comments. They get no tool for approving.
+## What you get
 
-Journeys are small files in your repo, so they go through pull requests like the rest of your code. There is no account and nothing leaves your computer.
+| | |
+| --- | --- |
+| **Canvas** | Your real, working stories on one canvas, joined by lines. Phone, tablet and desktop screens together. |
+| **Real size** | Press a screen twice to see it at its real size, and again to go back. |
+| **Play** | Walk through the journey. Pressing the real button on a screen moves you on. |
+| **What's missing** | Screens nobody built, screens that aren't connected, and loading, empty and error states that were left out. |
+| **Comments** | Pin a comment to a spot on a screen, reply, and mark it done. |
+| **Approval** | It covers the code as it is now. When the code behind a screen changes, the approval is out of date and names the screen. |
+| **Together** | See the named pointers of teammates who have the same Storybook open. |
+| **Share** | Copy a link that opens the journey in your online Storybook, to look at and play. |
+| **AI agents** | Claude Code, Codex, VS Code Copilot and others, several at once. They draft journeys, find gaps and work through comments. They get no tool for approving. |
+| **Your files** | Journeys are small files in your repo, so they go through pull requests. No account, and the addon sends nothing anywhere. |
+
+All of it is free. Planned for later: share links with a password, for people who can't open your Storybook.
 
 ## Install
 
@@ -35,9 +44,9 @@ Start Storybook and press **Journeys** in the toolbar, or the J key.
 
 1. Give it a name and say if the screens are for desktop, tablet or phone.
 2. Drag stories from the sidebar onto the canvas, or press **Add screens**.
-3. Drag the red dot on a screen to the next screen. Pick the button that leads there, and play mode will react to that button.
-4. Drag the red dot to an empty spot to plan a screen that isn't built yet.
-5. Press **Play** to walk through it.
+3. Drag the dot on the right edge of a screen to the next screen. Pick the button that leads there, and play mode will react to that button.
+4. Drag the dot to an empty spot to plan a screen that isn't built yet.
+5. Press **Play** to walk through it. A page that is taller than its card scrolls there.
 
 | Key | What it does |
 | --- | --- |

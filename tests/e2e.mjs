@@ -100,9 +100,19 @@ const live = async () => {
   await page.keyboard.up(' ');
   await expect('hold space to move the canvas from anywhere', async () => Math.abs((await middle('[data-screen=snack] .jc-face')).x - hold.x + 80) < 1.5);
   check('that moves and picks no screen', JSON.stringify(journey()) === JSON.stringify(JSON.parse(kept)) && !await page.locator('.jc-card[data-on]').count());
-  await canvas.focus();
   await page.keyboard.press('0');
-  await expect('0 shows every screen', async () => await world() === whole);
+  await expect('0 shows every screen, also after a click on a button', async () => await world() === whole);
+  await page.keyboard.press('1');
+  await expect('1 goes to the real size', () => zoom('100%'));
+  await page.locator('[data-screen=home]').focus();
+  for (let i = 0; i < 12 && !await page.locator('[data-screen=search]:focus').count(); i++) await page.keyboard.press('Tab');
+  await page.waitForTimeout(350);
+  const seen = await page.locator('[data-screen=search]').boundingBox(), room = await canvas.boundingBox();
+  check('Tab brings the next screen into sight', seen.x >= room.x && seen.x + seen.width <= room.x + room.width && seen.y >= room.y && seen.y < room.y + 200);
+  check('without scrolling the canvas away from its mouse', await canvas.evaluate((el) => !el.scrollTop && !el.scrollLeft));
+  await page.keyboard.press('0');
+  await expect('and 0 goes back', async () => await world() === whole);
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(350);
 
   console.log('Connecting');
@@ -110,6 +120,11 @@ const live = async () => {
   await expect('drag a line between two screens', () => journey().links.some((l) => l.from === 'declined' && l.to === 'cart'));
   await page.locator('.jc-chip', { hasText: 'Use another card' }).click();
   await expect('name it after a button on the screen', () => journey().links.find((l) => l.from === 'declined')?.label === 'Use another card');
+  await page.locator('.jc-label', { hasText: 'Use another card' }).click();
+  await page.locator('.jc-link-pop input:focus').waitFor();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  check('Enter closes the name of a line', !await page.locator('.jc-link-pop').count());
   await drag(await middle('[data-port=placed]'), { x: 720, y: 760 });
   await page.locator('.jc-missing input:focus').waitFor();
   await page.keyboard.type('Rate your order');
@@ -118,8 +133,8 @@ const live = async () => {
 
   console.log('Moving and undoing');
   const was = journey().screens.find((s) => s.id === 'sold-out').x, name = await middle('[data-screen=sold-out] .jc-name');
-  await drag(name, { x: name.x + 90, y: name.y + 44 });
-  await expect('move a screen', () => journey().screens.find((s) => s.id === 'sold-out').x !== was);
+  await drag(await middle('[data-screen=sold-out]'), { x: name.x + 90, y: name.y + 44 });
+  await expect('move a screen by its middle', () => journey().screens.find((s) => s.id === 'sold-out').x !== was);
   await page.keyboard.press('Control+z');
   await expect('undo the move', () => journey().screens.find((s) => s.id === 'sold-out').x === was);
   while (await button('Undo').isEnabled()) { await press('Undo'); await page.waitForTimeout(60); }
@@ -175,6 +190,14 @@ const live = async () => {
   await press('States without a story');
   await page.locator('.jc-idea[data-off]').getByRole('button', { name: 'Undo' }).click();
   await expect('and change your mind', () => !journey().screens.some((s) => s.skip?.length));
+
+  console.log('In a small window');
+  await page.setViewportSize({ width: 1024, height: 760 });
+  await page.waitForTimeout(500);
+  const [tools, space] = [await page.locator('.jc-tools').boundingBox(), await page.locator('.jc-canvas').boundingBox()];
+  check('the tools fit beside a side panel', tools.x >= space.x && tools.x + tools.width <= space.x + space.width);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(500);
 
   console.log('Commenting');
   await page.locator('.jc-canvas').focus();

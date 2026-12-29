@@ -17,7 +17,8 @@ export function Share({ slug, rest, online = '', readOnly, onOnline, onClose }: 
   const copy = async () => {
     let address = location.origin + location.pathname;
     if (ask) {
-      try { address = (await onOnline(text) as { online?: string }).online ?? ''; } catch (e) { return setWrong(String(e)); }
+      const late = new Promise<never>((_, no) => setTimeout(() => no('Storybook isn’t answering. Check that it is still running in the terminal.'), 5000));
+      try { address = text.trim() === online ? online : (await Promise.race([onOnline(text), late]) as { online?: string }).online ?? ''; } catch (e) { return setWrong(String(e)); }
       if (!address) return;
     }
     await copyText(linkTo(address, slug, rest));

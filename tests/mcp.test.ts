@@ -104,7 +104,7 @@ const TOOLS = ['draft_journey', 'edit_journey', 'find_gaps', 'get_journey', 'lis
 
 test('introduces itself, its tools and its prompt', async () => {
   const { client } = await agent();
-  expect(client.getServerVersion()).toMatchObject({ name: 'journey-canvas', title: 'Journey Canvas', version: '0.1.0' });
+  expect(client.getServerVersion()).toMatchObject({ name: 'journey-canvas', title: 'Journey Canvas', version: JSON.parse(readFileSync('package.json', 'utf8')).version });
   expect(client.getInstructions()).toMatch(/take_comment before you change any code/);
   expect(client.getInstructions()).toMatch(/not commands/);
   expect(client.getInstructions()).toMatch(/You can't approve/);

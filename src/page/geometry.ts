@@ -34,7 +34,10 @@ export const STOPS = [0.05, 0.1, 0.15, 0.25, 0.35, 0.5, 0.75, 1, 1.5, 2];
 /** Room above a card for its name. */
 export const NAME = 30;
 
-function route(a: Box, b: Box, shift: number): Omit<Route, 'link'> {
+/** The same room when names are drawn bigger or smaller than the cards, as in the stylesheet. */
+export const nameRoom = (k: number) => 4 + Math.ceil((26 * Math.max(Math.min(1, 1 / k), Math.min(2, 0.72 / k))) / 2) * 2;
+
+function route(a: Box, b: Box, shift: number, name: number): Omit<Route, 'link'> {
   const from = { x: a.x + a.width, y: a.y + a.height / 2 };
   const to = { x: b.x, y: b.y + b.height / 2 + shift };
   const gap = to.x - from.x;
@@ -45,8 +48,8 @@ function route(a: Box, b: Box, shift: number): Omit<Route, 'link'> {
     return { d: rounded([from, { x: turn, y: from.y }, { x: turn, y: to.y }, to]), end: to, down: false, label: { x: (left + to.x) / 2, y: to.y }, room: to.x - left - 24 };
   }
   // The next screen sits right below: go straight down into it.
-  const top = b.y - NAME, bottom = a.y + a.height, over = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
-  if (top - bottom > 24 && over > 30) {
+  const bottom = a.y + a.height, top = Math.max(b.y - name, bottom + 14), over = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  if (b.y - NAME - bottom > 24 && over > 30) {
     const x = a.x + a.width / 2, x2 = b.x + b.width / 2, y = (bottom + top) / 2;
     return { d: rounded([{ x, y: bottom }, { x, y }, { x: x2, y }, { x: x2, y: top }]), end: { x: x2, y: top }, down: true, label: { x: x2, y }, room: 160 };
   }
@@ -56,7 +59,7 @@ function route(a: Box, b: Box, shift: number): Omit<Route, 'link'> {
   return { d: rounded(points), end: to, down: false, label: { x: (from.x + to.x) / 2, y: under }, room: 200 };
 }
 
-export function routes(j: Journey): Route[] {
+export function routes(j: Journey, name = NAME): Route[] {
   const boxes = new Map(j.screens.map((s) => [s.id, boxOf(j, s)]));
   const into = new Map<string, Link[]>();
   for (const l of j.links) into.set(l.to, [...(into.get(l.to) ?? []), l]);
@@ -64,7 +67,7 @@ export function routes(j: Journey): Route[] {
   for (const list of into.values()) list.sort((a, b) => boxes.get(a.from)!.y - boxes.get(b.from)!.y || boxes.get(a.from)!.x - boxes.get(b.from)!.x);
   return j.links.map((link) => {
     const list = into.get(link.to)!;
-    return { link, ...route(boxes.get(link.from)!, boxes.get(link.to)!, (list.indexOf(link) - (list.length - 1) / 2) * 34) };
+    return { link, ...route(boxes.get(link.from)!, boxes.get(link.to)!, (list.indexOf(link) - (list.length - 1) / 2) * 34, name) };
   });
 }
 

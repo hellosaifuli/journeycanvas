@@ -40,15 +40,19 @@ export function useOthers(slug: string | undefined, name: string, off: boolean) 
     };
     const onAgents = (m: { agents: AgentNote[] }) => setAgents(m.agents);
     const bye = () => say({ gone: true });
+    // A window behind another tab leaves the canvas, and is back when somebody looks at it again.
+    const look = () => (document.hidden ? bye() : say({ hello: true }));
     channel.on(EVENT.POINTERS, onPointer);
     channel.on(EVENT.AGENTS, onAgents);
     window.addEventListener('pagehide', bye);
+    document.addEventListener('visibilitychange', look);
     const tidy = setInterval(() => {
       setPeople((all) => { const left = Object.entries(all).filter(([, p]) => Date.now() - p.seen < QUIET); return left.length === Object.keys(all).length ? all : Object.fromEntries(left); });
       setAgents((all) => { const left = all.filter((a) => Date.now() - a.at < AGENT_SEEN); return left.length === all.length ? all : left; });
-      if (!mine.current.alone) say();
+      // Also when nobody else seems to be here: after a computer slept, this is how two windows find each other again.
+      if (!document.hidden) say();
     }, 4000);
-    return () => { bye(); clearInterval(tidy); clearTimeout(mine.current.timer); channel.off(EVENT.POINTERS, onPointer); channel.off(EVENT.AGENTS, onAgents); window.removeEventListener('pagehide', bye); };
+    return () => { bye(); clearInterval(tidy); clearTimeout(mine.current.timer); channel.off(EVENT.POINTERS, onPointer); channel.off(EVENT.AGENTS, onAgents); window.removeEventListener('pagehide', bye); document.removeEventListener('visibilitychange', look); };
   }, [off]);
   // Also when the name is known, and when another journey opens.
   useEffect(() => { mine.current.at = undefined; if (!off && slug) say({ hello: true }); }, [off, slug, name]);

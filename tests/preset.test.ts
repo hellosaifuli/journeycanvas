@@ -278,6 +278,14 @@ describe('changes on disk', () => {
   });
 });
 
+it('answers a message that makes no sense, and keeps running', async () => {
+  const page = await start();
+  for (const nonsense of [Infinity, new Date(Number.NaN), 'text', 7, []]) page.channel.emit(EVENT.PATCH, nonsense);
+  await settle();
+  expect(page.sent.filter((s) => s.event === EVENT.ERROR)).toHaveLength(5);
+  expect((await page.load()).journeys).toEqual({});
+});
+
 describe('working together', () => {
   it('passes a pointer on to the other pages, and nothing else that comes with it', async () => {
     const page = await start();
@@ -286,6 +294,8 @@ describe('working together', () => {
     page.channel.emit(EVENT.POINTER);
     page.channel.emit(EVENT.POINTER, { id: 7 });
     expect(page.sent.filter((s) => s.event === EVENT.POINTERS)).toHaveLength(1);
+    page.channel.emit(EVENT.POINTER, { id: 'w2', slug: 'x'.repeat(5000) });
+    expect((await page.next<{ slug?: string }>(EVENT.POINTERS, (m) => m.id === 'w2')).slug).toBeUndefined();
   });
 
   it('says what an agent works on, and tells a page that opens later', async () => {
