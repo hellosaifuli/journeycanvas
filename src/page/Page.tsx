@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
-import { AddIcon, AlertIcon, ChevronSmallDownIcon, CloseIcon, CommentIcon, EllipsisIcon, ExpandIcon, GridIcon, LightningIcon, PassedIcon, PlayIcon, SubtractIcon, UndoIcon, WandIcon } from './icons';
+import { AddIcon, AlertIcon, ChevronSmallDownIcon, CloseIcon, CommentIcon, EllipsisIcon, GridIcon, LightningIcon, LinkIcon, PassedIcon, PlayIcon, SubtractIcon, UndoIcon, WandIcon } from './icons';
 import { SIZES, approvalStatus, arrange, findGaps, isSlug, screenName } from '../journey';
 import type { Size, Story } from '../journey';
 import { PAGE_URL } from '../protocol';
@@ -12,7 +12,9 @@ import { Canvas } from './Canvas';
 import type { CanvasHandle, Pin, Selection } from './Canvas';
 import { Agents, Approval, Comments, Fix, Panel } from './Panels';
 import type { PanelName } from './Panels';
+import { Pointers, useOthers } from './Others';
 import { Play } from './Play';
+import { Share } from './Share';
 import { lastStory } from './entry';
 import { styles } from './styles';
 import { useSidebarDrag, useStoryDrag } from './useStoryDrag';
@@ -41,8 +43,9 @@ export function Page() {
   const [pin, setPin] = useState<Pin>();
   const [activeComment, setActiveComment] = useState<string>();
   const [replacing, setReplacing] = useState<string>();
-  const [menu, setMenu] = useState<'journeys' | 'more' | 'new' | null>(null);
-  const [zoom, setZoom] = useState(1);
+  const [menu, setMenu] = useState<'journeys' | 'more' | 'new' | 'share' | null>(null);
+  const [zoom, setZoom] = useState({ at: 1, all: true });
+  const others = useOthers(playing ? undefined : slug, data.user, readOnly);
   const canvas = useRef<CanvasHandle>(null), body = useRef<HTMLDivElement>(null);
 
   useEffect(() => { setSelection(null); setCommenting(false); setPin(undefined); setActiveComment(undefined); setReplacing(undefined); }, [slug]);
@@ -119,19 +122,20 @@ export function Page() {
             <b>{journey?.name ?? slug}</b><ChevronSmallDownIcon size={10} />
           </button>
         ) : <b className="jc-title">Journeys</b>}
-        {journey && !readOnly && <Button icon={<EllipsisIcon size={13} />} aria-label="More for this journey" onClick={() => setMenu(menu === 'more' ? null : 'more')} />}
+        {journey && !readOnly && <Button icon={<EllipsisIcon size={13} />} aria-label="More for this journey" aria-haspopup="dialog" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')} />}
         {readOnly && <span className="jc-tag" title="This Storybook is built. Open Storybook on your computer to make changes.">View only</span>}
       </div>
       <div className="jc-top-side">
         {journey && (
           <>
-            {!readOnly && !playing && <Button icon={<AddIcon size={12} />} on={panel === 'add'} onClick={() => toggle('add')}>Add screens</Button>}
-            <Button icon={<AlertIcon size={13} />} on={panel === 'fix'} count={certain} onClick={() => toggle('fix')}>Missing</Button>
-            <Button icon={<CommentIcon size={13} />} on={panel === 'comments'} count={open} onClick={() => toggle('comments')}>Comments</Button>
-            <Button icon={<PassedIcon size={13} />} on={panel === 'approval'} className={`jc-is-${status}`} onClick={() => toggle('approval')}>{status === 'ok' ? 'Approved' : status === 'old' ? 'Out of date' : 'Approval'}</Button>
+            {!readOnly && !playing && <Button icon={<AddIcon size={12} />} tile="#2f74e8" on={panel === 'add'} onClick={() => toggle('add')}>Add screens</Button>}
+            <Button icon={<AlertIcon size={13} />} tile="#d93a1a" on={panel === 'fix'} count={certain} onClick={() => toggle('fix')}>Missing</Button>
+            <Button icon={<CommentIcon size={13} />} tile="#d9327a" on={panel === 'comments'} count={open} onClick={() => toggle('comments')}>Comments</Button>
+            <Button icon={<PassedIcon size={13} />} tile={status === 'old' ? '#956800' : '#1a8259'} on={panel === 'approval'} onClick={() => toggle('approval')}>{status === 'ok' ? 'Approved' : status === 'old' ? 'Out of date' : 'Approval'}</Button>
           </>
         )}
-        {!readOnly && <Button icon={<LightningIcon size={13} />} on={panel === 'agents'} onClick={() => toggle('agents')}>AI agents</Button>}
+        {!readOnly && <Button icon={<LightningIcon size={13} />} tile="#a87600" on={panel === 'agents'} onClick={() => toggle('agents')}>AI agents</Button>}
+        {journey && <Button icon={<LinkIcon size={13} />} tile="#0b7f8c" aria-haspopup="dialog" aria-expanded={menu === 'share'} onClick={() => setMenu(menu === 'share' ? null : 'share')}>Share</Button>}
         {journey && !playing && <Button kind="play" icon={<PlayIcon size={11} />} disabled={!journey.screens.length} onClick={() => { setCommenting(false); go(slug!, '/play'); }}>Play</Button>}
         <Button icon={<CloseIcon size={12} />} aria-label="Close journeys" title="Back to your stories" onClick={() => api.navigate(lastStory())} />
       </div>
@@ -162,8 +166,10 @@ export function Page() {
                   <>
                     <Canvas
                       key={slug} ref={canvas} slug={slug!} journey={journey} stories={stories} storiesLoaded={loaded} readOnly={readOnly} selection={selection} commenting={commenting} activeComment={activeComment} draftPin={pin}
-                      onSelect={setSelection} onEdit={edit} onPin={startPin} onComment={pressComment} onOpenStory={(id) => api.selectStory(id)} onPickStory={pickStory} onView={setZoom}
-                    />
+                      onSelect={setSelection} onEdit={edit} onPin={startPin} onComment={pressComment} onOpenStory={(id) => api.selectStory(id)} onPickStory={pickStory} onView={setZoom} onPoint={others.point}
+                    >
+                      <Pointers others={others} slug={slug!} journey={journey} />
+                    </Canvas>
                     {!journey.screens.length && (
                       <div className="jc-start">
                         <b>Add the first screen</b>
@@ -182,10 +188,10 @@ export function Page() {
                           <hr />
                         </>
                       )}
-                      <Button icon={<SubtractIcon size={12} />} aria-label="Zoom out" onClick={() => canvas.current?.zoom(1 / 1.25)} />
-                      <output>{Math.round(zoom * 100)}%</output>
-                      <Button icon={<AddIcon size={12} />} aria-label="Zoom in" onClick={() => canvas.current?.zoom(1.25)} />
-                      <Button icon={<ExpandIcon size={13} />} aria-label="Show every screen" title="Show every screen (0)" onClick={() => canvas.current?.fit()} />
+                      <Button icon={<SubtractIcon size={12} />} aria-label="Zoom out" title="Zoom out (-)" onClick={() => canvas.current?.zoom(-1)} />
+                      <output title="100% is the real size">{Math.round(zoom.at * 100)}%</output>
+                      <Button icon={<AddIcon size={12} />} aria-label="Zoom in" title="Zoom in (+)" onClick={() => canvas.current?.zoom(1)} />
+                      <Button className="jc-whole" title={zoom.all ? 'See the screens at their real size (1)' : 'Show every screen (0)'} disabled={!journey.screens.length} onClick={() => (zoom.all ? canvas.current?.real() : canvas.current?.fit())}>{zoom.all ? 'Real size' : 'Show all'}</Button>
                     </div>
                   </>
                 )}
@@ -197,8 +203,8 @@ export function Page() {
               : !journey ? null
                 : panel === 'add' ? <AddScreens stories={stories} journey={journey} replacing={replacing && journey.screens.some((s) => s.id === replacing) ? screenName(journey.screens.find((s) => s.id === replacing)!, stories) : undefined} onAdd={addStory} onDrag={drag.start} onMissing={() => canvas.current?.addMissing()} />
                   : panel === 'fix' ? <Fix gaps={gaps} journey={journey} stories={stories} readOnly={readOnly} onEdit={edit} onShow={show} onPickStory={pickStory} />
-                    : panel === 'comments' ? <Comments journey={journey} stories={stories} user={data.user} readOnly={readOnly} active={activeComment} draftPin={pin} onActive={setActiveComment} onEdit={(p) => edit(p, { undoable: false })} onPosted={(id) => { setPin(undefined); setActiveComment(id); }} onCancel={() => setPin(undefined)} onStart={() => setCommenting(true)} onShow={show} />
-                      : <Approval journey={journey} stories={stories} prints={data.prints} gaps={gaps} user={data.user} readOnly={readOnly} onApprove={() => data.approve(slug!, data.user).then(() => setToast({ text: 'Approved. Commit the journey file to share it.' }))} onWithdraw={(by) => { void data.withdraw(slug!, by).catch(() => {}); }} onShow={show} />}
+                    : panel === 'comments' ? <Comments journey={journey} stories={stories} user={data.user} onName={data.sign} readOnly={readOnly} active={activeComment} draftPin={pin} onActive={setActiveComment} onEdit={(p) => edit(p, { undoable: false })} onPosted={(id) => { setPin(undefined); setActiveComment(id); }} onCancel={() => setPin(undefined)} onStart={() => setCommenting(true)} onShow={show} />
+                      : <Approval journey={journey} stories={stories} prints={data.prints} gaps={gaps} user={data.user} onName={data.sign} readOnly={readOnly} onApprove={() => data.approve(slug!, data.user).then(() => setToast({ text: 'Approved. Commit the journey file to share it.' }))} onWithdraw={(by) => { void data.withdraw(slug!, by).catch(() => {}); }} onShow={show} />}
           </Panel>
         )}
 
@@ -219,6 +225,7 @@ export function Page() {
             <Button kind="danger" onClick={remove}>Delete this journey</Button>
           </Popover>
         )}
+        {menu === 'share' && journey && <Share slug={slug!} rest={playing ? `/play${step ? `/${step}` : ''}` : ''} online={data.online} readOnly={readOnly} onOnline={data.setOnline} onClose={() => setMenu(null)} />}
         {toast && <div className="jc-toast" role="status" data-bad={toast.bad || undefined}>{toast.text}{toast.action && <button type="button" onClick={toast.action.run}>{toast.action.label}</button>}<button type="button" aria-label="Close message" onClick={() => setToast(undefined)}><CloseIcon size={9} /></button></div>}
         {drag.ghost && <Ghost {...drag.ghost} />}
       </div>

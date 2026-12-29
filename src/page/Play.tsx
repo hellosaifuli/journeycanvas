@@ -1,10 +1,11 @@
 /** Walks through a journey one screen at a time, on the real, working screens. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
 import { ArrowLeftIcon, CloseIcon, CommentIcon } from './icons';
 import { SIZES, exitsOf, screenName, sizeOf, startOf } from '../journey';
 import type { Journey, Link, Stories } from '../journey';
 import { Button, typing } from './bits';
+import { colorsOf } from './look';
 import { cleanText, storyUrl, tappable, textOf } from './Live';
 import type { Pin } from './Canvas';
 
@@ -46,6 +47,7 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
   const back = () => { if (trail.length < 2) return; onCommenting(false); setTrail((t) => t.slice(0, -1)); onAt(trail[trail.length - 2]); };
   const again = () => { if (!start) return; setTrail([start.id]); onAt(start.id); };
   const exits = screen ? exitsOf(j, screen.id) : [];
+  const colors = useMemo(() => colorsOf(j), [j]);
   const name = (id: string) => { const s = j.screens.find((o) => o.id === id); return s ? screenName(s, stories) : ''; };
 
   /* Pressing a real button moves on when its text is on one of the lines. */
@@ -133,7 +135,7 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
         {exits.length ? (
           <>
             <span>{exits.length > 1 ? 'Go to' : 'Next'}</span>
-            {exits.map((l: Link) => <button key={l.id} type="button" className="jc-exit" onClick={() => go(l.to)}><b>{name(l.to)}</b>{l.label && <small>{l.label}</small>}</button>)}
+            {exits.map((l: Link) => <button key={l.id} type="button" className="jc-exit" style={{ '--c': colors.get(l.to) } as CSSProperties} onClick={() => go(l.to)}><b>{name(l.to)}</b>{l.label && <small>{l.label}</small>}</button>)}
           </>
         ) : (
           <>

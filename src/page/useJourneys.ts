@@ -5,12 +5,15 @@ import { applyPatch, isEmptyPatch, newId, undoPatch } from '../journey';
 import type { Journey, Patch, Prints, Size, Stories } from '../journey';
 import { EVENT, STATIC_FILE } from '../protocol';
 import type { JourneyMessage, Snapshot } from '../protocol';
+import { LOCAL } from './where';
 
 /** A built Storybook has no dev server behind it, so journeys can be viewed and played but not changed. */
 const BUILT = (globalThis as any).CONFIG_TYPE === 'PRODUCTION';
 
-type Answer = { slug: string; journey: Journey | null };
-type Asked = { done: (a: Answer) => void; failed: (message: string) => void };
+type Answer = { slug: string; journey: Journey | null; online?: string };
+type Asked = { done: (a: Answer) => void; failed: (message: string) => void; quiet?: boolean };
+
+const NAME = 'journey-canvas/name';
 
 /** Storybook 10 turns date text into Date objects on the way here. This turns them back. */
 const plain = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -20,6 +23,7 @@ export interface Step { undo: Patch; redo: Patch }
 export function useJourneys(onError: (message: string) => void) {
   const [snap, setSnap] = useState<Snapshot>();
   const [problem, setProblem] = useState<string>();
+  const [name, setName] = useState(() => { try { return (!LOCAL && localStorage.getItem(NAME)) || ''; } catch { return ''; } });
   /** Edits that the server hasn't confirmed. They are shown at once and laid over whatever it sends. */
   const [waiting, setWaiting] = useState<{ ask: string; slug: string; patch: Patch }[]>([]);
   const [steps, setSteps] = useState<Record<string, { back: Step[]; forward: Step[] }>>({});
@@ -58,14 +62,19 @@ export function useJourneys(onError: (message: string) => void) {
       settle(m.ask)?.done({ slug: m.slug, journey: m.journey });
     };
     const onPrints = ({ prints }: { prints: Prints }) => setSnap((s) => s && { ...s, prints });
+    const onOnline = ({ ask, online }: { ask?: string; online?: string }) => {
+      setSnap((s) => s && { ...s, online });
+      settle(ask)?.done({ slug: '', journey: null, online });
+    };
     const onFail = ({ ask, message }: { ask?: string; message: string }) => {
       const who = settle(ask);
       if (who) who.failed(message);
-      say.current(message);
+      if (!who?.quiet) say.current(message);
     };
     channel.on(EVENT.STATE, onState);
     channel.on(EVENT.JOURNEY, onJourney);
     channel.on(EVENT.PRINTS, onPrints);
+    channel.on(EVENT.ONLINE, onOnline);
     channel.on(EVENT.ERROR, onFail);
     channel.emit(EVENT.LOAD);
     // The dev server can still be starting, so ask again a few times before giving up.
@@ -83,6 +92,7 @@ export function useJourneys(onError: (message: string) => void) {
       channel.off(EVENT.STATE, onState);
       channel.off(EVENT.JOURNEY, onJourney);
       channel.off(EVENT.PRINTS, onPrints);
+      channel.off(EVENT.ONLINE, onOnline);
       channel.off(EVENT.ERROR, onFail);
     };
   }, []);
@@ -95,9 +105,9 @@ export function useJourneys(onError: (message: string) => void) {
     return () => clearTimeout(t);
   }, [stuck]);
 
-  const ask = useCallback((event: string, payload: object) => new Promise<Answer>((done, failed) => {
+  const ask = useCallback((event: string, payload: object, quiet = false) => new Promise<Answer>((done, failed) => {
     const id = newId() + newId();
-    asked.current.set(id, { done, failed });
+    asked.current.set(id, { done, failed, quiet });
     addons.getChannel().emit(event, { ask: id, ...payload });
   }), []);
 
@@ -137,8 +147,10 @@ export function useJourneys(onError: (message: string) => void) {
   }, [send]);
 
   return {
-    ready: !!snap, problem, readOnly: BUILT, journeys, broken: snap?.broken ?? {}, prints: snap?.prints ?? {}, user: snap?.user ?? '',
+    ready: !!snap, problem, readOnly: BUILT, journeys, broken: snap?.broken ?? {}, prints: snap?.prints ?? {}, user: name || (LOCAL ? snap?.user ?? '' : ''), online: snap?.online,
     edit,
+    /** For a colleague who opens this Storybook over the network: the git name on this computer isn't theirs. */
+    sign: (text: string) => { const n = text.trim().slice(0, 120); setName(n); try { localStorage.setItem(NAME, n); } catch { /* private window */ } },
     undo: (slug: string) => travel(slug, 'back'),
     redo: (slug: string) => travel(slug, 'forward'),
     canUndo: (slug: string) => !!steps[slug]?.back.length,
@@ -147,6 +159,7 @@ export function useJourneys(onError: (message: string) => void) {
     remove: (slug: string) => ask(EVENT.REMOVE, { slug }),
     restore: (slug: string) => ask(EVENT.RESTORE, { slug }),
     approve: (slug: string, by: string) => ask(EVENT.APPROVE, { slug, by }),
+    setOnline: (online: string) => ask(EVENT.SET_ONLINE, { online }, true),
     withdraw: (slug: string, by: string) => ask(EVENT.WITHDRAW, { slug, by }),
   };
 }

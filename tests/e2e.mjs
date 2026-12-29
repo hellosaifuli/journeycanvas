@@ -8,7 +8,7 @@
  * Needs Playwright's Chromium: npx playwright install chromium
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,7 @@ const port = Number(arg('port') ?? 6106), base = `http://localhost:${port}`, bui
 const shots = arg('shots');
 const file = (slug) => join(app, '.storybook/journeys', `${slug}.journey.json`);
 const kept = readFileSync(file('order-a-snack'), 'utf8'), cart = join(app, 'src/screens/Cart.tsx'), code = readFileSync(cart, 'utf8');
+const settings = join(app, '.storybook/journeys/settings.json'), agentNote = join(app, `node_modules/.cache/journey-canvas/agents/${process.pid}.json`);
 const journey = (slug = 'order-a-snack') => JSON.parse(readFileSync(file(slug), 'utf8'));
 
 let failed = 0, passed = 0;
@@ -53,7 +54,7 @@ if (!await soon(async () => (await fetch(`${base}/index.json`)).ok, 60_000)) { s
 
 const browser = await chromium.launch(), errors = [];
 const open = async (options) => {
-  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'], ...options })).newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push(m.text()); });
   return page;
@@ -74,6 +75,35 @@ const live = async () => {
   await expect('the toolbar button opens the page', () => page.url().includes('/journeys/') && page.locator('[data-screen]').count().then((n) => n === 9));
   await expect('screens show as they really look', () => page.locator('.jc-live[data-state=shown]').count().then((n) => n >= 6), 20_000);
   await shot('1-canvas');
+
+  console.log('Looking closer');
+  const canvas = page.locator('.jc-canvas'), world = () => page.locator('.jc-world').evaluate((el) => el.style.transform);
+  const snack = page.locator('[data-screen=snack] .jc-face'), wide = async () => Math.round((await snack.boundingBox()).width), zoom = (n) => page.locator('.jc-tools output', { hasText: n }).count();
+  const whole = await world();
+  await snack.dblclick();
+  await expect('press a screen twice for its real size', async () => await wide() === 390 && await zoom('100%'));
+  await shot('1-real-size');
+  await snack.dblclick();
+  await expect('and twice again to go back', async () => await world() === whole);
+  await canvas.focus();
+  await page.keyboard.press('Escape');
+  await press('Real size');
+  await expect('the button starts with the first screen', async () => Math.round((await page.locator('[data-screen=home] .jc-face').boundingBox()).width) === 390);
+  await press('Show all');
+  await expect('and shows them all again', async () => await world() === whole);
+  await button('Zoom in').click();
+  await expect('plus goes to the next round number', () => zoom(/^25%$/));
+  await page.waitForTimeout(350); // until it stands still
+  await page.keyboard.down(' ');
+  const hold = await middle('[data-screen=snack] .jc-face');
+  await drag(hold, { x: hold.x - 80, y: hold.y + 50 });
+  await page.keyboard.up(' ');
+  await expect('hold space to move the canvas from anywhere', async () => Math.abs((await middle('[data-screen=snack] .jc-face')).x - hold.x + 80) < 1.5);
+  check('that moves and picks no screen', JSON.stringify(journey()) === JSON.stringify(JSON.parse(kept)) && !await page.locator('.jc-card[data-on]').count());
+  await canvas.focus();
+  await page.keyboard.press('0');
+  await expect('0 shows every screen', async () => await world() === whole);
+  await page.waitForTimeout(350);
 
   console.log('Connecting');
   await drag(await middle('[data-port=declined]'), await middle('[data-screen=cart]'));
@@ -147,9 +177,9 @@ const live = async () => {
   await expect('and change your mind', () => !journey().screens.some((s) => s.skip?.length));
 
   console.log('Commenting');
-  await page.getByRole('button', { name: 'Show every screen' }).click();
-  await page.waitForTimeout(400);
   await page.locator('.jc-canvas').focus();
+  await page.keyboard.press('0');
+  await page.waitForTimeout(400);
   await page.keyboard.press('c');
   const spot = await middle('[data-screen=delivery]');
   await page.mouse.click(spot.x, spot.y + 20);
@@ -176,7 +206,30 @@ const live = async () => {
   writeFileSync(file('order-a-snack'), JSON.stringify(file2));
   const top = (p) => p.locator('[data-screen=home]').evaluate((el) => el.style.transform + el.style.translate + el.style.top);
   await expect('a change to the file shows in every window', async () => (await top(page)).includes('-40') && (await top(other)).includes('-40'));
+  const theirs = await other.locator('[data-screen=cart]').boundingBox();
+  await other.mouse.move(theirs.x + 30, theirs.y + 40);
+  await other.mouse.move(theirs.x + 40, theirs.y + 60, { steps: 4 });
+  await expect('you see where the other person points', () => page.locator('.jc-pointer:not([data-agent])').count().then((n) => n === 1));
+  mkdirSync(join(agentNote, '..'), { recursive: true });
+  writeFileSync(agentNote, JSON.stringify({ name: 'Claude Code', slug: 'order-a-snack', screen: 'payment', at: Date.now() }));
+  await expect('and where an agent works', () => page.locator('.jc-pointer[data-agent]', { hasText: 'Claude Code' }).count());
+  await shot('5-others');
+  await other.mouse.move(60, 500);
+  await expect('the pointer goes when the mouse leaves', () => page.locator('.jc-pointer:not([data-agent])').count().then((n) => !n));
   await other.context().close();
+
+  console.log('Sharing');
+  await press('Share');
+  const address = page.getByRole('textbox', { name: 'Where your Storybook is online' });
+  await address.fill('not an address');
+  await page.keyboard.press('Enter');
+  await expect('a wrong address says so', () => page.locator('.jc-share [role=alert]').count());
+  await address.fill('ui.example.com/?path=/story/screens-cart--default');
+  await press('Copy link');
+  await expect('copy a link to the Storybook that is online', async () => await page.evaluate(() => navigator.clipboard.readText()) === 'https://ui.example.com/?path=/journeys/order-a-snack');
+  await expect('the team gets the address too', () => JSON.parse(readFileSync(settings, 'utf8')).online === 'https://ui.example.com/');
+  await shot('5-share');
+  await page.keyboard.press('Escape');
 
   console.log('Approving');
   await press(/^Approval/);
@@ -227,6 +280,13 @@ const viewOnly = async () => {
   check('it says view only', await page.getByText('View only').count());
   check('nothing can be edited', !await page.locator('[data-port]').count() && !await button('Add screens').count() && !await button('Undo').count());
   await shot('9-view-only');
+  await page.locator('[data-screen=cart] .jc-face').dblclick();
+  await expect('screens can be seen at their real size', async () => Math.round((await page.locator('[data-screen=cart] .jc-face').boundingBox()).width) === 390);
+  await press('Share');
+  check('there is nothing to fill in to share it', !await page.locator('.jc-share input').count());
+  await press('Copy link');
+  await expect('copy the link to this page', async () => await page.evaluate(() => navigator.clipboard.readText()) === `${base}/?path=/journeys/order-a-snack`);
+  await page.keyboard.press('Escape');
   await press(/^Comments/);
   check('comments can be read', await page.locator('.jc-thread').count() === 2 && !await page.locator('.jc-write').count());
   await press('Play');
@@ -241,7 +301,7 @@ try {
   console.log('  STOPPED', e.message.split('\n').slice(0, 6).join('\n  '));
   await page.screenshot({ path: join(resolve(shots ?? '/tmp'), 'stopped.png') });
 } finally {
-  if (!built) { writeFileSync(file('order-a-snack'), kept); writeFileSync(cart, code); rmSync(file('return-an-order'), { force: true }); }
+  if (!built) { writeFileSync(file('order-a-snack'), kept); writeFileSync(cart, code); for (const f of [file('return-an-order'), settings, agentNote]) rmSync(f, { force: true }); }
   await browser.close();
   stop();
 }

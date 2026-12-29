@@ -1,5 +1,5 @@
 /** The Storybook icons this page uses, under one roof. */
 export {
-  AddIcon, AlertIcon, ArrowLeftIcon, BookmarkHollowIcon, BranchIcon, CheckIcon, ChevronSmallDownIcon, ChevronSmallRightIcon, CloseIcon, CommentIcon, ComponentIcon, CopyIcon, EllipsisIcon, ExpandIcon, FolderIcon, GridIcon, LightningIcon, PassedIcon,
-  PlayIcon, SearchIcon, ShareAltIcon as OpenInNewTabIcon, SubtractIcon, TrashIcon, UndoIcon, WandIcon,
+  AddIcon, AlertIcon, ArrowLeftIcon, BasketIcon, BookmarkHollowIcon, BranchIcon, CalendarIcon, CheckIcon, ChevronSmallDownIcon, ChevronSmallRightIcon, CloseIcon, CogIcon, CommentIcon, CompassIcon, ComponentIcon, CopyIcon, CreditIcon, DocListIcon, EllipsisIcon, FolderIcon, GridIcon, HomeIcon, KeyIcon, LightningIcon, LinkIcon, PassedIcon,
+  PlayIcon, SearchIcon, ShareAltIcon as OpenInNewTabIcon, SubtractIcon, SyncIcon, TrashIcon, UndoIcon, UserIcon, WandIcon,
 } from '@storybook/icons';

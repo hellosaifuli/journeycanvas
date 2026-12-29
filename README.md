@@ -44,10 +44,13 @@ Start Storybook and press **Journeys** in the toolbar, or the J key.
 | J | Opens your journeys |
 | C | Comment on a screen |
 | P | Play |
+| 1, or press a screen twice | See it at its real size, and go back |
+| 0 | Show every screen |
+| Hold Space | Move the canvas from anywhere |
 | Arrow keys | Move the chosen screen, or the canvas |
 | Delete | Remove what is chosen |
 | Ctrl Z, Ctrl Shift Z | Undo, redo (Cmd on a Mac) |
-| 0, + and - | Show every screen, zoom in, zoom out |
+| + and - | Zoom in, zoom out |
 | Esc | Stop playing or commenting |
 
 ## Where it keeps things
@@ -61,6 +64,14 @@ addons: [{ name: 'storybook-addon-journey-canvas', options: { dir: 'design/journ
 ```
 
 `storybook build` puts the journeys in the built Storybook, where people can look, play and read comments but not change anything.
+
+## Share a journey
+
+Press **Share**, fill in where your built Storybook is online, and copy the link. It opens the journey in a view only version: people can look, play it and read comments. The address is saved in `.storybook/journeys/settings.json`, so your team only fills it in once.
+
+You put the built Storybook online yourself, for example on Vercel, Netlify or Chromatic. The link has no password of its own. If your host can protect a site with one, use that.
+
+To work on one canvas together, start Storybook with `storybook dev -p 6006 --host 0.0.0.0` and send a teammate the network address it prints. They fill in their name, and you see each other's pointers. Everybody on your network can open and change it while it runs. An AI agent gets a pointer too, on the screen or comment it is working on.
 
 ## Connect an AI agent
 

@@ -7,10 +7,10 @@ import { build } from 'tsup';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { emptyJourney, makeApproval, printJourney } from '../src/journey';
 import type { Screen } from '../src/journey';
-import { SERVER_NOTE } from '../src/protocol';
+import { AGENT_NOTES, AGENT_SEEN, SERVER_NOTE } from '../src/protocol';
 import {
-  changeJourney, createJourney, fingerprint, fingerprints, journeysDir, listJourneys, loadJourney, patchJourney, readServerNote, removeJourney, removeServerNote,
-  restoreJourney, trace, writeServerNote,
+  changeJourney, cleanAddress, createJourney, fingerprint, fingerprints, journeysDir, listJourneys, loadJourney, patchJourney, readAgentNotes, readOnline, readServerNote, removeJourney, removeServerNote,
+  restoreJourney, trace, writeAgentNote, writeOnline, writeServerNote,
 } from '../src/store';
 
 const top = realpathSync(mkdtempSync(join(tmpdir(), 'journey-store-')));
@@ -301,5 +301,46 @@ describe('the note with the address', () => {
     writeServerNote(project, { url: 'http://127.0.0.1:6006', pid: child.pid! });
     expect(readServerNote(project)).toBeUndefined();
     for (const text of ['', '{', 'null', '{"url":1,"pid":1}', `{"url":"http://x","pid":"${process.pid}"}`, '{"url":"http://x","pid":0}']) { put(SERVER_NOTE, text); expect(readServerNote(project)).toBeUndefined(); }
+  });
+});
+
+describe('what the agents are doing', () => {
+  it('is written, read, and gone after two minutes', () => {
+    writeAgentNote(project, { name: 'Codex', slug: 'checkout', screen: 'cart' });
+    expect(readAgentNotes(project)).toEqual([{ id: String(process.pid), name: 'Codex', slug: 'checkout', screen: 'cart', comment: undefined, at: expect.any(Number) }]);
+    expect(readAgentNotes(project, Date.now() + AGENT_SEEN + 1000)).toEqual([]);
+    expect(readdirSync(join(project, AGENT_NOTES))).toEqual([]);
+  });
+
+  it('leaves out an agent that stopped, and notes that make no sense', () => {
+    put(`${AGENT_NOTES}/999999999.json`, JSON.stringify({ name: 'Gone', slug: 'a', at: Date.now() }));
+    put(`${AGENT_NOTES}/${process.pid}.json`, '{ half');
+    put(`${AGENT_NOTES}/readme.txt`, 'mine');
+    expect(readAgentNotes(project)).toEqual([]);
+    expect(existsSync(join(project, AGENT_NOTES, 'readme.txt'))).toBe(true);
+    expect(readAgentNotes(join(project, 'nowhere'))).toEqual([]);
+  });
+});
+
+describe('where the team\'s Storybook is online', () => {
+  it('takes any page of it, with or without https', () => {
+    expect(cleanAddress(' ui.example.com ')).toBe('https://ui.example.com/');
+    expect(cleanAddress('https://ui.example.com/web/?path=/story/a--b#x')).toBe('https://ui.example.com/web/');
+    expect(cleanAddress('https://ui.example.com/web/index.html?path=/docs/a')).toBe('https://ui.example.com/web/');
+    expect(cleanAddress('http://192.168.1.5:6006')).toBe('http://192.168.1.5:6006/');
+    expect(cleanAddress('')).toBe('');
+    for (const bad of ['not an address', 'javascript://alert(1)', 'ftp://example.com', 'https://kim:secret@example.com', 'storybook']) expect(() => cleanAddress(bad), bad).toThrow(/isn't a web address/);
+  });
+
+  it('is kept next to the journeys, and is no journey itself', () => {
+    expect(readOnline(dir)).toBeUndefined();
+    expect(writeOnline(dir, 'ui.example.com')).toBe('https://ui.example.com/');
+    expect(readOnline(dir)).toBe('https://ui.example.com/');
+    expect(listJourneys(dir)).toEqual({ journeys: {}, broken: {} });
+    put('.storybook/journeys/settings.json', '{"online":"https://ui.example.com/","later":1}');
+    expect(writeOnline(dir, '')).toBeUndefined();
+    expect(readFileSync(join(dir, 'settings.json'), 'utf8')).toBe('{\n  "later": 1\n}\n');
+    put('.storybook/journeys/settings.json', 'broken');
+    expect(readOnline(dir)).toBeUndefined();
   });
 });

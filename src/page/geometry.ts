@@ -1,6 +1,6 @@
 /** Where cards sit and how the lines run between them. All in canvas units. */
-import { cardOf } from '../journey';
-import type { Journey, Link, Screen } from '../journey';
+import { SIZES, cardOf } from '../journey';
+import type { Journey, Link, Screen, Size } from '../journey';
 
 export interface Box { x: number; y: number; width: number; height: number }
 export interface Point { x: number; y: number }
@@ -25,6 +25,11 @@ export function rounded(points: Point[], radius = 16): string {
 }
 
 export interface Route { link: Link; d: string; end: Point; down: boolean; label: Point; room: number }
+
+/** How far to zoom in on a card before its screen has its real size. */
+export const realZoom = (size: Size) => SIZES[size].width / SIZES[size].card.width;
+/** Where the zoom buttons stop. 1 is the real size. */
+export const STOPS = [0.05, 0.1, 0.15, 0.25, 0.35, 0.5, 0.75, 1, 1.5, 2];
 
 /** Room above a card for its name. */
 export const NAME = 30;

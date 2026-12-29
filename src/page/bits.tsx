@@ -1,28 +1,28 @@
 /** Small shared parts of the page. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, CSSProperties, KeyboardEvent, ReactNode } from 'react';
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'plain' | 'solid' | 'play' | 'line' | 'danger'; icon?: ReactNode; count?: number; on?: boolean };
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'plain' | 'solid' | 'play' | 'line' | 'danger'; icon?: ReactNode; tile?: string; count?: number; on?: boolean };
 
-export function Button({ kind = 'plain', icon, count, on, className = '', children, ...rest }: ButtonProps) {
+export function Button({ kind = 'plain', icon, tile, count, on, className = '', children, ...rest }: ButtonProps) {
   // In a narrow window only the icon shows, so the words come back when you point at it.
   const hint = icon && typeof children === 'string' ? children : undefined;
   return (
     <button type="button" title={hint} className={`jc-btn jc-btn-${kind} ${children ? '' : 'jc-btn-icon'} ${className}`} aria-pressed={on} {...rest}>
-      {icon}{children && <span className="jc-btn-text">{children}</span>}{count ? <span className="jc-count">{count}</span> : null}
+      {tile ? <span className="jc-ico" style={{ '--c': tile } as CSSProperties}>{icon}</span> : icon}{children && <span className="jc-btn-text">{children}</span>}{count ? <span className="jc-count">{count}</span> : null}
     </button>
   );
 }
 
 export const typing = (e: { target: EventTarget | null }) => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
 
-/** Calls back on Escape and on a press outside. */
+/** Calls back on Escape and on a press outside. The button that opened it closes it by itself. */
 export function useDismiss(close: () => void) {
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(close);
   latest.current = close;
   useEffect(() => {
-    const press = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) latest.current(); };
+    const press = (e: PointerEvent) => { const t = e.target as Element; if (!ref.current?.contains(t) && !t.closest?.('[aria-haspopup][aria-expanded=true]')) latest.current(); };
     const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); latest.current(); } };
     document.addEventListener('pointerdown', press, true);
     document.addEventListener('keydown', key, true);

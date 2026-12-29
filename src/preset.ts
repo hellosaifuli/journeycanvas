@@ -10,9 +10,9 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeApproval, printJourney } from './journey';
 import type { Journey, Patch, Prints, Size, Stories } from './journey';
-import { ADDON, EVENT, SERVER_NOTE, STATIC_FILE } from './protocol';
-import type { JourneyMessage, Snapshot } from './protocol';
-import { changeJourney, createJourney, journeysDir, listJourneys, patchJourney, readServerNote, removeJourney, removeServerNote, restoreJourney, trace, writeServerNote } from './store';
+import { ADDON, AGENT_NOTES, EVENT, SERVER_NOTE, STATIC_FILE } from './protocol';
+import type { JourneyMessage, Pointer, Snapshot } from './protocol';
+import { changeJourney, createJourney, journeysDir, listJourneys, patchJourney, readAgentNotes, readOnline, readServerNote, removeJourney, removeServerNote, restoreJourney, trace, writeOnline, writeServerNote } from './store';
 
 interface Channel {
   on(event: string, listener: (message?: any) => void): unknown;
@@ -171,17 +171,29 @@ function serve(channel: Channel, options: Options) {
         channel.emit(EVENT.JOURNEY, { slug, journey: disk.journeys[slug] ?? null, broken: disk.broken[slug] } satisfies JourneyMessage);
       }
       if (changed) checkCode();
+      tellOnline(readOnline(dir));
     } catch (e) { warn('The journeys folder can\'t be read.', e); }
     watchJourneys([dir]);
   };
+  let online = readOnline(dir);
+  const tellOnline = (next: string | undefined, ask?: string) => { if (ask || next !== online) channel.emit(EVENT.ONLINE, { ask, online: (online = next) }); };
   const watchJourneys = watcher(soon(checkJourneys, 60));
+
+  let working = '[]';
+  const checkAgents = () => {
+    const agents = readAgentNotes(root), now = JSON.stringify(agents);
+    if (now !== working) channel.emit(EVENT.AGENTS, { agents });
+    working = now;
+    watchAgents([join(root, AGENT_NOTES)]);
+  };
+  const watchAgents = watcher(soon(checkAgents, 60));
 
   const explain = (e: any): string => {
     if (['EACCES', 'EPERM', 'EROFS'].includes(e?.code)) return `Storybook isn't allowed to change files in "${relative(root, dir)}". Check the permissions of that folder, then try again.`;
     if (e?.code === 'ENOSPC') return 'The disk is full, so nothing was saved. Free up some space, then try again.';
     return e?.code ? `Nothing was saved. ${e.message}` : e instanceof Error ? e.message : String(e);
   };
-  type Message = { ask?: string; slug: string; patch: Patch; name: string; size?: Size; by?: string };
+  type Message = { ask?: string; slug: string; patch: Patch; name: string; size?: Size; by?: string; online?: string };
   const on = (event: string, act: (message: Message) => void | Promise<void>) =>
     channel.on(event, async (sent) => {
       let message: any = {};
@@ -200,7 +212,15 @@ function serve(channel: Channel, options: Options) {
     if (!readServerNote(root)) noteAddress();
     const disk = listJourneys(dir);
     told = stateOf(disk);
-    channel.emit(EVENT.STATE, { ...disk, prints, user: name } satisfies Snapshot);
+    channel.emit(EVENT.STATE, { ...disk, prints, user: name, online: (online = readOnline(dir)) } satisfies Snapshot);
+    const agents = readAgentNotes(root);
+    if (agents.length) channel.emit(EVENT.AGENTS, { agents });
+  });
+  on(EVENT.SET_ONLINE, ({ ask, online }) => tellOnline(writeOnline(dir, online), ask));
+  channel.on(EVENT.POINTER, (p?: Pointer) => {
+    // Straight on to the other pages. It is the only message that comes many times a second.
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+    if (typeof p?.id === 'string') channel.emit(EVENT.POINTERS, { id: p.id.slice(0, 40), name: cleanName(p.name), slug: p.slug, at: p.at && { x: num(p.at.x), y: num(p.at.y) }, hello: p.hello === true, gone: p.gone === true } satisfies Pointer);
   });
   on(EVENT.PATCH, ({ ask, slug, patch }) => {
     tell(slug, patchJourney(dir, slug, patch), ask);
@@ -249,8 +269,9 @@ function serve(channel: Channel, options: Options) {
   process.once('exit', () => { try { removeServerNote(root, process.pid); } catch { /* Too late to do anything about it. */ } });
 
   checkJourneys();
+  checkAgents();
   // Network drives, WSL and some containers never report a change.
-  setInterval(checkJourneys, 3000).unref();
+  setInterval(() => { checkJourneys(); checkAgents(); }, 3000).unref();
 }
 
 /* ---------- The static build ---------- */

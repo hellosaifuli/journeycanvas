@@ -100,8 +100,15 @@ function Write({ placeholder, send, onSend, onCancel, focus }: { placeholder: st
   );
 }
 
-export function Comments({ journey: j, stories, user, readOnly, active, draftPin, onActive, onEdit, onPosted, onCancel, onStart, onShow }: {
-  journey: Journey; stories: Stories; user: string; readOnly: boolean; active?: string; draftPin?: Pin;
+/** Asked once, of a colleague who opens this Storybook from another computer. */
+function YourName({ onName }: { onName: (name: string) => void }) {
+  const [text, setText] = useState('');
+  const save = () => { if (text.trim()) onName(text); };
+  return <label className="jc-field"><span>Your name</span><input value={text} autoComplete="name" onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} /></label>;
+}
+
+export function Comments({ journey: j, stories, user, onName, readOnly, active, draftPin, onActive, onEdit, onPosted, onCancel, onStart, onShow }: {
+  journey: Journey; stories: Stories; user: string; onName: (name: string) => void; readOnly: boolean; active?: string; draftPin?: Pin;
   onActive: (id: string) => void; onEdit: (p: Patch) => void; onPosted: (id: string) => void; onCancel: () => void; onStart: () => void; onShow: (screen: string) => void;
 }) {
   const [all, setAll] = useState(false);
@@ -135,6 +142,7 @@ export function Comments({ journey: j, stories, user, readOnly, active, draftPin
 
   return (
     <>
+      {!user && !readOnly && <YourName onName={onName} />}
       {draftPin && (
         <div className="jc-thread" data-new>
           <p className="jc-who"><b>{name(draftPin.screen)}</b></p>
@@ -156,7 +164,7 @@ export function Comments({ journey: j, stories, user, readOnly, active, draftPin
 
 /* ---------- Approval ---------- */
 
-export function Approval({ journey: j, stories, prints, gaps, user, readOnly, onApprove, onWithdraw, onShow }: { journey: Journey; stories: Stories; prints: Prints; gaps: Gap[]; user: string; readOnly: boolean; onApprove: () => Promise<unknown>; onWithdraw: (by: string) => void; onShow: (screen: string) => void }) {
+export function Approval({ journey: j, stories, prints, gaps, user, onName, readOnly, onApprove, onWithdraw, onShow }: { journey: Journey; stories: Stories; prints: Prints; gaps: Gap[]; user: string; onName: (name: string) => void; readOnly: boolean; onApprove: () => Promise<unknown>; onWithdraw: (by: string) => void; onShow: (screen: string) => void }) {
   const [busy, setBusy] = useState(false);
   const list = approvalStatus(j, prints);
   const mine = list.find((a) => a.by === user);
@@ -186,7 +194,8 @@ export function Approval({ journey: j, stories, prints, gaps, user, readOnly, on
       {!readOnly && !mine?.current && (
         <>
           {left.length > 0 && <p className={list.length ? 'jc-hint' : 'jc-warn'}>{left.join(' and ')}.</p>}
-          <div><Button kind="play" disabled={busy || !j.screens.length} onClick={() => { setBusy(true); onApprove().catch(() => {}).finally(() => setBusy(false)); }}>{mine ? 'Approve again' : 'Approve this journey'}</Button></div>
+          {!user && <YourName onName={onName} />}
+          <div><Button kind="play" disabled={busy || !user || !j.screens.length} onClick={() => { setBusy(true); onApprove().catch(() => {}).finally(() => setBusy(false)); }}>{mine ? 'Approve again' : 'Approve this journey'}</Button></div>
         </>
       )}
       {readOnly && !list.length && <p className="jc-hint">Not approved yet.</p>}

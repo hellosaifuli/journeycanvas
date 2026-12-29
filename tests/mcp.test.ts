@@ -15,7 +15,7 @@ import { closest } from '../src/mcp/changes';
 import { TAKEN_FOR } from '../src/journey';
 import { signature } from '../src/mcp/names';
 import { fetchStories } from '../src/mcp/project';
-import { changeJourney, createJourney, fingerprints, loadJourney, patchJourney, writeServerNote } from '../src/store';
+import { changeJourney, createJourney, fingerprints, loadJourney, patchJourney, readAgentNotes, writeServerNote } from '../src/store';
 
 const repo = join(import.meta.dirname, '..');
 // Inside the repo, so that the built file finds its packages.
@@ -402,6 +402,7 @@ test('takes, answers and resolves a comment, signed as an agent', async () => {
   const taken = await call('take_comment', { journey: slug, comment: 'c1' });
   expect(taken).toMatchObject({ failed: false, data: { file: './src/Cart.stories.tsx', comment: { taken_by: 'Cursor', taken_by_you: true, story: 'screens-cart--default' } } });
   expect(loadJourney(dir, slug).comments[0].taken).toMatchObject({ by: 'Cursor' });
+  expect(readAgentNotes(root)).toMatchObject([{ name: 'Cursor', slug, comment: 'c1' }]);
 
   // A person answers while the agent works.
   patchComment(slug, 'c1', (c) => ({ ...c, replies: [{ text: 'Only on phones', by: 'Mia', at: new Date(Date.now() + 5).toISOString() }] }));

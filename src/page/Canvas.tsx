@@ -1,12 +1,13 @@
 /** The canvas: live screens, the lines between them, and everything you can do to them. */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { AddIcon, ChevronSmallDownIcon, OpenInNewTabIcon, TrashIcon } from './icons';
 import { SIZES, cardOf, freeSpot, holderOf, newId, screenName, sizeOf, stateOf } from '../journey';
 import type { Comment, Journey, Link, Patch, Screen, Size, Stories } from '../journey';
 import { Button, Popover, typing } from './bits';
 import { Live, buttonsOn } from './Live';
-import { NAME, boxOf, clamp, fitView, inside, rounded, routes } from './geometry';
+import { colorsOf, iconOf } from './look';
+import { NAME, STOPS, boxOf, clamp, fitView, inside, realZoom, rounded, routes } from './geometry';
 import type { Point, View } from './geometry';
 
 export type Selection = { screens: string[] } | { link: string } | null;
@@ -28,12 +29,19 @@ interface Props {
   onComment: (id: string) => void;
   onOpenStory: (story: string) => void;
   onPickStory: (screen: string) => void;
-  onView: (k: number) => void;
+  /** The zoom, where 1 shows the journey's screens at their real size, and whether this is the view of every screen. */
+  onView: (zoom: { at: number; all: boolean }) => void;
+  /** Where the mouse is on the canvas, or nothing when it left. */
+  onPoint: (at?: Point) => void;
+  children?: ReactNode;
 }
 
 export interface CanvasHandle {
   fit: () => void;
-  zoom: (by: number) => void;
+  /** One stop in with 1, or out with -1. */
+  zoom: (way: number) => void;
+  /** Shows screens at their real size, starting with the chosen one. */
+  real: () => void;
   show: (screen: string) => void;
   /** Adds a story at a place on the page, or next to the selected screen. Returns the new screen's id. */
   add: (story: string, at?: { clientX: number; clientY: number }) => string | undefined;
@@ -49,7 +57,7 @@ type Drag =
   | { kind: 'line'; from: string; to: Point; over?: string; moved: boolean; start: Point };
 
 export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, handle) {
-  const { slug, journey: j, stories, storiesLoaded, readOnly, selection, commenting, activeComment, draftPin, onSelect, onEdit, onPin, onComment, onOpenStory, onPickStory, onView } = props;
+  const { slug, journey: j, stories, storiesLoaded, readOnly, selection, commenting, activeComment, draftPin, onSelect, onEdit, onPin, onComment, onOpenStory, onPickStory, onView, onPoint } = props;
   const root = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>(() => views.get(slug) ?? { x: 0, y: 0, k: 1 });
   const [glide, setGlide] = useState(false);
@@ -60,17 +68,18 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   const live = useRef({ view, j, drag });
   live.current = { view, j, drag };
 
-  useEffect(() => { views.set(slug, view); onView(view.k); }, [slug, view]);
+  /** The last view that showed everything. While nobody has moved away from it, it's kept as the page changes size. */
+  const fitted = useRef<View>(undefined);
+  const real = realZoom(j.size);
+  useEffect(() => { views.set(slug, view); onView({ at: view.k / real, all: fitted.current === view }); }, [slug, view, real]);
 
   const toWorld = useCallback((clientX: number, clientY: number): Point => {
     const r = root.current!.getBoundingClientRect(), v = live.current.view;
     return { x: (clientX - r.left - v.x) / v.k, y: (clientY - r.top - v.y) / v.k };
   }, []);
   const move = useCallback((v: View) => { setGlide(true); setView(v); }, []);
-  /** The last view that showed everything. While nobody has moved away from it, it's kept as the page changes size. */
-  const fitted = useRef<View>(undefined);
   const zoomAt = useCallback((k: number, px: number, py: number) => setView((v) => {
-    const to = clamp(k, 0.1, 2.5);
+    const to = clamp(k, 0.1, STOPS.at(-1)! * realZoom(live.current.j.size));
     return { k: to, x: px - ((px - v.x) / v.k) * to, y: py - ((py - v.y) / v.k) * to };
   }), []);
   const fit = useCallback(() => {
@@ -79,6 +88,22 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     fitted.current = fitView(live.current.j.screens.map((s) => boxOf(live.current.j, s)), el.clientWidth, el.clientHeight);
     move(fitted.current);
   }, []);
+
+  /** Goes to a screen at its real size, and back to where you were the second time. A screen that doesn't fit starts at its top left. */
+  const before = useRef<{ view: View; screen: string }>(undefined);
+  const toReal = useCallback((id: string) => {
+    const el = root.current, j = live.current.j, s = j.screens.find((o) => o.id === id), v = live.current.view;
+    if (!el || !s) return;
+    const k = realZoom(sizeOf(j, s)), b = boxOf(j, s), w = el.clientWidth, h = el.clientHeight, close = Math.abs(v.k - k) < 0.01;
+    if (close && before.current?.screen === id) { move(before.current.view); before.current = undefined; return; }
+    before.current = { view: close && before.current ? before.current.view : v, screen: id };
+    // Room for the name and the tools above it, and for the tools at the bottom.
+    const top = readOnly ? 44 : 84;
+    move({
+      k, x: (b.width * k + 48 <= w ? (w - b.width * k) / 2 : 24) - b.x * k,
+      y: (b.height * k + top + 64 <= h ? (h + top - 64 - b.height * k) / 2 : top) - b.y * k,
+    });
+  }, [readOnly]);
 
   // The first look at a journey shows all of it.
   useLayoutEffect(() => {
@@ -156,15 +181,51 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     onSelect({ link: id });
   };
 
+  const step = (way: number) => {
+    const el = root.current!, now = live.current.view.k / real;
+    const to = way > 0 ? STOPS.find((s) => s > now * 1.02) : STOPS.findLast((s) => s < now * 0.98);
+    if (to) { setGlide(true); zoomAt(to * real, el.clientWidth / 2, el.clientHeight / 2); }
+  };
+  /** The chosen screen, or the one in the middle. When every screen shows, the first one. */
+  const toSomeScreen = () => {
+    const el = root.current!, v = live.current.view, all = fitted.current === v;
+    const far = (s: Screen) => { const b = boxOf(j, s); return all ? b.x : Math.hypot((b.x + b.width / 2) * v.k + v.x - el.clientWidth / 2, (b.y + b.height / 2) * v.k + v.y - el.clientHeight / 2); };
+    const id = chosen.at(-1) ?? [...j.screens].sort((a, b) => far(a) - far(b))[0]?.id;
+    if (id) toReal(id);
+  };
+
   useImperativeHandle(handle, () => ({
     fit, addMissing: () => addMissing(),
     // After a drop the keys should work here, not in the list the story came from.
     add: (story, at) => { const id = add(story, at); if (at) root.current?.focus({ preventScroll: true }); return id; },
-    zoom: (by) => { const el = root.current!; setGlide(true); zoomAt(live.current.view.k * by, el.clientWidth / 2, el.clientHeight / 2); },
+    zoom: step, real: toSomeScreen,
     show: (id) => { onSelect({ screens: [id] }); reveal(j.screens, id, true); },
   }));
 
   /* ---------- Pointer ---------- */
+
+  /* Holding the space bar turns the mouse into a hand, wherever the keys go in this window. */
+  const [hand, setHand] = useState(false);
+  useEffect(() => {
+    let held = false, tabbed = false;
+    const mouse = () => { tabbed = false; };
+    const press = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Tab') tabbed = true;
+      if (e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
+      // Somebody who reached a button with the keyboard means to press it.
+      if (!held && tabbed && (e.target as HTMLElement | null)?.closest?.('button, a, summary')) return;
+      e.preventDefault();
+      held = true;
+      setHand(true);
+    };
+    const release = (e: globalThis.KeyboardEvent) => { if (held && e.key === ' ') { e.preventDefault(); stop(); } };
+    const stop = () => { held = false; setHand(false); };
+    window.addEventListener('keydown', press, true);
+    window.addEventListener('keyup', release, true);
+    window.addEventListener('blur', stop);
+    window.addEventListener('pointerdown', mouse, true);
+    return () => { window.removeEventListener('pointerdown', mouse, true); window.removeEventListener('keydown', press, true); window.removeEventListener('keyup', release, true); window.removeEventListener('blur', stop); };
+  }, []);
 
   const fingers = useRef(new Map<number, Point>());
   const pinch = useRef<{ far: number; k: number } | null>(null);
@@ -197,7 +258,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
       return setDrag({ kind: 'cards', from: here, ids, dx: 0, dy: 0, moved: false, lead: id });
     }
     if (commenting && card) return;
-    if (e.button === 0) { onSelect(null); el.focus({ preventScroll: true }); }
+    if (e.button === 0 && !hand) { onSelect(null); el.focus({ preventScroll: true }); }
     e.preventDefault();
     capture(e);
     setDrag({ kind: 'pan', from: here, view });
@@ -210,6 +271,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
       const [a, b] = [...fingers.current.values()], r = root.current!.getBoundingClientRect();
       return zoomAt(pinch.current.k * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.current.far), (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
     }
+    if (e.pointerType === 'mouse') onPoint(toWorld(e.clientX, e.clientY));
     if (!drag) return;
     if (drag.kind === 'pan') return setView({ ...drag.view, x: drag.view.x + e.clientX - drag.from.x, y: drag.view.y + e.clientY - drag.from.y });
     if (drag.kind === 'line') {
@@ -279,8 +341,9 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && selection) { used(); removeChosen(); }
     else if (e.key === 'Escape' && selection) { used(); onSelect(null); }
     else if (e.key === '0' && !e.metaKey && !e.ctrlKey) { used(); fit(); }
-    else if ((e.key === '+' || e.key === '=') && !e.metaKey && !e.ctrlKey) { used(); setGlide(true); zoomAt(view.k * 1.25, root.current!.clientWidth / 2, root.current!.clientHeight / 2); }
-    else if (e.key === '-' && !e.metaKey && !e.ctrlKey) { used(); setGlide(true); zoomAt(view.k / 1.25, root.current!.clientWidth / 2, root.current!.clientHeight / 2); }
+    else if (e.key === '1' && !e.metaKey && !e.ctrlKey) { used(); toSomeScreen(); }
+    else if ((e.key === '+' || e.key === '=') && !e.metaKey && !e.ctrlKey) { used(); step(1); }
+    else if (e.key === '-' && !e.metaKey && !e.ctrlKey) { used(); step(-1); }
   };
 
   /* ---------- Drawing ---------- */
@@ -290,6 +353,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     return { ...j, screens: j.screens.map((s) => (drag.ids.includes(s.id) ? { ...s, x: s.x + drag.dx, y: s.y + drag.dy } : s)) };
   }, [j, drag]);
   const lines = useMemo(() => routes(placed), [placed]);
+  const colors = useMemo(() => colorsOf(j), [j]);
   const names = useMemo(() => Object.fromEntries(j.screens.map((s) => [s.id, screenName(s, stories)])), [j, stories]);
   const byId = new Map(placed.screens.map((s) => [s.id, s]));
   const line = drag?.kind === 'line' && drag.moved ? drag : undefined;
@@ -301,25 +365,30 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   return (
     <div
       ref={root} className="jc-canvas" tabIndex={0} role="application" aria-label={`Canvas for ${j.name}. ${j.screens.length} screens. Use Tab to reach each screen.`}
-      data-drag={drag?.kind} data-commenting={commenting || undefined} data-glide={glide || undefined}
+      data-drag={drag?.kind} data-hand={hand || undefined} data-commenting={commenting || undefined} data-glide={glide || undefined}
       style={{ '--k': view.k, backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.k * (view.k < 0.45 ? 2 : 1)}px ${24 * view.k * (view.k < 0.45 ? 2 : 1)}px` } as CSSProperties}
-      onPointerDown={down} onPointerMove={onMove} onPointerUp={up} onPointerCancel={up} onKeyDown={key}
+      onPointerDown={down} onPointerMove={onMove} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => onPoint()} onKeyDown={key}
+      onDoubleClick={(e) => {
+        // The canvas holds on to the mouse while a card is pressed, so the event itself doesn't say which card it was.
+        const t = document.elementFromPoint(e.clientX, e.clientY), id = t?.closest<HTMLElement>('[data-screen]')?.dataset.screen;
+        if (id && !commenting && !t?.closest('button, input, textarea, [data-keep]')) toReal(id);
+      }}
     >
       <div className="jc-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
         <svg className="jc-lines" aria-hidden="true">
           {lines.map((r) => {
             const on = picked?.link.id === r.link.id, touching = chosen.includes(r.link.from) || chosen.includes(r.link.to);
             return (
-              <g key={r.link.id} className="jc-line" data-on={on || undefined} data-near={touching || undefined}>
+              <g key={r.link.id} className="jc-line" data-on={on || undefined} data-near={touching || undefined} style={{ '--c': colors.get(r.link.to) } as CSSProperties}>
                 <path d={r.d} className="jc-line-hit" onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); onSelect({ link: r.link.id }); } }} />
                 <path d={r.d} className="jc-line-ink" />
-                <path className="jc-line-tip" d={r.down ? 'M-5 -7L0 0L5 -7' : 'M-7 -5L0 0L-7 5'} transform={`translate(${r.end.x} ${r.end.y})`} />
+                <path className="jc-line-tip" d={r.down ? 'M-5 -7L0 0L5 -7' : 'M-7 -5L0 0L-7 5'} transform={`translate(${r.end.x} ${r.end.y}) scale(${Math.min(1, 1.4 / view.k)})`} />
               </g>
             );
           })}
           {line && lineFrom && (() => {
             const a = { x: lineFrom.x + lineFrom.width, y: lineFrom.y + lineFrom.height / 2 }, mid = Math.max(a.x + 24, (a.x + line.to.x) / 2);
-            return <path className="jc-line-ink jc-line-new" d={rounded([a, { x: mid, y: a.y }, { x: mid, y: line.to.y }, line.to])} />;
+            return <path className="jc-line-ink jc-line-new" style={{ '--c': colors.get(line.from) } as CSSProperties} d={rounded([a, { x: mid, y: a.y }, { x: mid, y: line.to.y }, line.to])} />;
           })()}
           {guides.x !== undefined && <path className="jc-guide" d={`M${guides.x} -99999V99999`} />}
           {guides.y !== undefined && <path className="jc-guide" d={`M-99999 ${guides.y}H99999`} />}
@@ -327,13 +396,13 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
 
         {placed.screens.map((s) => (
           <Card
-            key={s.id} journey={j} screen={s} name={names[s.id]} stories={stories} storiesLoaded={storiesLoaded} readOnly={readOnly}
+            key={s.id} journey={j} screen={s} color={colors.get(s.id)!} name={names[s.id]} stories={stories} storiesLoaded={storiesLoaded} readOnly={readOnly}
             on={chosen.includes(s.id)} target={line?.over === s.id} commenting={commenting} naming={naming === s.id}
             comments={j.comments} activeComment={activeComment} draftPin={draftPin?.screen === s.id ? draftPin : undefined}
             leads={j.links.filter((l) => l.from === s.id).map((l) => names[l.to])}
             onNamed={() => setNaming(undefined)} onEdit={onEdit} onComment={onComment} onPickStory={onPickStory}
             onFocus={() => { if (!chosen.includes(s.id)) onSelect({ screens: [s.id] }); }}
-            onEnter={() => (commenting ? onPin({ screen: s.id, x: 0.5, y: 0.5 }) : s.missing ? setNaming(s.id) : reveal(j.screens, s.id, true))}
+            onEnter={() => (commenting ? onPin({ screen: s.id, x: 0.5, y: 0.5 }) : s.missing ? setNaming(s.id) : toReal(s.id))}
             onPress={(e) => pinAt(e, s)} onPort={() => setMenu({ from: s.id })}
           />
         ))}
@@ -341,7 +410,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
         {lines.map((r) => (r.link.label || !readOnly) && (
           <button
             key={r.link.id} type="button" className="jc-label" data-empty={!r.link.label || undefined} data-on={picked?.link.id === r.link.id || undefined}
-            style={{ left: r.label.x, top: r.label.y, '--room': `${Math.max(56, r.room)}px` } as CSSProperties}
+            style={{ left: r.label.x, top: r.label.y, '--room': `${Math.max(56, r.room)}px`, '--c': colors.get(r.link.to) } as CSSProperties}
             aria-label={`${names[r.link.from]} leads to ${names[r.link.to]}${r.link.label ? ` with "${r.link.label}"` : ''}`}
             title={r.link.label}
             onClick={() => onSelect({ link: r.link.id })}
@@ -349,11 +418,13 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
             {r.link.label || <AddIcon size={9} />}
           </button>
         ))}
+        {props.children}
       </div>
+      {hand && <div className="jc-hand" />}
 
       {one && !readOnly && !commenting && (
         <CardBar
-          journey={j} screen={one} at={onScreen({ x: one.x + cardOf(j, one).width / 2, y: one.y - NAME })}
+          journey={j} screen={one} at={{ x: onScreen({ x: one.x + cardOf(j, one).width / 2, y: 0 }).x, y: onScreen(one).y - Math.min(NAME * view.k, 26) }}
           onOpen={one.story && stories[one.story] ? () => onOpenStory(one.story!) : undefined}
           onSize={(size) => onEdit({ screens: { [one.id]: { ...one, size: size === j.size ? undefined : size } } })}
           onPick={() => onPickStory(one.id)} onRemove={removeChosen}
@@ -387,26 +458,27 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
 /* ---------- One screen ---------- */
 
 interface CardProps {
-  journey: Journey; screen: Screen; name: string; stories: Stories; storiesLoaded: boolean; readOnly: boolean; on: boolean; target: boolean; commenting: boolean; naming: boolean;
+  journey: Journey; screen: Screen; color: string; name: string; stories: Stories; storiesLoaded: boolean; readOnly: boolean; on: boolean; target: boolean; commenting: boolean; naming: boolean;
   comments: Comment[]; activeComment?: string; draftPin?: Pin; leads: string[];
   onNamed: () => void; onEdit: (p: Patch) => void; onComment: (id: string) => void; onPickStory: (screen: string) => void; onFocus: () => void; onEnter: () => void; onPress: (e: React.MouseEvent) => void; onPort: () => void;
 }
 
-function Card({ journey, screen: s, name, stories, storiesLoaded, readOnly, on, target, commenting, naming, comments, activeComment, draftPin, leads, onNamed, onEdit, onComment, onPickStory, onFocus, onEnter, onPress, onPort }: CardProps) {
+function Card({ journey, screen: s, color, name, stories, storiesLoaded, readOnly, on, target, commenting, naming, comments, activeComment, draftPin, leads, onNamed, onEdit, onComment, onPickStory, onFocus, onEnter, onPress, onPort }: CardProps) {
   const size = sizeOf(journey, s), real = SIZES[size], card = real.card;
   const story = s.story ? stories[s.story] : undefined, gone = !!s.story && !story && storiesLoaded;
   const state = story && stateOf(story);
+  const Icon = iconOf(s, name, stories);
   const note = s.missing ? 'not built yet' : gone ? 'its story is gone' : leads.length ? `leads to ${leads.join(', ')}` : '';
   return (
     <div
       className="jc-card" data-screen={s.id} data-on={on || undefined} data-target={target || undefined} data-kind={s.missing ? 'missing' : gone ? 'gone' : 'story'}
-      style={{ transform: `translate(${s.x}px, ${s.y}px)`, width: card.width, height: card.height }}
+      style={{ transform: `translate(${s.x}px, ${s.y}px)`, width: card.width, height: card.height, '--c': color } as CSSProperties}
       tabIndex={0} role="group" aria-label={`${name}${note ? `, ${note}` : ''}`}
       onFocus={(e) => { if (e.target === e.currentTarget && e.currentTarget.matches(':focus-visible')) onFocus(); }}
       onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); e.stopPropagation(); onEnter(); } }}
       onClick={(e) => { if (commenting && !(e.target as HTMLElement).closest('button')) onPress(e); }}
     >
-      <div className="jc-name"><span>{name}</span>{state && <i data-state={state}>{state}</i>}{size !== journey.size && <i>{real.label.toLowerCase()}</i>}</div>
+      <div className="jc-name"><b><Icon size={11} /></b><span>{name}</span>{state && <i data-state={state}>{state}</i>}{size !== journey.size && <i>{real.label.toLowerCase()}</i>}</div>
       <div className="jc-face">
         {s.missing ? <Missing screen={s} naming={naming} readOnly={readOnly} onNamed={onNamed} onEdit={onEdit} />
           : gone ? (
