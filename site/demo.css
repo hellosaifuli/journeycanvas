@@ -188,7 +188,9 @@
 .device .gap{display:flex;inset:0;align-items:center;justify-content:center;text-align:center;border:2px dashed rgb(224 64 28/.65);border-radius:inherit;padding:20px;font-size:14px;gap:9px}.device .gap b{font-size:20px}.device .tag{align-self:center}
 .exits{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 12px 12px;color:var(--mute)}
 .exit{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 15px;border:0;border-radius:19px;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--line);color:var(--text);font:400 14px/1 var(--ui);cursor:pointer}.exit small{font-size:13px;color:var(--mute)}
-.exit:hover{background:var(--line);color:#fff}.exit:hover small{color:inherit}.exits .b{color:var(--text)}
+.exit:hover{background:var(--line);color:#fff}.exit:hover small{color:inherit}
+/* The buttons at the end of a path, as in the addon */
+.exits .b.edge{background:var(--tint);box-shadow:none;color:var(--text)}.exits .b.edge:hover{background:var(--tint2)}.exits .b.go{background:var(--yellow);color:var(--ink)}.exits .b.go:hover{background:#ffd52b}
 .exits.nudge .exit{animation:nudge .4s}@keyframes nudge{40%{translate:0 -6px}}
 
 /* The stamp */
