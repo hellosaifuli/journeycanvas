@@ -109,36 +109,37 @@ function swap(el, html, after) {
 }
 
 /* ---------- Side panels ---------- */
+const CREW = { 'Claude Code': 'claude-code', Codex: 'codex', 'Gemini CLI': 'gemini-cli' };   // the agents in this demo, and their pictures in icons/
+const face = name => CREW[name] ? `<img class="agent-face" src="icons/${CREW[name]}.svg" width="18" height="18" alt="">` : '';
 const b = (act, v, text, kind = 'edge') => `<button type="button" class="b ${kind}" data-do="${act}" data-v="${v}">${text}</button>`;
-const who = (by, at) => `<p class="who"><b>${esc(by)}</b><time>${at}</time></p>`;
 const write = (id, label, send, small) => `<form class="write${small ? ' small' : ''}" data-send="${id}"><textarea id="w-${id}" rows="${small ? 1 : 3}" maxlength="140" placeholder="${label}" aria-label="${label}"></textarea><div class="acts"><button type="submit" class="b solid">${send}</button>${small ? '' : b('cancel', '', 'Cancel', '')}</div></form>`;
 const PANEL = {
-  add: ['Add screens', () => `<label class="search">${ic('search')}<input id="p-find" type="search" placeholder="Find a story" aria-label="Find a story" autocomplete="off"></label><p class="hint">Press a story to add it, or drag it onto the canvas.</p>`
-    + stories().map(([group, comp, list]) => `<section class="group" data-t="${group} ${comp}"><h3><small>${group}</small>${comp}</h3>${list.map(st => { const id = `${comp}:${st}`, k = cardOf(id), t = tag(st);
-      return `<button type="button" class="pick tagged" style="--c:${hueOf(id)}" data-do="story" data-v="${id}"><span class="tile">${ic(k ? GLYPH[k] : 'component')}</span>${st}${t ? `<i>${t}</i>` : ''}${k && on(k) ? '<em>Added</em>' : ''}</button>`; }).join('')}</section>`).join('') + '<p class="nothing" id="p-none" hidden>No story matches that name.</p>'],
+  add: ['Add screens', () => `<label class="search">${ic('search')}<input id="p-find" type="search" placeholder="Find a story" aria-label="Find a story" autocomplete="off"></label>`
+    + TREE.map(([group]) => `<section class="group" data-t="${group}"><h3>${group}</h3>${stories().filter(x => x[0] === group).map(([, comp, list]) => list.map(st => { const id = `${comp}:${st}`, k = cardOf(id);
+      return `<button type="button" class="pick" style="--c:${hueOf(id)}" data-do="story" data-v="${id}"><span class="tile">${ic(k ? GLYPH[k] : 'component')}</span><span>${comp}${st === 'Default' ? '' : ` <small>${st}</small>`}</span>${k && on(k) ? `<em>${ic('check')}<span class="sr">Added</span></em>` : ''}</button>`; }).join('')).join('')}</section>`).join('') + '<p class="nothing" id="p-none" hidden>No story matches that name.</p>'],
   fix: ['What’s missing', () => {
-    const g = gaps(), screens = g.filter(x => x.kind !== 'unused'), states = g.filter(x => x.kind === 'unused');
-    if (!onCanvas().length) return '<p class="hint">Add a few screens first. Then this list shows what the journey is missing.</p>';
-    if (!g.length) return `<div class="done">${ic('passed')}<b>Nothing is missing</b><p>Every screen is built and connected.</p></div>`;
-    return (screens.length ? `<section class="group"><h3>Screens</h3>${screens.map(x => `<div class="item"><p><b>${CARD[x.k].name}</b> ${x.kind === 'missing' ? 'isn’t built yet.' : 'isn’t connected to anything.'}</p>${x.kind === 'missing' && s.building ? `<p class="busy">Your agent is working on this</p><ul class="log">${s.log.map(t => `<li>${t}</li>`).join('')}</ul>` : `<div class="acts">${b('show', x.k, 'Show')}</div>`}</div>`).join('')}</section>` : '')
-      + (states.length ? `<section class="group"><h3>States people can end up in</h3>${states.map(x => `<div class="item"><button type="button" class="link" data-do="show" data-v="${CARD[x.k].of}">${CARD[CARD[x.k].of].name}</button><div class="state"><span>${CARD[x.k].story.split(':')[1]}<small>has a story, but isn’t in this journey</small></span>${b('extra', x.k, 'Add it')}</div></div>`).join('')}</section>` : '');
+    const g = gaps(), item = (k, name, why, act) => `<div class="item"><span class="tile" style="--c:${HUE[k]}">${ic(GLYPH[k])}</span><p>${name}<small>${why}</small></p>${act}</div>`;
+    if (!onCanvas().length) return '<p class="hint">Add a few screens first.</p>';
+    if (!g.length) return `<p class="yes-line">${ic('check')}Nothing is missing</p>`;
+    return g.map(({ k, kind }) => kind === 'missing' && s.building ? `${item(k, CARD[k].name, 'Claude Code is building it', '')}<ul class="log">${s.log.map(t => `<li>${t}</li>`).join('')}</ul>`
+      : kind === 'unused' ? item(k, CARD[k].name, 'Not in this journey', b('extra', k, 'Add')) : item(k, CARD[k].name, kind === 'missing' ? 'Not built yet' : 'Not connected', b('show', k, 'Show'))).join('');
   }],
-  comments: ['Comments', () => (s.draft ? `<div class="thread-card" data-on><p class="who"><b>${CARD[s.draft.k].name}</b></p>${write('new', 'What should change here?', 'Comment')}</div>` : '')
+  comments: ['Comments', () => (s.draft ? `<div class="thread-card"><p class="who"><b>${CARD[s.draft.k].name}</b></p>${write('new', 'What should change here?', 'Comment')}</div>` : '')
     + s.notes.filter(n => !n.done).map(thread).join('') + (!open() && !s.draft ? `<p class="hint">${s.notes.length ? 'Every comment is resolved.' : 'No comments yet.'}</p>` : '')
-    + (s.draft ? '' : `<div class="ending">${b('ask', '', 'Comment on a screen')}<p class="hint">In the addon you’re signed with your name from git.</p></div>`) + s.notes.filter(n => n.done).map(thread).join('')],
+    + (s.draft ? '' : `<div>${b('ask', '', 'Comment on a screen')}</div>`) + s.notes.filter(n => n.done).map(thread).join('')],
   approval: ['Approval', () => {
     const st = status(), miss = gaps().filter(x => x.kind === 'missing').length, left = [miss && '1 screen isn’t built', open() && `${open()} comment${open() > 1 ? 's are' : ' is'} open`].filter(Boolean).join(' and ');
-    return `<p class="hint">An approval covers the screens and connections as they are right now. If the code behind a screen changes later, it shows here as out of date.</p>`
-      + (st ? `<div class="signed">${who('You', 'just now')}${st === 'yes' ? `<p class="yes-line">${ic('check')}Approved, and nothing has changed since</p>` : '<p class="warn">Out of date</p><p>The journey changed after you approved it.</p>'}<div class="acts">${b('takeback', '', 'Take back approval', '')}</div></div>` : '<p class="hint">Nobody has approved this journey yet.</p>')
-      + (st === 'yes' ? '' : `<div class="ending">${left ? `<p class="warn">${left}.</p>` : ''}${b('approve', '', st ? 'Approve again' : 'Approve this journey', 'go')}<p class="hint">Signed as you. It’s saved in the journey file, next to your code.</p></div>`);
+    if (st === 'yes') return `<p class="yes-line">${ic('check')}Approved by you</p><div>${b('takeback', '', 'Take back')}</div>`;
+    return `<p class="${st || left ? 'warn' : 'hint'}">${st ? 'The journey changed after you approved it.' : left ? `${left}.` : 'Nothing is missing.'}</p><div>${b('approve', '', st ? 'Approve again' : 'Approve this journey', 'go')}</div>`;
   }],
-  agents: ['AI agents', () => `<p class="hint">Connect the AI agent you already use. It can draft journeys, find missing screens and work through comments. It can’t approve.</p><section class="group"><h3>Then ask it</h3>
-    <div class="item"><p>Which screens are missing from this journey?</p><div class="acts">${b('try', 'fix', 'Try it')}</div></div><div class="item"><p>Build the missing screen, then put it on the canvas.</p><div class="acts">${b('try', 'build', 'Try it')}</div></div></section>`]
+  agents: ['AI agents', () => [['Codex', 'fix', 'Find the missing screens'], ['Claude Code', 'build', 'Build the missing screen'], ['Gemini CLI', 'reply', 'Answer the open comment']]
+    .map(([name, v, text]) => `<button type="button" class="prompt" data-do="try" data-v="${v}">${face(name)}<span>${name}<small>${text}</small></span></button>`).join('')]
 };
 function thread(n) {
-  return `<article class="thread-card" ${n.id === s.active ? 'data-on' : ''} ${n.done ? 'data-done' : ''}><button type="button" class="where" data-do="note" data-v="${n.id}"><span class="num">${n.done ? ic('check') : n.id}</span>${CARD[n.k].name}</button>${who(n.by, n.at)}<p>${esc(n.text)}</p>`
-    + n.replies.map(r => `<div class="reply">${who(r.by, r.at)}<p>${esc(r.text)}</p></div>`).join('')
-    + (n.done ? `<p class="hint">Resolved by You, just now</p><div class="acts">${b('reopen', n.id, 'Open again')}</div>` : write(n.id, 'Reply', 'Reply', true) + `<div class="acts">${b('resolve', n.id, 'Resolve', '')}${b('remove', n.id, 'Delete', '')}</div>`) + '</article>';
+  const line = (r, more = '') => `<p class="who">${face(r.by)}<b>${esc(r.by)}</b>${more}<time>${r.at}</time></p><p>${esc(r.text)}</p>`;
+  return `<article class="thread-card" ${n.id === s.active ? 'data-on' : ''} ${n.done ? 'data-done' : ''}><button type="button" class="num" data-do="note" data-v="${n.id}" aria-label="Show comment ${n.id} on ${CARD[n.k].name}">${n.done ? ic('check') : n.id}</button>${line(n, `<span>on ${CARD[n.k].name}</span>`)}`
+    + n.replies.map(r => line(r)).join('')
+    + (n.done ? `<div class="acts">${b('reopen', n.id, 'Open again', 'quiet')}</div>` : write(n.id, 'Reply', 'Reply', true) + `<div class="acts">${b('resolve', n.id, 'Resolve', 'quiet')}${b('remove', n.id, 'Delete', 'quiet')}</div>`) + '</article>';
 }
 function side() {
   const p = PANEL[s.panel]; panel.hidden = !p;
@@ -248,8 +249,8 @@ function guide() {
     : s.step === 0 ? s.out.size ? ['Single screens. Nothing shows how they join up.', 'Put them on the canvas', () => { front(); JC.placeAll(); }]
       : s.linked ? ['Four screens, one journey. It’s saved as a file in your repo.', 'Next: check it', () => go(1)]
       : [hover ? 'You’re holding the line. Touch Cart with it.' : 'Press the dot on Snack to connect it to Cart.', 'Connect it for me', link]
-    : s.step === 1 ? s.building ? ['Your agent is building it from parts you already have.', 'Building it', null]
-      : s.built ? ['Found and fixed before anyone tested it.', 'Next: get it approved', () => go(2)] : ['A snack can sell out, but nobody has built that screen.', 'Let your agent build it', build]
+    : s.step === 1 ? s.building ? ['Claude Code is building it from parts you already have.', 'Building it', null]
+      : s.built ? ['Found and fixed before anyone tested it.', 'Next: get it approved', () => go(2)] : ['A snack can sell out, but nobody has built that screen.', 'Let an agent build it', build]
     : status() === 'yes' ? ['Signed off. Everyone can see what was agreed.', 'Start again', reset]
       : s.panel === 'approval' ? ['Now you’re the reviewer. Happy with the journey?', 'Approve it for me', approve] : ['Now you’re the reviewer. Press any screen to comment on it.', 'Review and approve', () => { s.panel = 'approval'; s.asking = false; s.draft = null; render(); if (stacked()) reveal(panel); }];
   if ($('say').textContent !== say) $('say').textContent = say;
@@ -326,9 +327,12 @@ async function build() {
   used = ''; s.building = false; s.built = true; opened.add('Sold out'); answer(); render(); pulse('soldout', 'land');
 }
 function endBuild() { job++; s.building = false; used = ''; }
-/* Tom asks when the journey is checked. Ana answers once the screen is there. */
+/* Tom asks when the journey is checked. Another agent answers once the screen is there, or when it is asked to. */
 function ask() { if (!s.notes.length) s.notes.push({ id: ++count, k: 'snack', x: 72, y: 86, by: 'Tom', at: '1 d ago', text: 'What happens if it’s sold out?', replies: [] }); }
-function answer() { const n = s.notes.find(x => x.id === 1); if (n && !n.replies.length) n.replies.push({ by: 'Ana, designer', at: 'just now', text: 'I’ve added a screen for that, under Snack.' }); }
+function answer(n = s.notes.find(x => x.id === 1 && !x.done)) {
+  const text = n?.id !== 1 ? 'I’ll take this one.' : s.built ? 'There’s a Sold out screen now, under Snack.' : 'Nobody has built that screen yet.';
+  if (!n || n.replies.some(r => r.text === text)) return false; n.replies.push({ by: 'Gemini CLI', at: 'just now', text }); return true;
+}
 
 /* ---------- Comments ---------- */
 function pin(k, x, y) { s.draft = { k, x, y }; s.asking = false; s.active = 0; s.panel = 'comments'; render(); $('w-new').focus({ preventScroll: true }); if (stacked()) reveal(panel); }
@@ -405,7 +409,7 @@ const act = {
   ask() { if (s.trail) stopPlay(); s.asking = !s.asking; s.draft = null; letGo(); render(); if (s.asking) reveal(node.snack); },
   cancel() { s.draft = null; render(); }, resolve(v) { s.notes.find(n => n.id === +v).done = true; render(); }, reopen(v) { s.notes.find(n => n.id === +v).done = false; render(); }, remove(v) { s.notes = s.notes.filter(n => n.id !== +v); render(); },
   approve, takeback() { s.approved = ''; render(); },
-  try(v) { if (v === 'fix') { s.panel = 'fix'; return render(); } if (s.built) return toast('It’s built already. Sold out is on the canvas, under Snack.'); if (s.step !== 1) go(1); build(); },
+  try(v) { if (v === 'fix') { s.panel = 'fix'; return render(); } if (v === 'reply') { const left = s.notes.filter(n => !n.done); s.panel = 'comments'; s.draft = null; if (!left.some(n => answer(n))) toast(left.length ? 'Gemini CLI has answered already.' : 'No comment is open.'); return render(); } if (s.built) return toast('It’s built already. Sold out is on the canvas, under Snack.'); if (s.step !== 1) go(1); build(); },
   tidy() { home(); draw(); onCanvas().forEach(k => pulse(k, 'land')); }
 };
 sb.addEventListener('click', e => { const x = e.target.closest('[data-do]'); if (x) act[x.dataset.do](x.dataset.v, x); });

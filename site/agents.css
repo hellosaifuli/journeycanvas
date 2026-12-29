@@ -99,7 +99,8 @@
 #crew .crew-foot>p{font-size:18px;line-height:1.500;color:#c9e4da}
 #crew h4{font:600 17px/1.300 var(--body)}
 #crew .crew-foot ul{display:flex;flex-wrap:wrap;gap:9px;padding:0;margin-top:12px;list-style:none}
-#crew .crew-foot li{padding:9px 16px 10px;border-radius:12px;background:#1d5348;color:#fff;font:500 15.500px/1.200 var(--body)}
+#crew .crew-foot li{display:flex;align-items:center;gap:10px;padding:5px 16px 5px 5px;border-radius:13px;background:#1d5348;color:#fff;font:500 15.500px/1.200 var(--body)}
+#crew .crew-foot li img{box-sizing:content-box;flex:none;width:20px;height:20px;padding:6px;border-radius:9px;background:#fff}
 
 @container crew (max-width:1120px){#crew .crew-panel{grid-template-columns:minmax(0,1fr) 330px}#crew h3{font-size:34px}#crew .crew-row{gap:13px;padding-inline:18px}}
 

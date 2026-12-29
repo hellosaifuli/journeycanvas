@@ -23,8 +23,8 @@ const AGENTS = [
   { id: 'codex', name: 'Codex', icon: 'look', taps: [4.65], log: [[0, 'Looking for missing screens'], [4.2, 'Adding a Sold out card'], [5.8, 'Found the missing screen', 1]] },
   { id: 'gemini', name: 'Gemini CLI', icon: 'talk', taps: [1.75, 5.95, 8.95], log: [[0, 'Reading the comments'], [1.8, 'Took the comment on Snack'], [3.4, 'Reading the Snack code'], [5.2, 'Building the Sold out screen'], [9, 'Replied and resolved it', 1]] }
 ];
-/* The names the addon uses for the agents it supports (src/agents.ts) */
-const WORKS = ['Claude Code', 'Cursor (now Grok Build)', 'VS Code (Copilot)', 'Codex CLI', 'Gemini CLI', 'Antigravity CLI', 'Windsurf (now Devin Desktop)'];
+/* The names the addon uses for the agents it supports (src/agents.ts), each with its picture in icons/ */
+const WORKS = { 'Claude Code': 'claude-code', 'Cursor (now Grok Build)': 'cursor', 'VS Code (Copilot)': 'copilot', 'Codex CLI': 'codex', 'Gemini CLI': 'gemini-cli', 'Antigravity CLI': 'antigravity', 'Windsurf (now Devin Desktop)': 'windsurf' };
 
 /* ---------- The page ---------- */
 const card = (id, name, file) => `<div class="crew-card crew-${id}"><b>${name}<i class="crew-ok">${G.tick}</i></b><div class="crew-face">${id === 'sold' ? '<span class="crew-none"><i>?</i>No screen yet</span>' : ''}<img src="demo/${file}.webp" width="468" height="832" alt="" draggable="false"></div></div>`;
@@ -45,7 +45,7 @@ root.innerHTML = `<div class="crew-panel">
 </div>
 <div class="crew-foot">
   <p>They stay out of each other’s way. An agent takes a comment before it works on it, so the others leave that one alone. Every reply is signed with the agent’s name.</p>
-  <div><h4 id="crew-works">Works with</h4><ul aria-labelledby="crew-works">${WORKS.map(n => `<li>${n}</li>`).join('')}</ul></div>
+  <div><h4 id="crew-works">Works with</h4><ul aria-labelledby="crew-works">${Object.entries(WORKS).map(([n, file]) => `<li><img src="icons/${file}.svg" width="20" height="20" alt="">${n}</li>`).join('')}</ul></div>
 </div>`;
 
 const one = q => root.querySelector(q), stage = one('.crew-stage'), lens = one('.crew-lens'), shot = one('.crew-sold img'), soldFace = one('.crew-sold .crew-face');

@@ -1,3 +1,7 @@
+Portrait
+--------
+saiful.webp is the portrait from https://www.hellosaiful.com/about/.
+
 Demo screens
 ------------
 Screens of the sample app in this repo (example/), one picture for each story, 468 x 832.
@@ -15,3 +19,8 @@ Icons
 -----
 The icons inside the demo window come from @storybook/icons (MIT License):
 https://github.com/storybookjs/icons
+
+Agent icons
+-----------
+From Lobe Icons, https://github.com/lobehub/lobe-icons, MIT License.
+Each name and icon belongs to its owner. They show which tools the addon works with.
