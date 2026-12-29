@@ -22,6 +22,12 @@ const LINK = [                                     // hit: where the button is o
   { id: 'nx', from: 'snack', to: 'soldout' }, { id: 'hl', from: 'home', to: 'loading' }, { id: 'ce', from: 'cart', to: 'empty' }
 ];
 const node = Object.fromEntries(Object.keys(CARD).map(k => [k, $('n-' + k)]));
+/* Each screen has its own colour and icon: on the canvas, in the sidebar, and on the line that leads to it */
+const HUE = { home: '#ec4f8b', search: '#0e9a94', snack: '#f0701f', cart: '#1f9d6b', soldout: '#e0401c', loading: '#3f7fe8', empty: '#8a56ea' };
+const GLYPH = { home: 'home', search: 'search', snack: 'snack', cart: 'cart', soldout: 'alert', loading: 'sync', empty: 'cart' };
+Object.entries(node).forEach(([k, n]) => { n.style.setProperty('--c', HUE[k]); n.querySelector('.name').insertAdjacentHTML('afterbegin', `<span class="tile">${ic(GLYPH[k])}</span>`); });
+const PART = { Button: '#8a56ea', 'Snack card': '#f0701f', Filter: '#3f7fe8', Quantity: '#b58a00' };
+const hueOf = id => { const c = id.split(':')[0]; return PART[c] || HUE[cardOf(id)] || HUE[{ Home: 'home', Search: 'search', Snack: 'snack', Cart: 'cart', 'Sold out': 'soldout' }[c]]; };
 const cardOf = story => Object.keys(CARD).find(k => CARD[k].story === story);
 const tag = story => (story.match(/Loading|Empty/) || [''])[0].toLowerCase();
 
@@ -35,7 +41,7 @@ const stories = () => TREE.flatMap(([group, comps]) => comps.filter(([c]) => c !
 const small = () => innerWidth <= 640;
 
 /* ---------- Lines: the addon's routes (src/page/geometry.ts), right angles with round corners ---------- */
-const NAME = 21;                                   // room above a card for its name
+const NAME = 28;                                   // room above a card for its name
 /* Layout position plus any drag. Not getBoundingClientRect, which moves while a screen animates in. */
 const box = n => { const l = n.offsetLeft + n.dx, t = n.offsetTop + n.dy, w = n.offsetWidth, h = n.offsetHeight; return { l, t, r: l + w, b: t + h, x: l + w / 2, y: t + h / 2 }; };
 function rounded(p, radius = 12) {
@@ -62,7 +68,7 @@ function draw() {
   const at = {};
   wires.innerHTML = links().filter(l => !(small() && l.id === 'hl')).map(l => {
     const r = route(box(node[l.from]), box(node[l.to])); at[l.id] = r.label;
-    return `<path data-w="${l.id}" d="${r.d}"/><path class="tip-end" d="${r.down ? 'M-5-7L0 0 5-7' : 'M-7-5L0 0-7 5'}" transform="translate(${r.end})"/>`;
+    return `<path data-w="${l.id}" style="--c:${HUE[l.to]}" d="${r.d}"/><path class="tip-end" style="--c:${HUE[l.to]}" d="${r.down ? 'M-5-7L0 0 5-7' : 'M-7-5L0 0-7 5'}" transform="translate(${r.end})"/>`;
   }).join('');
   const w = fresh && wires.querySelector(`[data-w=${fresh}]`);
   if (w) { w.style.setProperty('--len', w.getTotalLength()); w.classList.add('draw'); fresh = ''; }
@@ -88,7 +94,7 @@ const status = () => !s.approved ? '' : s.approved === print() ? 'yes' : 'stale'
 
 /* ---------- The bar ---------- */
 function bar() {
-  const b = (name, icon, text, n = 0, cls = '') => `<button type="button" class="b ${cls}" data-do="panel" data-v="${name}" aria-pressed="${s.panel === name}" title="${text}">${ic(icon)}<span class="t">${text}</span>${n ? `<span class="count">${n}</span>` : ''}</button>`;
+  const b = (name, icon, text, n = 0, cls = '') => `<button type="button" class="b ${cls}" data-do="panel" data-v="${name}" aria-pressed="${s.panel === name}" title="${text}"><span class="tile">${ic(icon)}</span><span class="t">${text}</span>${n ? `<span class="count">${n}</span>` : ''}</button>`;
   const st = status(), html = `<div class="top-in"><button type="button" class="b switch" data-do="journeys" aria-haspopup="dialog"><span>Order a snack</span>${ic('down')}</button>`
     + b('add', 'add', 'Add screens') + b('fix', 'alert', 'Missing', gaps().length) + b('comments', 'comment', 'Comments', open()) + b('approval', 'passed', st === 'yes' ? 'Approved' : st ? 'Out of date' : 'Approval', 0, st) + b('agents', 'bolt', 'AI agents')
     + (s.trail ? '' : `<button type="button" class="b go" id="play" data-do="play" title="Play">${ic('play')}<span class="t">Play</span></button>`) + '</div>';
@@ -109,7 +115,7 @@ const write = (id, label, send, small) => `<form class="write${small ? ' small' 
 const PANEL = {
   add: ['Add screens', () => `<label class="search">${ic('search')}<input id="p-find" type="search" placeholder="Find a story" aria-label="Find a story" autocomplete="off"></label><p class="hint">Press a story to add it, or drag it onto the canvas.</p>`
     + stories().map(([group, comp, list]) => `<section class="group" data-t="${group} ${comp}"><h3><small>${group}</small>${comp}</h3>${list.map(st => { const id = `${comp}:${st}`, k = cardOf(id), t = tag(st);
-      return `<button type="button" class="pick tagged" data-do="story" data-v="${id}">${st}${t ? `<i>${t}</i>` : ''}${k && on(k) ? '<em>Added</em>' : ''}</button>`; }).join('')}</section>`).join('') + '<p class="nothing" id="p-none" hidden>No story matches that name.</p>'],
+      return `<button type="button" class="pick tagged" style="--c:${hueOf(id)}" data-do="story" data-v="${id}"><span class="tile">${ic(k ? GLYPH[k] : 'component')}</span>${st}${t ? `<i>${t}</i>` : ''}${k && on(k) ? '<em>Added</em>' : ''}</button>`; }).join('')}</section>`).join('') + '<p class="nothing" id="p-none" hidden>No story matches that name.</p>'],
   fix: ['What’s missing', () => {
     const g = gaps(), screens = g.filter(x => x.kind !== 'unused'), states = g.filter(x => x.kind === 'unused');
     if (!onCanvas().length) return '<p class="hint">Add a few screens first. Then this list shows what the journey is missing.</p>';
@@ -159,7 +165,7 @@ function rows() {
 }
 function side2() {
   const list = rows(), at = document.activeElement?.closest?.('.row'); if (!list.some(r => r.id === cur)) cur = list[0]?.id;
-  const html = list.map(r => `<div class="row${r.id === used ? ' used' : ''}" role="treeitem" data-id="${r.id}" aria-level="${r.level}" ${r.level < 3 ? `aria-expanded="${r.open}"` : ''} aria-selected="${r.id === s.sel}" tabindex="${r.id === cur ? 0 : -1}">${r.level < 3 ? ic('right').replace('"ic"', '"ic turn"') : ''}${r.level > 1 ? ic(r.level === 2 ? 'component' : 'story').replace('"ic"', '"ic kind"') : ''}<span>${r.text}</span></div>`).join('') || '<p class="nothing"><b>No components found</b>Find components by name or path.</p>';
+  const html = list.map(r => `<div class="row${r.id === used ? ' used' : ''}" role="treeitem" ${r.level > 1 ? `style="--c:${hueOf(r.id)}"` : ''} data-id="${r.id}" aria-level="${r.level}" ${r.level < 3 ? `aria-expanded="${r.open}"` : ''} aria-selected="${r.id === s.sel}" tabindex="${r.id === cur ? 0 : -1}">${r.level < 3 ? ic('right').replace('"ic"', '"ic turn"') : ''}${r.level > 1 ? `<span class="${r.level === 2 ? 'tile kind' : 'kind'}">${ic(r.level === 2 ? 'component' : 'story')}</span>` : ''}<span>${r.text}</span></div>`).join('') || '<p class="nothing"><b>No components found</b>Find components by name or path.</p>';
   if (tree.html === html) return; tree.html = html; const y = tree.scrollTop; tree.innerHTML = html; tree.scrollTop = y; if (at) rowOf(cur)?.focus({ preventScroll: true });
 }
 const rowOf = id => [...tree.children].find(r => r.dataset.id === id);
@@ -228,7 +234,7 @@ function render() {
   node.soldout.setAttribute('aria-label', s.built ? 'Sold out: a message and a button to see similar snacks' : 'Sold out: not built yet');
   $('start').hidden = onCanvas().length > 0; port.hidden = s.linked || !on('snack') || !on('cart') || s.asking;
   canvas.classList.toggle('asking', s.asking); $('tip').hidden = !s.asking; $('tools').hidden = s.asking || !!s.trail; $('commenting').setAttribute('aria-pressed', s.asking); canvas.inert = !!s.trail;
-  const html = links().filter(l => s.labels[l.id]).map(l => `<button type="button" class="pill" data-do="label" data-v="${l.id}" aria-label="${CARD[l.from].name} to ${CARD[l.to].name}: ${esc(s.labels[l.id])}">${esc(s.labels[l.id])}</button>`).join('')
+  const html = links().filter(l => s.labels[l.id]).map(l => `<button type="button" class="pill" style="--c:${HUE[l.to]}" data-do="label" data-v="${l.id}" aria-label="${CARD[l.from].name} to ${CARD[l.to].name}: ${esc(s.labels[l.id])}">${esc(s.labels[l.id])}</button>`).join('')
     + s.notes.filter(n => !n.done).map(n => `<button type="button" class="pin" data-do="note" data-v="${n.id}" data-k="${n.k}" data-x="${n.x}" data-y="${n.y}" ${n.id === s.active ? 'data-on' : ''} aria-label="Comment ${n.id} on ${CARD[n.k].name}">${n.id}</button>`).join('')
     + (s.draft ? `<span class="pin fresh" data-k="${s.draft.k}" data-x="${s.draft.x}" data-y="${s.draft.y}"></span>` : '');
   swap(marks, html); bar(); side(); side2(); draw(); guide();
@@ -241,7 +247,7 @@ function guide() {
   const [say, label, act] = s.trail ? [way ? `Press ${s.labels[way.id]} on the screen to move on.` : !s.linked && last === 'snack' ? 'This path stops at Snack. Nothing connects it to Cart yet.' : 'That’s the whole path, as a user would walk it.', 'Back to the canvas', stopPlay]
     : s.step === 0 ? s.out.size ? ['Single screens. Nothing shows how they join up.', 'Put them on the canvas', () => { front(); JC.placeAll(); }]
       : s.linked ? ['Four screens, one journey. It’s saved as a file in your repo.', 'Next: check it', () => go(1)]
-      : [hover ? 'You’re holding the red line. Touch Cart with it.' : 'Press the red dot on Snack to connect it to Cart.', 'Connect it for me', link]
+      : [hover ? 'You’re holding the line. Touch Cart with it.' : 'Press the dot on Snack to connect it to Cart.', 'Connect it for me', link]
     : s.step === 1 ? s.building ? ['Your agent is building it from parts you already have.', 'Building it', null]
       : s.built ? ['Found and fixed before anyone tested it.', 'Next: get it approved', () => go(2)] : ['A snack can sell out, but nobody has built that screen.', 'Let your agent build it', build]
     : status() === 'yes' ? ['Signed off. Everyone can see what was agreed.', 'Start again', reset]

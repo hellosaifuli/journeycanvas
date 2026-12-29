@@ -1,21 +1,15 @@
-/* Hero: four loose screens lie around the headline. Throw them at the canvas and they become a journey. */
+/* Hero: four loose screens lie between A and B. Throw them at the canvas and they become a journey. */
 (() => {
-  const { $, s, node, still, seen, render } = JC, hero = document.querySelector('.ha'), layer = $('loose'), fan = hero.querySelector('.fan');
+  const { $, s, node, still, seen, render } = JC, hero = document.querySelector('.ha'), layer = $('loose'), fan = hero.querySelector('.fan'), ab = $('ab'), way = $('way');
   const order = ['home', 'search', 'snack', 'cart'], cards = {};
   const HEAD = 28;                                       // the name strip on top of a loose screen
   let on = false, idle = 0, flying = false;
 
-  const wide = () => innerWidth >= 1180;
   const at = el => { const h = hero.getBoundingClientRect(), r = el.getBoundingClientRect(); return { x: r.left - h.left, y: r.top - h.top, w: r.width, h: r.height }; };
-  function rest(k, i) {                                 // where a loose screen lies: beside the headline, or fanned out under it
-    const w = node[k].offsetWidth, h = node[k].offsetHeight + HEAD, H = hero.clientWidth;
-    if (wide()) {
-      const gutter = (H - 720) / 2, top = 18, end = at($('demo')).y - 22, f = Math.min(1.3, gutter * .4 / w, (end - top) / h / 1.76), left = i % 2 === 0, low = i > 1;
-      const cx = gutter * (low ? .64 : .4), y = low ? end - h * f : top;
-      return { x: (left ? cx : H - cx) - w / 2, y: y - h * (1 - f) / 2, r: [-8, 7, 6, -6][i], f };
-    }
-    const b = at(fan), f = Math.min(1.1, b.h * .9 / h, H * .24 / w), gap = Math.min(w * f * .92, (H - 40 - w * f) / 3);
-    return { x: H / 2 + (i - 1.5) * gap - w / 2, y: b.y + b.h / 2 - h / 2 + [6, -5, -5, 6][i], r: [-9, -3, 4, 10][i], f };
+  function rest(k, i) {                                 // where a loose screen lies: scattered along the way from A to B
+    const w = node[k].offsetWidth, h = node[k].offsetHeight + HEAD, b = at(fan), low = i % 2;
+    const f = Math.min(1.25, b.h * .74 / h, b.w * .3 / w), step = (b.w - w * f) / 3;
+    return { x: b.x + w * f / 2 + i * step - w / 2, y: (low ? b.y + b.h - h * f / 2 : b.y + h * f / 2) - h / 2, r: [-9, 6, -5, 9][i], f };
   }
   function lay() {
     if (!on) return;
@@ -48,13 +42,7 @@
     await Promise.all(order.filter(k => cards[k]).map((k, i) => fly(k, i * 230)));
     flying = false;
   }
-  function tidy() {                                     // the pile is used up, so its space closes
-    clearTimeout(idle); const r = fan.getBoundingClientRect(), next = () => hero.getBoundingClientRect().bottom, was = next(); if (!r.height) return;
-    if (r.bottom > 70) return fan.classList.add('gone');
-    const root = document.documentElement; root.style.overflowAnchor = 'none'; fan.style.transition = 'none'; fan.classList.add('gone');
-    scrollBy({ top: next() - was, behavior: 'instant' });   // keep what the reader is looking at where it is
-    requestAnimationFrame(() => { root.style.overflowAnchor = ''; fan.style.transition = ''; });
-  }
+  const tidy = () => { clearTimeout(idle); ab.classList.add('joined'); };   // every screen is on the canvas: A now reaches B
 
   function make(k) {
     const c = document.createElement('div'), img = node[k].querySelector('img').cloneNode();
@@ -86,7 +74,19 @@
   });
   new ResizeObserver(lay).observe(hero); document.fonts?.ready.then(lay);
 
-  if (still) return void fan.classList.add('gone');        // no flights: the screens are already in place
+  /* A on the left, B on the right, and the way between them */
+  JC.letters($('ab-letters'), (w, h) => {
+    const c = $('ab-letters').getContext('2d'), size = Math.min(h / .74, w * .4); c.font = `900 ${size}px "DM Sans",system-ui,sans-serif`;
+    const a = c.measureText('A').width, b = c.measureText('B').width, pad = Math.min(w * .035, 60), y = size * .72;
+    const l = pad + a * .86, r = w - pad - b * .97, mid = size * .36, k = (r - l) / 4, up = size * .2;
+    const d = `M${l} ${mid + up}C${l + k} ${mid + up * 2} ${l + k * .8} ${mid - up * 1.4} ${l + k * 2} ${mid}S${r - k * .9} ${mid + up * 1.5} ${r - 22} ${mid}`;
+    way.querySelectorAll('.dash,.full-line').forEach(p => p.setAttribute('d', d)); const p = way.querySelector('.full-line'); p.style.setProperty('--len', p.getTotalLength());
+const len = p.getTotalLength(), e = p.getPointAtLength(len), q = p.getPointAtLength(len - 14), t = Math.atan2(e.y - q.y, e.x - q.x), wing = Math.max(12, size * .075), arm = s => `${e.x - Math.cos(t + s) * wing} ${e.y - Math.sin(t + s) * wing}`;
+    way.querySelector('.tip-ab').setAttribute('d', `M${arm(.75)}L${e.x} ${e.y}L${arm(-.75)}`);
+    return [{ ch: 'A', x: pad, y, size }, { ch: 'B', x: w - pad - b, y, size }];
+  }, { seed: 5 });
+
+  if (still) return void ab.classList.add('joined');        // no flights: the screens are already in place
   on = true; s.out = new Set(order); render(); order.forEach(make); lay();
   Object.assign(JC, { placeAll: all, send: fly, land: k => { drop(k); JC.place(k); }, force: () => { s.out.clear(); order.forEach(drop); } });
   const auto = () => { idle = setTimeout(() => { if (!document.hidden && $('canvas').getBoundingClientRect().top < innerHeight - 160) all(); else auto(); }, 5200); };
