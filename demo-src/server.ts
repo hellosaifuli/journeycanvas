@@ -2,6 +2,7 @@
 import { applyPatch, emptyJourney, makeApproval, slugify } from 'addon/journey';
 import type { Journey, Patch, Size } from 'addon/journey';
 import { EVENT } from 'addon/protocol';
+import { cleanAddress } from 'addon/store';
 import type { AgentNote, Pointer } from 'addon/protocol';
 import { addons, read } from './manager-api';
 
@@ -57,7 +58,6 @@ on(EVENT.RESTORE, ({ ask, slug }) => { const j = removed.get(slug); if (j) tell(
 on(EVENT.APPROVE, ({ ask, slug, by = USER }) => { const j = known(slug); tell(slug, { ...j, approvals: [...j.approvals.filter((a) => a.by !== by), makeApproval(j, prints(), by)] }, ask); });
 on(EVENT.WITHDRAW, ({ ask, slug, by }) => { const j = known(slug); tell(slug, { ...j, approvals: j.approvals.filter((a) => a.by !== by) }, ask); });
 on(EVENT.SET_ONLINE, ({ ask, online: text = '' }) => {
-  const address = text.trim() && new URL(/^https?:/i.test(text.trim()) ? text.trim() : `https://${text.trim()}`);
-  online = address ? address.origin + address.pathname : undefined;
+  online = cleanAddress(text) || undefined;
   channel.emit(EVENT.ONLINE, { ask, online });
 });

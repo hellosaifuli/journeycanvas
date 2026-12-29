@@ -3,7 +3,7 @@
    ADDON=/path/to/another/checkout npm run build   uses the addon from there instead of this repo's src/. */
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,7 +18,7 @@ const made = await build({
   metafile: true,
   entryPoints: [join(here, 'main.tsx')], outfile: out, bundle: true, minify: true, format: 'iife', target: 'es2022', legalComments: 'none',
   jsx: 'transform', jsxFactory: 'createElement', jsxFragment: 'Fragment', inject: [join(addon, 'src/jsx.ts')],
-  define: { 'process.env.NODE_ENV': '"production"', ON_NPM: String(ON_NPM) },
+  define: { 'process.env.NODE_ENV': '"production"' },
   alias: { 'storybook/manager-api': join(here, 'manager-api.ts') },
   plugins: [{
     name: 'addon',
@@ -28,8 +28,10 @@ const made = await build({
       b.onResolve({ filter: /^(react|react-dom|@storybook\/icons)(\/|$)/ }, ({ path, pluginData, kind }) => (pluginData === 'here' ? undefined : b.resolve(path, { resolveDir: here, kind, pluginData: 'here' })));
       // The demo plays a Storybook on the visitor's own computer.
       b.onResolve({ filter: /\/where$/ }, () => ({ path: join(here, 'where.ts') }));
-      // The panel's list of agents goes through agents.ts here, which can leave the package's name out.
-      b.onResolve({ filter: /^\.\.\/agents$/ }, () => ({ path: join(here, 'agents.ts') }));
+      // server.ts borrows one function from the addon's file storage, and the rest of that file needs Node.
+      b.onLoad({ filter: /src\/store\.ts$/ }, ({ path }) => ({ loader: 'ts', contents: readFileSync(path, 'utf8').match(/export function cleanAddress[^]+?\n}\n/)[0] }));
+      // Leaves the package's name out of the file itself, not only out of what the panel shows.
+      if (!ON_NPM) b.onLoad({ filter: /src\/agents\.ts$/ }, ({ path }) => ({ loader: 'ts', contents: readFileSync(path, 'utf8').replaceAll('storybook-addon-journey-canvas', '(name shown once it’s on npm)') }));
     },
   }],
   banner: { js: `/* Journey Canvas demo. Built by demo-src/build.mjs from the addon's own code (src/page, commit ${commit}). Don't edit. With React (MIT) and Storybook's icons (MIT). */` },
