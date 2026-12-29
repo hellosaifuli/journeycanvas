@@ -268,6 +268,10 @@ const live = async () => {
   await expect('copy a link to the Storybook that is online', async () => await page.evaluate(() => navigator.clipboard.readText()) === 'https://ui.example.com/?path=/journeys/order-a-snack');
   await expect('the team gets the address too', () => JSON.parse(readFileSync(settings, 'utf8')).online === 'https://ui.example.com/');
   await shot('5-share');
+  await page.evaluate(() => navigator.clipboard.writeText(''));
+  await press('Copy link');
+  await expect('copy it again without changing the address', async () => (await page.evaluate(() => navigator.clipboard.readText())).startsWith('https://ui.example.com/'));
+  await page.waitForTimeout(5200); // A late complaint about the server would show up as an error in the page.
   await page.keyboard.press('Escape');
 
   console.log('Approving');
