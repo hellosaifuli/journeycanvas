@@ -27,7 +27,7 @@ All of it is free. Planned for later: share links with a password, for people wh
 npx storybook add storybook-addon-journey-canvas
 ```
 
-You need Storybook 10.6 or 11, and Node 20.19 or later. It's tested with React and Vite.
+You need Storybook 10.6 or 11, and Node 20.19 or later. On an older Storybook, run `npx storybook@latest upgrade` first. It's tested with React and Vite.
 
 To add it by hand, run `npm install -D storybook-addon-journey-canvas` and put it in `.storybook/main.ts`:
 

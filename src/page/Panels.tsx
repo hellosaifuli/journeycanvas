@@ -191,7 +191,7 @@ export function Approval({ journey: j, stories, prints, gaps, user, onName, read
           </p>
         </div>
       )))}
-      {!list.length && (left.length || readOnly ? null : <p className="jc-hint">Nothing is missing.</p>)}
+      {!list.length && (left.length || readOnly ? null : <p className="jc-hint">{j.screens.length ? 'Nothing is missing.' : 'Add a few screens first.'}</p>)}
       {!readOnly && !mine?.current && (
         <>
           {left.length > 0 && <p className={list.length ? 'jc-hint' : 'jc-warn'}>{left.join(' and ')}.</p>}
