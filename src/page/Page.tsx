@@ -47,6 +47,8 @@ export function Page() {
 
   useEffect(() => { setSelection(null); setCommenting(false); setPin(undefined); setActiveComment(undefined); setReplacing(undefined); }, [slug]);
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(undefined), toast.action ? 9000 : 6000); return () => clearTimeout(t); } }, [toast]);
+  // A message at the bottom would cover the buttons of the screen being played.
+  useEffect(() => { if (playing) setToast(undefined); }, [playing]);
   // Somebody else can remove what is selected here.
   useEffect(() => {
     if (!journey || !selection) return;
@@ -196,7 +198,7 @@ export function Page() {
                 : panel === 'add' ? <AddScreens stories={stories} journey={journey} replacing={replacing && journey.screens.some((s) => s.id === replacing) ? screenName(journey.screens.find((s) => s.id === replacing)!, stories) : undefined} onAdd={addStory} onDrag={drag.start} onMissing={() => canvas.current?.addMissing()} />
                   : panel === 'fix' ? <Fix gaps={gaps} journey={journey} stories={stories} readOnly={readOnly} onEdit={edit} onShow={show} onPickStory={pickStory} />
                     : panel === 'comments' ? <Comments journey={journey} stories={stories} user={data.user} readOnly={readOnly} active={activeComment} draftPin={pin} onActive={setActiveComment} onEdit={(p) => edit(p, { undoable: false })} onPosted={(id) => { setPin(undefined); setActiveComment(id); }} onCancel={() => setPin(undefined)} onStart={() => setCommenting(true)} onShow={show} />
-                      : <Approval journey={journey} stories={stories} prints={data.prints} gaps={gaps} user={data.user} readOnly={readOnly} onApprove={() => data.approve(slug!, data.user)} onWithdraw={(by) => { void data.withdraw(slug!, by).catch(() => {}); }} onShow={show} />}
+                      : <Approval journey={journey} stories={stories} prints={data.prints} gaps={gaps} user={data.user} readOnly={readOnly} onApprove={() => data.approve(slug!, data.user).then(() => setToast({ text: 'Approved. Commit the journey file to share it.' }))} onWithdraw={(by) => { void data.withdraw(slug!, by).catch(() => {}); }} onShow={show} />}
           </Panel>
         )}
 

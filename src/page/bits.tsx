@@ -75,19 +75,19 @@ export function when(iso: string, now = Date.now()): string {
 
 export const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
+export async function copyText(text: string) {
+  try { await navigator.clipboard.writeText(text); } catch {
+    // The clipboard API needs https or localhost, and teams do open Storybook over a local network address.
+    const box = Object.assign(document.createElement('textarea'), { value: text });
+    document.body.append(box);
+    box.select();
+    document.execCommand('copy');
+    box.remove();
+  }
+}
+
 export function Copy({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   useEffect(() => { if (done) { const t = setTimeout(() => setDone(false), 1800); return () => clearTimeout(t); } }, [done]);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(text); } catch {
-      // The clipboard API needs https or localhost, and teams do open Storybook over a local network address.
-      const box = Object.assign(document.createElement('textarea'), { value: text });
-      document.body.append(box);
-      box.select();
-      document.execCommand('copy');
-      box.remove();
-    }
-    setDone(true);
-  };
-  return <Button kind="line" onClick={copy}>{done ? 'Copied' : 'Copy'}</Button>;
+  return <Button kind="line" onClick={() => { void copyText(text); setDone(true); }}>{done ? 'Copied' : 'Copy'}</Button>;
 }

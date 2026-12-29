@@ -64,7 +64,8 @@ const middle = async (selector) => { const b = await page.locator(selector).firs
 const drag = async (from, to, before) => { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(from.x + 12, from.y + 12, { steps: 3 }); await page.mouse.move(to.x, to.y, { steps: 8 }); await before?.(); await page.mouse.up(); };
 const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 const press = (name) => button(name).first().click();
-const frame = () => page.frameLocator('.jc-device iframe');
+/** The screen being played, once a person could see it. */
+const frame = async () => { await page.locator('.jc-device iframe[data-shown]').waitFor(); return page.frameLocator('.jc-device iframe'); };
 
 const live = async () => {
   console.log('Finding it');
@@ -135,8 +136,15 @@ const live = async () => {
   await press(/^Missing/);
   await shot('3-missing');
   const count = journey().screens.length;
-  await page.getByRole('button', { name: 'Add it' }).first().click();
+  await page.locator('.jc-item').getByRole('button', { name: 'Add', exact: true }).first().click();
   await expect('add a state that has a story', () => journey().screens.length === count + 1 && journey().links.some((l) => l.to === journey().screens.at(-1).id));
+
+  await page.locator('.jc-item', { hasText: 'Not in this journey' }).first().hover();
+  await page.getByRole('button', { name: /isn’t needed$/ }).first().click();
+  await expect('mark a state as not needed', () => journey().screens.some((s) => s.skip?.length));
+  await press('States without a story');
+  await page.locator('.jc-idea[data-off]').getByRole('button', { name: 'Undo' }).click();
+  await expect('and change your mind', () => !journey().screens.some((s) => s.skip?.length));
 
   console.log('Commenting');
   await page.getByRole('button', { name: 'Show every screen' }).click();
@@ -157,6 +165,7 @@ const live = async () => {
   await shot('4-comments');
   await thread.getByRole('button', { name: 'Resolve' }).click();
   await expect('resolve', () => !!mine().done);
+  check('only the comment being read can be replied to', await page.locator('.jc-thread .jc-write').count() <= 1);
 
   console.log('Two people at once');
   const other = await open({ colorScheme: 'dark' });
@@ -173,22 +182,23 @@ const live = async () => {
   await press(/^Approval/);
   await press('Approve this journey');
   await expect('approve', () => journey().approvals.length === 1);
-  await expect('it shows as current', () => page.getByText('nothing has changed since').count());
+  await expect('it shows as current', () => page.locator('.jc-ok', { hasText: 'Approved by' }).count());
   await shot('5-approved');
   writeFileSync(cart, `${code}\n// changed by the browser test\n`);
   await expect('changing the code makes it out of date', () => page.getByRole('button', { name: 'Out of date' }).count(), 15_000);
-  await expect('and it names the screen that changed', () => page.locator('.jc-approval li', { hasText: 'Changed: Cart' }).count());
+  await expect('and it names the screen that changed', () => page.locator('.jc-changes .jc-chip', { hasText: 'Cart' }).count());
   await shot('6-out-of-date');
   writeFileSync(cart, code);
   await expect('putting the code back makes it current again', () => page.getByRole('button', { name: 'Approved' }).count(), 15_000);
-  await press('Take back approval');
+  await press('Take back');
   await expect('take the approval back', () => journey().approvals.length === 0);
 
   console.log('Playing');
   await press('Play');
-  await frame().getByRole('button', { name: 'Glazed donut' }).first().click();
+  await (await frame()).getByRole('button', { name: 'Glazed donut' }).first().click();
   await expect('pressing a real button moves on', () => page.url().includes('/play/snack'));
-  await frame().getByRole('button', { name: 'Add to cart' }).click();
+  await page.locator('.jc-device iframe[title="Snack"]').waitFor();
+  await (await frame()).getByRole('button', { name: 'Add to cart' }).click();
   await expect('and again', () => page.url().includes('/play/cart'));
   await shot('7-play');
   await page.goBack();
@@ -220,7 +230,7 @@ const viewOnly = async () => {
   await press(/^Comments/);
   check('comments can be read', await page.locator('.jc-thread').count() === 2 && !await page.locator('.jc-write').count());
   await press('Play');
-  await frame().getByRole('button', { name: 'Glazed donut' }).first().click();
+  await (await frame()).getByRole('button', { name: 'Glazed donut' }).first().click();
   await expect('it plays', () => page.url().includes('/play/snack'));
 };
 

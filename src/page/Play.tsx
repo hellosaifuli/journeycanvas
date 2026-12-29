@@ -51,11 +51,13 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
   /* Pressing a real button moves on when its text is on one of the lines. */
   const latest = useRef({ exits, go });
   latest.current = { exits, go };
+  const wired = useRef<Document>(undefined);
   const wire = () => {
     setLoaded(screen?.id ?? '');
     let doc: Document | null | undefined;
     try { doc = frame.current?.contentDocument; } catch { /* another address: only the buttons below work */ }
-    if (!doc) return;
+    if (!doc || wired.current === doc) return;
+    wired.current = doc;
     doc.addEventListener('click', (e) => {
       const el = tappable(e.target);
       if (!el) return;
@@ -68,6 +70,15 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
     }, true);
     doc.addEventListener('keydown', (e) => { if (e.key === 'Escape') root.current?.focus(); });
   };
+  // A slow picture can hold up the load event for seconds, so a screen shows and works as soon as Storybook has drawn it.
+  useEffect(() => {
+    const look = setInterval(() => {
+      try { if (!frame.current?.contentDocument?.getElementById('storybook-root')?.childElementCount) return; } catch { /* the load event will do */ }
+      clearInterval(look);
+      if (frame.current) wire();
+    }, 50);
+    return () => clearInterval(look);
+  }, [screen?.id]);
   useEffect(() => { if (miss) { const t = setTimeout(() => setMiss(0), 700); return () => clearTimeout(t); } }, [miss]);
 
   const size = screen ? SIZES[sizeOf(j, screen)] : SIZES.desktop;
