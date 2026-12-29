@@ -1,0 +1,423 @@
+/**
+ * What a journey is, and everything you can work out from one.
+ * No Node and no React here: the canvas, the dev server and the agent server all share this file.
+ */
+
+export type Size = 'phone' | 'tablet' | 'desktop';
+export type State = 'loading' | 'empty' | 'error';
+
+export interface Screen {
+  id: string;
+  x: number;
+  y: number;
+  /** The story shown on this card, such as "screens-cart--default". */
+  story?: string;
+  /** Set instead of `story` when the screen still has to be built. Holds its name, such as "Sold out". */
+  missing?: string;
+  /** What the missing screen should do. */
+  note?: string;
+  /** Overrides the journey's screen size for this card. */
+  size?: Size;
+  /** States that somebody decided this screen does not need. */
+  skip?: State[];
+}
+
+export interface Link {
+  id: string;
+  from: string;
+  to: string;
+  /** What the person does to move on, such as "Add to cart". */
+  label?: string;
+}
+
+export interface Reply {
+  text: string;
+  by: string;
+  /** True when an AI agent wrote it. */
+  agent?: boolean;
+  at: string;
+}
+
+export interface Comment extends Reply {
+  id: string;
+  screen: string;
+  /** Where the pin sits on the screen, from 0 to 1. */
+  x: number;
+  y: number;
+  done?: { by: string; at: string; agent?: boolean };
+  /** An agent that is working on this comment, so that a second agent leaves it alone. */
+  taken?: { by: string; at: string };
+  replies?: Reply[];
+}
+
+export interface Approval {
+  by: string;
+  at: string;
+  /** Screen id to "story#fingerprint" at the moment of approval. */
+  screens: Record<string, string>;
+  /** "from>to>label" for every connection at the moment of approval. */
+  links: string[];
+}
+
+export interface Journey {
+  version: 1;
+  name: string;
+  size: Size;
+  screens: Screen[];
+  links: Link[];
+  comments: Comment[];
+  approvals: Approval[];
+}
+
+/** The part of Storybook's index that the addon needs. */
+export interface Story {
+  id: string;
+  title: string;
+  name: string;
+  importPath?: string;
+}
+export type Stories = Record<string, Story>;
+
+/** Story id to the fingerprint of the code behind it. */
+export type Prints = Record<string, string>;
+
+/**
+ * Every edit is a patch: the things to add or replace by id, and null for the things to remove.
+ * Patches touch only what changed, so two people or agents can edit one journey at the same time.
+ * Approvals are left out on purpose. They are written only by the dev server's approve message.
+ */
+export interface Patch {
+  name?: string;
+  size?: Size;
+  screens?: Record<string, Screen | null>;
+  links?: Record<string, Link | null>;
+  comments?: Record<string, Comment | null>;
+}
+
+export const SIZES: Record<Size, { label: string; width: number; height: number; card: { width: number; height: number } }> = {
+  phone: { label: 'Phone', width: 390, height: 844, card: { width: 200, height: 433 } },
+  tablet: { label: 'Tablet', width: 820, height: 1180, card: { width: 290, height: 417 } },
+  desktop: { label: 'Desktop', width: 1280, height: 800, card: { width: 460, height: 288 } },
+};
+
+export const STATES: Record<State, { label: string; match: RegExp }> = {
+  loading: { label: 'loading', match: /\b(loading|skeleton|pending|fetching|busy)\b/i },
+  empty: { label: 'empty', match: /\b(empty|blank|zero|no (results?|items?|data|orders?|matches))\b/i },
+  error: { label: 'error', match: /\b(error|errors|failed|failure|declined|invalid|offline|denied|unavailable)\b/i },
+};
+
+export const newId = () => Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+
+export const slugify = (name: string) =>
+  name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'journey';
+
+export const isSlug = (slug: unknown): slug is string => typeof slug === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && slug.length <= 80;
+
+export const emptyJourney = (name: string, size: Size = 'desktop'): Journey => ({ version: 1, name, size, screens: [], links: [], comments: [], approvals: [] });
+
+/* ---------- Reading and writing ---------- */
+
+const obj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
+const text = (v: unknown, max = 4000) => (typeof v === 'string' ? v.slice(0, max) : undefined);
+const num = (v: unknown, or = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : or);
+const tidy = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+const between = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const isSize = (v: unknown): v is Size => typeof v === 'string' && Object.hasOwn(SIZES, v);
+
+const readScreen = (v: any): Screen => {
+  if (!obj(v) || typeof v.id !== 'string' || !v.id) throw new Error('Every screen needs an "id".');
+  const story = text(v.story, 300) || undefined;
+  const missing = story ? undefined : text(v.missing, 200);
+  if (!story && !missing) throw new Error(`Screen "${v.id}" needs a "story", or a "missing" name if it isn't built yet.`);
+  const skip = Array.isArray(v.skip) ? v.skip.filter((s: unknown): s is State => typeof s === 'string' && Object.hasOwn(STATES, s)) : [];
+  return tidy({ id: v.id, x: Math.round(num(v.x)), y: Math.round(num(v.y)), story, missing, note: text(v.note) || undefined, size: isSize(v.size) ? v.size : undefined, skip: skip.length ? skip : undefined });
+};
+const readLink = (v: any): Link => {
+  if (!obj(v) || typeof v.from !== 'string' || typeof v.to !== 'string') throw new Error('Every link needs a "from" and a "to" screen id.');
+  return tidy({ id: text(v.id, 100) || newId(), from: v.from, to: v.to, label: text(v.label, 200) || undefined });
+};
+const readReply = (v: any): Reply => {
+  if (!obj(v) || typeof v.text !== 'string') throw new Error('Every comment and reply needs a "text".');
+  return tidy({ text: v.text.slice(0, 4000), by: text(v.by, 120) || 'Someone', agent: v.agent === true || undefined, at: text(v.at, 40) || new Date(0).toISOString() });
+};
+const readComment = (v: any): Comment => {
+  const base = readReply(v);
+  if (typeof v.id !== 'string' || typeof v.screen !== 'string') throw new Error('Every comment needs an "id" and a "screen".');
+  const mark = (m: any) => (obj(m) && typeof m.by === 'string' ? tidy({ by: m.by.slice(0, 120), at: text(m.at, 40) || base.at, agent: m.agent === true || undefined }) : undefined);
+  const replies = Array.isArray(v.replies) ? v.replies.map(readReply) : [];
+  return tidy({ id: v.id, screen: v.screen, x: between(num(v.x, 0.5), 0, 1), y: between(num(v.y, 0.5), 0, 1), ...base, done: mark(v.done), taken: mark(v.taken), replies: replies.length ? replies : undefined });
+};
+const readApproval = (v: any): Approval => {
+  if (!obj(v) || typeof v.by !== 'string') throw new Error('Every approval needs a "by".');
+  const screens = obj(v.screens) ? Object.fromEntries(Object.entries(v.screens).filter((e): e is [string, string] => typeof e[1] === 'string')) : {};
+  return { by: v.by.slice(0, 120), at: text(v.at, 40) || new Date(0).toISOString(), screens, links: Array.isArray(v.links) ? v.links.filter((l: unknown): l is string => typeof l === 'string') : [] };
+};
+
+const unique = <T extends { id: string }>(items: T[], what: string) => {
+  const seen = new Set<string>();
+  for (const { id } of items) {
+    if (seen.has(id)) throw new Error(`Two ${what} share the id "${id}".`);
+    seen.add(id);
+  }
+  return items;
+};
+const list = (v: unknown, what: string): unknown[] => {
+  if (v === undefined) return [];
+  if (!Array.isArray(v)) throw new Error(`"${what}" should be a list.`);
+  return v;
+};
+
+/** Drops connections and comments whose screen is gone. */
+const prune = (j: Journey): Journey => {
+  const ids = new Set(j.screens.map((s) => s.id));
+  return { ...j, links: j.links.filter((l) => ids.has(l.from) && ids.has(l.to) && l.from !== l.to), comments: j.comments.filter((c) => ids.has(c.screen)) };
+};
+
+/** Turns loose data into a journey, or throws an error that a person can act on. */
+export function readJourney(data: unknown): Journey {
+  if (!obj(data)) throw new Error('This file does not hold a journey.');
+  if (data.version !== undefined && data.version !== 1) throw new Error(`This journey was saved by a newer version of Journey Canvas (${data.version}). Update the addon to open it.`);
+  return prune({
+    version: 1,
+    name: text(data.name, 200)?.trim() || 'Untitled journey',
+    size: isSize(data.size) ? data.size : 'desktop',
+    screens: unique(list(data.screens, 'screens').map(readScreen), 'screens'),
+    links: unique(list(data.links, 'links').map(readLink), 'links'),
+    comments: unique(list(data.comments, 'comments').map(readComment), 'comments'),
+    approvals: list(data.approvals, 'approvals').map(readApproval),
+  });
+}
+
+export function parseJourney(source: string): Journey {
+  let data: unknown;
+  try { data = JSON.parse(source); } catch (e) { throw new Error(`This file isn't valid JSON. ${(e as Error).message}`); }
+  return readJourney(data);
+}
+
+/** One line per screen, connection and comment, so a pull request shows exactly what changed. */
+export function printJourney(j: Journey): string {
+  const rows = (items: unknown[]) => (items.length ? `[\n${items.map((i) => `    ${JSON.stringify(i)}`).join(',\n')}\n  ]` : '[]');
+  return `{
+  "version": 1,
+  "name": ${JSON.stringify(j.name)},
+  "size": ${JSON.stringify(j.size)},
+  "screens": ${rows(j.screens)},
+  "links": ${rows(j.links)},
+  "comments": ${rows(j.comments)},
+  "approvals": ${rows(j.approvals)}
+}
+`;
+}
+
+/* ---------- Editing ---------- */
+
+const patchList = <T extends { id: string }>(items: T[], changes: Record<string, T | null> | undefined, read: (v: unknown) => T): T[] => {
+  if (!changes) return items;
+  const left = new Map(Object.entries(changes));
+  const kept = items.flatMap((item) => {
+    if (!left.has(item.id)) return [item];
+    const next = left.get(item.id);
+    left.delete(item.id);
+    return next ? [read({ ...next, id: item.id })] : [];
+  });
+  return [...kept, ...[...left].flatMap(([id, v]) => (v ? [read({ ...v, id })] : []))];
+};
+
+export function applyPatch(j: Journey, patch: Patch): Journey {
+  return prune({
+    ...j,
+    name: text(patch.name, 200)?.trim() || j.name,
+    size: isSize(patch.size) ? patch.size : j.size,
+    screens: patchList(j.screens, patch.screens, readScreen),
+    links: patchList(j.links, patch.links, readLink),
+    comments: patchList(j.comments, patch.comments, readComment),
+  });
+}
+
+/** The patch that takes the journey back to how it was before `patch`. */
+export function undoPatch(before: Journey, patch: Patch): Patch {
+  const after = applyPatch(before, patch);
+  const back = <T extends { id: string }>(was: T[], is: T[]) => {
+    const old = new Map(was.map((i) => [i.id, i])), now = new Map(is.map((i) => [i.id, i]));
+    const out: Record<string, T | null> = {};
+    for (const [id, item] of old) if (JSON.stringify(now.get(id)) !== JSON.stringify(item)) out[id] = item;
+    for (const id of now.keys()) if (!old.has(id)) out[id] = null;
+    return Object.keys(out).length ? out : undefined;
+  };
+  return tidy({
+    name: after.name !== before.name ? before.name : undefined,
+    size: after.size !== before.size ? before.size : undefined,
+    screens: back(before.screens, after.screens),
+    links: back(before.links, after.links),
+    comments: back(before.comments, after.comments),
+  });
+}
+
+export const isEmptyPatch = (p: Patch) => !Object.values(p).some((v) => (obj(v) ? Object.keys(v).length : v !== undefined));
+
+/* ---------- Reading a journey ---------- */
+
+export const sizeOf = (j: Journey, s: Screen): Size => s.size ?? j.size;
+export const cardOf = (j: Journey, s: Screen) => SIZES[sizeOf(j, s)].card;
+
+/** "Cart", or "Cart, empty" when the story is a state of the screen. */
+export function screenName(s: Screen, stories: Stories): string {
+  if (s.missing) return s.missing;
+  const story = s.story ? stories[s.story] : undefined;
+  if (!story) return s.story ?? 'Screen';
+  const part = story.title.split('/').pop()!.trim();
+  return /^(default|primary|basic|playground|index)$/i.test(story.name) || story.name.toLowerCase() === part.toLowerCase() ? part : `${part}, ${story.name.toLowerCase()}`;
+}
+
+/** Where playing starts: the first screen that nothing leads to. */
+export function startOf(j: Journey): Screen | undefined {
+  const reached = new Set(j.links.map((l) => l.to));
+  const leaves = new Set(j.links.map((l) => l.from));
+  return j.screens.find((s) => !reached.has(s.id) && leaves.has(s.id)) ?? j.screens.find((s) => leaves.has(s.id)) ?? j.screens[0];
+}
+
+export const exitsOf = (j: Journey, id: string) => j.links.filter((l) => l.from === id);
+
+/* ---------- Gaps ---------- */
+
+export type Gap =
+  /** A card for a screen that nobody has built yet. */
+  | { kind: 'missing'; screen: string; name: string }
+  /** The story behind a card was renamed or removed. */
+  | { kind: 'gone'; screen: string; name: string; story: string }
+  /** The component has a story for this state, but it isn't in the journey. */
+  | { kind: 'unused'; screen: string; name: string; state: State; story: string }
+  /** The component has no story for these states. */
+  | { kind: 'states'; screen: string; name: string; states: State[] }
+  /** Nothing leads to or from this screen. */
+  | { kind: 'alone'; screen: string; name: string };
+
+export function stateOf(story: Story): State | undefined {
+  return (Object.keys(STATES) as State[]).find((k) => STATES[k].match.test(story.name.replace(/[-_]/g, ' ')));
+}
+
+export function findGaps(j: Journey, stories: Stories): Gap[] {
+  const gaps: Gap[] = [];
+  const linked = new Set(j.links.flatMap((l) => [l.from, l.to]));
+  const used = new Set(j.screens.map((s) => s.story));
+  const all = Object.values(stories);
+  const checked = new Set<string>();
+
+  for (const s of j.screens) {
+    const name = screenName(s, stories);
+    if (s.missing) { gaps.push({ kind: 'missing', screen: s.id, name }); continue; }
+    const story = stories[s.story!];
+    if (!story) { gaps.push({ kind: 'gone', screen: s.id, name, story: s.story! }); continue; }
+    if (j.screens.length > 1 && !linked.has(s.id)) gaps.push({ kind: 'alone', screen: s.id, name });
+
+    // One answer per component, however many of its stories are on the canvas.
+    if (stateOf(story) || checked.has(story.title)) continue;
+    checked.add(story.title);
+    const skip = new Set(j.screens.filter((o) => o.story && stories[o.story]?.title === story.title).flatMap((o) => o.skip ?? []));
+    const family = all.filter((o) => o.title === story.title);
+    const none: State[] = [];
+    for (const state of Object.keys(STATES) as State[]) {
+      if (skip.has(state)) continue;
+      const have = family.filter((o) => stateOf(o) === state);
+      if (!have.length) none.push(state);
+      else if (!have.some((o) => used.has(o.id))) gaps.push({ kind: 'unused', screen: s.id, name, state, story: have[0].id });
+    }
+    if (none.length) gaps.push({ kind: 'states', screen: s.id, name, states: none });
+  }
+  const order: Gap['kind'][] = ['gone', 'missing', 'unused', 'alone', 'states'];
+  return gaps.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+}
+
+/** "loading, empty or error" */
+export const orList = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`);
+
+export function gapText(g: Gap): string {
+  switch (g.kind) {
+    case 'missing': return `${g.name} isn't built yet.`;
+    case 'gone': return `The story "${g.story}" no longer exists.`;
+    case 'unused': return `${g.name} has ${g.state === 'loading' ? 'a' : 'an'} ${g.state} state that isn't in this journey.`;
+    case 'states': return `${g.name} has no ${orList(g.states)} state.`;
+    case 'alone': return `${g.name} isn't connected to anything.`;
+  }
+}
+
+/* ---------- Approval ---------- */
+
+const linkKey = (l: Link) => `${l.from}>${l.to}>${l.label ?? ''}`;
+
+export function makeApproval(j: Journey, prints: Prints, by: string, at = new Date().toISOString()): Approval {
+  return { by, at, screens: Object.fromEntries(j.screens.map((s) => [s.id, printOf(s, prints)])), links: j.links.map(linkKey).sort() };
+}
+const printOf = (s: Screen, prints: Prints) => (s.story ? `${s.story}#${prints[s.story] ?? ''}` : `missing:${s.missing}`);
+
+export interface ApprovalStatus {
+  by: string;
+  at: string;
+  /** True while nothing in the journey has changed since. */
+  current: boolean;
+  /** Ids of screens whose code changed, or that were added, since. */
+  changed: string[];
+  added: string[];
+  removed: number;
+  linksChanged: boolean;
+}
+
+export function approvalStatus(j: Journey, prints: Prints): ApprovalStatus[] {
+  const links = j.links.map(linkKey).sort().join('\n');
+  return j.approvals.map((a) => {
+    const added = j.screens.filter((s) => !(s.id in a.screens)).map((s) => s.id);
+    const changed = j.screens.filter((s) => s.id in a.screens && a.screens[s.id] !== printOf(s, prints)).map((s) => s.id);
+    const removed = Object.keys(a.screens).filter((id) => !j.screens.some((s) => s.id === id)).length;
+    const linksChanged = links !== [...a.links].sort().join('\n');
+    return { by: a.by, at: a.at, current: !added.length && !changed.length && !removed && !linksChanged, changed, added, removed, linksChanged };
+  });
+}
+
+/* ---------- Layout ---------- */
+
+const GAP_X = 150, GAP_Y = 90;
+
+/** Lays the journey out left to right, one column per step. Returns a patch, so it can be undone. */
+export function arrange(j: Journey): Patch {
+  if (!j.screens.length) return {};
+  const depth = new Map<string, number>();
+  const walk = (root: string) => {
+    if (depth.has(root)) return;
+    depth.set(root, 0);
+    for (let queue = [root]; queue.length; ) {
+      const id = queue.shift()!;
+      for (const { to } of exitsOf(j, id)) if (!depth.has(to)) { depth.set(to, depth.get(id)! + 1); queue.push(to); }
+    }
+  };
+  const linked = new Set(j.links.flatMap((l) => [l.from, l.to]));
+  const reached = new Set(j.links.map((l) => l.to));
+  const start = startOf(j);
+  if (start && linked.has(start.id)) walk(start.id);
+  for (const s of j.screens) if (linked.has(s.id) && !reached.has(s.id)) walk(s.id);
+  for (const s of j.screens) if (linked.has(s.id)) walk(s.id);
+
+  const columns: Screen[][] = [];
+  for (const s of j.screens) if (depth.has(s.id)) (columns[depth.get(s.id)!] ??= []).push(s);
+  const screens: Record<string, Screen> = {};
+  let x = 0, bottom = 0;
+  for (const column of columns) {
+    let y = 0;
+    for (const s of column) { screens[s.id] = { ...s, x, y }; y += cardOf(j, s).height + GAP_Y; }
+    bottom = Math.max(bottom, y);
+    x += Math.max(...column.map((s) => cardOf(j, s).width)) + GAP_X;
+  }
+  x = 0;
+  for (const s of j.screens) if (!depth.has(s.id)) { screens[s.id] = { ...s, x, y: bottom }; x += cardOf(j, s).width + GAP_X / 2; }
+  return { screens };
+}
+
+/** A free spot for a new card: right of the last screen, or below everything if `after` is given. */
+export function freeSpot(j: Journey, size: Size = j.size, after?: Screen): { x: number; y: number } {
+  if (!j.screens.length) return { x: 0, y: 0 };
+  const card = SIZES[size].card;
+  const from = after ?? j.screens.reduce((a, b) => (b.x + cardOf(j, b).width > a.x + cardOf(j, a).width ? b : a));
+  const spot = { x: from.x + cardOf(j, from).width + GAP_X, y: from.y };
+  const hit = () => j.screens.find((s) => { const c = cardOf(j, s); return spot.x < s.x + c.width + 20 && spot.x + card.width + 20 > s.x && spot.y < s.y + c.height + 50 && spot.y + card.height + 50 > s.y; });
+  for (let s = hit(), n = 0; s && n < 200; s = hit(), n++) spot.y = s.y + cardOf(j, s).height + GAP_Y;
+  return spot;
+}

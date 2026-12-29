@@ -1,0 +1,8 @@
+.stepper { display: flex; align-items: center; color: var(--brand); font: 600 18px/1 var(--heading); }
+.stepper output { min-width: 14px; text-align: center; }
+.stepper button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+.stepper i { display: grid; place-items: center; width: 27px; height: 27px; border: 2px solid #7fd6f5; border-radius: 50%; }
+.stepper svg { width: 13px; height: 13px; }
+.stepper button:hover:not(:disabled) i { background: var(--brand-soft); border-color: var(--brand); }
+.stepper button:focus-visible { outline-offset: -5px; }
+.stepper button:disabled { cursor: default; opacity: .5; }
