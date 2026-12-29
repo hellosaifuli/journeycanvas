@@ -1,0 +1,73 @@
+/** Where cards sit and how the lines run between them. All in canvas units. */
+import { cardOf } from '../journey';
+import type { Journey, Link, Screen } from '../journey';
+
+export interface Box { x: number; y: number; width: number; height: number }
+export interface Point { x: number; y: number }
+export interface View { x: number; y: number; k: number }
+
+export const boxOf = (j: Journey, s: Screen): Box => ({ x: s.x, y: s.y, ...cardOf(j, s) });
+export const inside = (b: Box, p: Point, pad = 0) => p.x >= b.x - pad && p.x <= b.x + b.width + pad && p.y >= b.y - pad && p.y <= b.y + b.height + pad;
+export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** A line through the points with its corners rounded. */
+export function rounded(points: Point[], radius = 16): string {
+  const pts = points.filter((p, i) => !i || Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y) > 0.5);
+  let d = `M${pts[0].x} ${pts[0].y}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]];
+    const before = Math.hypot(b.x - a.x, b.y - a.y), after = Math.hypot(c.x - b.x, c.y - b.y);
+    const r = Math.min(radius, before / 2, after / 2);
+    d += `L${b.x + ((a.x - b.x) / before) * r} ${b.y + ((a.y - b.y) / before) * r}Q${b.x} ${b.y} ${b.x + ((c.x - b.x) / after) * r} ${b.y + ((c.y - b.y) / after) * r}`;
+  }
+  const end = pts[pts.length - 1];
+  return `${d}L${end.x} ${end.y}`;
+}
+
+export interface Route { link: Link; d: string; end: Point; down: boolean; label: Point; room: number }
+
+/** Room above a card for its name. */
+export const NAME = 30;
+
+function route(a: Box, b: Box, shift: number): Omit<Route, 'link'> {
+  const from = { x: a.x + a.width, y: a.y + a.height / 2 };
+  const to = { x: b.x, y: b.y + b.height / 2 + shift };
+  const gap = to.x - from.x;
+  if (gap >= 44) {
+    const turn = from.x + Math.min(34, gap / 2);
+    const straight = Math.abs(from.y - to.y) < 1;
+    const left = straight ? from.x : turn;
+    return { d: rounded([from, { x: turn, y: from.y }, { x: turn, y: to.y }, to]), end: to, down: false, label: { x: (left + to.x) / 2, y: to.y }, room: to.x - left - 24 };
+  }
+  // The next screen sits right below: go straight down into it.
+  const top = b.y - NAME, bottom = a.y + a.height, over = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  if (top - bottom > 24 && over > 30) {
+    const x = a.x + a.width / 2, x2 = b.x + b.width / 2, y = (bottom + top) / 2;
+    return { d: rounded([{ x, y: bottom }, { x, y }, { x: x2, y }, { x: x2, y: top }]), end: { x: x2, y: top }, down: true, label: { x: x2, y }, room: 160 };
+  }
+  // Going back: loop under both cards.
+  const under = Math.max(a.y + a.height, b.y + b.height) + 34 + Math.abs(shift);
+  const points = [from, { x: from.x + 26, y: from.y }, { x: from.x + 26, y: under }, { x: to.x - 26, y: under }, { x: to.x - 26, y: to.y }, to];
+  return { d: rounded(points), end: to, down: false, label: { x: (from.x + to.x) / 2, y: under }, room: 200 };
+}
+
+export function routes(j: Journey): Route[] {
+  const boxes = new Map(j.screens.map((s) => [s.id, boxOf(j, s)]));
+  const into = new Map<string, Link[]>();
+  for (const l of j.links) into.set(l.to, [...(into.get(l.to) ?? []), l]);
+  // Lines into the same screen arrive side by side, ordered by where they come from, so they never cover each other.
+  for (const list of into.values()) list.sort((a, b) => boxes.get(a.from)!.y - boxes.get(b.from)!.y || boxes.get(a.from)!.x - boxes.get(b.from)!.x);
+  return j.links.map((link) => {
+    const list = into.get(link.to)!;
+    return { link, ...route(boxes.get(link.from)!, boxes.get(link.to)!, (list.indexOf(link) - (list.length - 1) / 2) * 34) };
+  });
+}
+
+/** The view that shows every card, or just the given ones. */
+export function fitView(boxes: Box[], width: number, height: number, max = 1): View {
+  if (!boxes.length || !width || !height) return { x: width / 2, y: height / 2, k: 1 };
+  const left = Math.min(...boxes.map((b) => b.x)), top = Math.min(...boxes.map((b) => b.y)) - NAME;
+  const right = Math.max(...boxes.map((b) => b.x + b.width)), bottom = Math.max(...boxes.map((b) => b.y + b.height));
+  const k = clamp(Math.min((width - 96) / (right - left), (height - 132) / (bottom - top)), 0.1, max);
+  return { k, x: (width - (right - left) * k) / 2 - left * k, y: (height - 36 - (bottom - top) * k) / 2 - top * k };
+}

@@ -92,6 +92,8 @@ export interface Patch {
   screens?: Record<string, Screen | null>;
   links?: Record<string, Link | null>;
   comments?: Record<string, Comment | null>;
+  /** Screen ids in the order they should be kept. Undo uses it, so a restored screen returns to its own line. */
+  order?: string[];
 }
 
 export const SIZES: Record<Size, { label: string; width: number; height: number; card: { width: number; height: number } }> = {
@@ -223,12 +225,18 @@ const patchList = <T extends { id: string }>(items: T[], changes: Record<string,
   return [...kept, ...[...left].flatMap(([id, v]) => (v ? [read({ ...v, id })] : []))];
 };
 
+const inOrder = (screens: Screen[], order: unknown): Screen[] => {
+  if (!Array.isArray(order)) return screens;
+  const at = new Map(order.map((id, i) => [id, i]));
+  return screens.map((s, i) => ({ s, i, at: at.get(s.id) ?? Infinity })).sort((a, b) => (a.at === b.at ? a.i - b.i : a.at - b.at)).map(({ s }) => s);
+};
+
 export function applyPatch(j: Journey, patch: Patch): Journey {
   return prune({
     ...j,
     name: text(patch.name, 200)?.trim() || j.name,
     size: isSize(patch.size) ? patch.size : j.size,
-    screens: patchList(j.screens, patch.screens, readScreen),
+    screens: inOrder(patchList(j.screens, patch.screens, readScreen), patch.order),
     links: patchList(j.links, patch.links, readLink),
     comments: patchList(j.comments, patch.comments, readComment),
   });
@@ -250,6 +258,7 @@ export function undoPatch(before: Journey, patch: Patch): Patch {
     screens: back(before.screens, after.screens),
     links: back(before.links, after.links),
     comments: back(before.comments, after.comments),
+    order: before.screens.some((s) => !after.screens.some((a) => a.id === s.id)) || patch.order ? before.screens.map((s) => s.id) : undefined,
   });
 }
 
@@ -373,9 +382,21 @@ export function approvalStatus(j: Journey, prints: Prints): ApprovalStatus[] {
   });
 }
 
+/* ---------- Comments ---------- */
+
+/** How long an agent keeps a comment to itself. After that another agent may take it. */
+export const TAKEN_FOR = 30 * 60_000;
+
+/** The agent working on this comment right now, if there is one. Allows for a clock that runs a little ahead. */
+export const holderOf = ({ taken, done }: Comment, now = Date.now()) => {
+  if (!taken || done) return undefined;
+  const age = now - Date.parse(taken.at);
+  return age > -60_000 && age < TAKEN_FOR ? taken : undefined;
+};
+
 /* ---------- Layout ---------- */
 
-const GAP_X = 150, GAP_Y = 90;
+const GAP_X = 180, GAP_Y = 100;
 
 /** Lays the journey out left to right, one column per step. Returns a patch, so it can be undone. */
 export function arrange(j: Journey): Patch {

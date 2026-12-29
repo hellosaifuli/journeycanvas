@@ -1,0 +1,91 @@
+/** Small shared parts of the page. */
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from 'react';
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'plain' | 'solid' | 'play' | 'line' | 'danger'; icon?: ReactNode; count?: number; on?: boolean };
+
+export function Button({ kind = 'plain', icon, count, on, className = '', children, ...rest }: ButtonProps) {
+  return (
+    <button type="button" className={`jc-btn jc-btn-${kind} ${children ? '' : 'jc-btn-icon'} ${className}`} aria-pressed={on} {...rest}>
+      {icon}{children && <span className="jc-btn-text">{children}</span>}{count ? <span className="jc-count">{count}</span> : null}
+    </button>
+  );
+}
+
+export const typing = (e: { target: EventTarget | null }) => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
+
+/** Calls back on Escape and on a press outside. */
+export function useDismiss(close: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    const press = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) latest.current(); };
+    const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); latest.current(); } };
+    document.addEventListener('pointerdown', press, true);
+    document.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('pointerdown', press, true); document.removeEventListener('keydown', key, true); };
+  }, []);
+  return ref;
+}
+
+/** Up and down keys move between the buttons of a list. */
+export const arrows = (e: KeyboardEvent<HTMLElement>) => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-row]:not(:disabled)')];
+  if (!all.length) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const at = all.indexOf(document.activeElement as HTMLElement);
+  all[(at + (e.key === 'ArrowDown' ? 1 : at < 0 ? 0 : -1) + all.length) % all.length].focus();
+};
+
+/** A floating box that stays inside its parent. */
+export function Popover({ x, y, label, className = '', focus = true, onClose, children }: { x: number; y: number; label: string; className?: string; focus?: boolean; onClose: () => void; children: ReactNode }) {
+  const ref = useDismiss(onClose);
+  const [at, setAt] = useState({ x, y });
+  useLayoutEffect(() => {
+    const el = ref.current!, room = el.offsetParent as HTMLElement;
+    setAt({ x: Math.max(8, Math.min(x, room.clientWidth - el.offsetWidth - 8)), y: Math.max(8, Math.min(y, room.clientHeight - el.offsetHeight - 8)) });
+  }, [x, y]);
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    if (focus) (ref.current?.querySelector<HTMLElement>('[autofocus], [data-first]') ?? ref.current?.querySelector<HTMLElement>('input, textarea, button'))?.focus();
+    return () => { if (before?.isConnected && (document.activeElement === document.body || !document.activeElement)) before.focus({ preventScroll: true }); };
+  }, []);
+  return (
+    <div ref={ref} className={`jc-pop ${className}`} role="dialog" aria-label={label} style={{ left: at.x, top: at.y }} onKeyDown={arrows} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+      {children}
+    </div>
+  );
+}
+
+export function when(iso: string, now = Date.now()): string {
+  const t = Date.parse(iso);
+  if (!t) return '';
+  const minutes = Math.round((now - t) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60 * 24) return `${Math.round(minutes / 60)} h ago`;
+  if (minutes < 60 * 24 * 7) return `${Math.round(minutes / 60 / 24)} d ago`;
+  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+export const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+
+export function Copy({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  useEffect(() => { if (done) { const t = setTimeout(() => setDone(false), 1800); return () => clearTimeout(t); } }, [done]);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); } catch {
+      // The clipboard API needs https or localhost, and teams do open Storybook over a local network address.
+      const box = Object.assign(document.createElement('textarea'), { value: text });
+      document.body.append(box);
+      box.select();
+      document.execCommand('copy');
+      box.remove();
+    }
+    setDone(true);
+  };
+  return <Button kind="line" onClick={copy}>{done ? 'Copied' : 'Copy'}</Button>;
+}

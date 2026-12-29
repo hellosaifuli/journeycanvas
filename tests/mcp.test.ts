@@ -11,7 +11,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vi
 import config from '../tsup.config';
 import { AGENTS, STARTERS } from '../src/agents';
 import { makeApproval, type Comment, type Stories } from '../src/journey';
-import { closest, TAKEN_FOR } from '../src/mcp/changes';
+import { closest } from '../src/mcp/changes';
+import { TAKEN_FOR } from '../src/journey';
 import { signature } from '../src/mcp/names';
 import { fetchStories } from '../src/mcp/project';
 import { changeJourney, createJourney, fingerprints, loadJourney, patchJourney, writeServerNote } from '../src/store';

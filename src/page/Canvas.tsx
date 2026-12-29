@@ -1,0 +1,494 @@
+/** The canvas: live screens, the lines between them, and everything you can do to them. */
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
+import { AddIcon, ChevronSmallDownIcon, OpenInNewTabIcon, TrashIcon } from './icons';
+import { SIZES, cardOf, freeSpot, holderOf, newId, screenName, sizeOf, stateOf } from '../journey';
+import type { Comment, Journey, Link, Patch, Screen, Size, Stories } from '../journey';
+import { Button, Popover, typing } from './bits';
+import { Live, buttonsOn } from './Live';
+import { NAME, boxOf, clamp, fitView, inside, rounded, routes } from './geometry';
+import type { Point, View } from './geometry';
+
+export type Selection = { screens: string[] } | { link: string } | null;
+export interface Pin { screen: string; x: number; y: number }
+
+interface Props {
+  slug: string;
+  journey: Journey;
+  stories: Stories;
+  storiesLoaded: boolean;
+  readOnly: boolean;
+  selection: Selection;
+  commenting: boolean;
+  activeComment?: string;
+  draftPin?: Pin;
+  onSelect: (s: Selection) => void;
+  onEdit: (p: Patch) => void;
+  onPin: (p: Pin) => void;
+  onComment: (id: string) => void;
+  onOpenStory: (story: string) => void;
+  onPickStory: (screen: string) => void;
+  onView: (k: number) => void;
+}
+
+export interface CanvasHandle {
+  fit: () => void;
+  zoom: (by: number) => void;
+  show: (screen: string) => void;
+  /** Adds a story at a place on the page, or next to the selected screen. Returns the new screen's id. */
+  add: (story: string, at?: { clientX: number; clientY: number }) => string | undefined;
+  addMissing: () => void;
+}
+
+/** Where each journey was left, for as long as the window is open. */
+const views = new Map<string, View>();
+
+type Drag =
+  | { kind: 'pan'; from: Point; view: View }
+  | { kind: 'cards'; from: Point; ids: string[]; dx: number; dy: number; moved: boolean; lead: string }
+  | { kind: 'line'; from: string; to: Point; over?: string; moved: boolean; start: Point };
+
+export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, handle) {
+  const { slug, journey: j, stories, storiesLoaded, readOnly, selection, commenting, activeComment, draftPin, onSelect, onEdit, onPin, onComment, onOpenStory, onPickStory, onView } = props;
+  const root = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<View>(() => views.get(slug) ?? { x: 0, y: 0, k: 1 });
+  const [glide, setGlide] = useState(false);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [guides, setGuides] = useState<{ x?: number; y?: number }>({});
+  const [menu, setMenu] = useState<{ from: string } | null>(null);
+  const [naming, setNaming] = useState<string>();
+  const live = useRef({ view, j, drag });
+  live.current = { view, j, drag };
+
+  useEffect(() => { views.set(slug, view); onView(view.k); }, [slug, view]);
+
+  const toWorld = useCallback((clientX: number, clientY: number): Point => {
+    const r = root.current!.getBoundingClientRect(), v = live.current.view;
+    return { x: (clientX - r.left - v.x) / v.k, y: (clientY - r.top - v.y) / v.k };
+  }, []);
+  const move = useCallback((v: View) => { setGlide(true); setView(v); }, []);
+  /** The last view that showed everything. While nobody has moved away from it, it's kept as the page changes size. */
+  const fitted = useRef<View>(undefined);
+  const zoomAt = useCallback((k: number, px: number, py: number) => setView((v) => {
+    const to = clamp(k, 0.1, 2.5);
+    return { k: to, x: px - ((px - v.x) / v.k) * to, y: py - ((py - v.y) / v.k) * to };
+  }), []);
+  const fit = useCallback(() => {
+    const el = root.current!;
+    fitted.current = fitView(live.current.j.screens.map((s) => boxOf(live.current.j, s)), el.clientWidth, el.clientHeight);
+    move(fitted.current);
+  }, []);
+
+  // The first look at a journey shows all of it.
+  useLayoutEffect(() => {
+    const el = root.current!;
+    if (!views.has(slug)) setView((fitted.current = fitView(j.screens.map((s) => boxOf(j, s)), el.clientWidth, el.clientHeight)));
+  }, []);
+  // Keep what's in the middle in the middle when a side panel opens.
+  useEffect(() => {
+    let last = root.current!.clientWidth;
+    const watch = new ResizeObserver(([e]) => {
+      const now = e.contentRect.width;
+      const by = (now - last) / 2;
+      if (last && by) { if (fitted.current === live.current.view) fit(); else setView((v) => ({ ...v, x: v.x + by })); }
+      last = now;
+    });
+    watch.observe(root.current!);
+    return () => watch.disconnect();
+  }, []);
+
+  /* Wheel has to be a real listener: React's can't stop the browser from zooming the whole page. */
+  useEffect(() => {
+    const el = root.current!;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      setGlide(false);
+      const r = el.getBoundingClientRect(), line = e.deltaMode ? 16 : 1;
+      if (e.ctrlKey || e.metaKey) zoomAt(live.current.view.k * Math.exp(-clamp(e.deltaY * line, -60, 60) * 0.009), e.clientX - r.left, e.clientY - r.top);
+      else setView((v) => ({ ...v, x: v.x - (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * line, y: v.y - (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * line }));
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []);
+
+  /* ---------- Adding ---------- */
+
+  const chosen = selection && 'screens' in selection ? selection.screens : [];
+  const add = (story: string, at?: { clientX: number; clientY: number }) => {
+    if (readOnly) return undefined;
+    const id = newId(), card = SIZES[j.size].card;
+    let spot: Point;
+    if (at) { const p = toWorld(at.clientX, at.clientY); spot = { x: p.x - card.width / 2, y: p.y - 24 }; }
+    else spot = freeSpot(j, j.size, j.screens.find((s) => s.id === chosen.at(-1)));
+    const screen: Screen = { id, story, x: Math.round(spot.x), y: Math.round(spot.y) };
+    onEdit({ screens: { [id]: screen } });
+    onSelect({ screens: [id] });
+    if (!at) reveal([...j.screens, screen], id);
+    return id;
+  };
+  /** Moves the canvas only when the card is out of sight. */
+  const reveal = (screens: Screen[], id: string, center = false) => {
+    const s = screens.find((o) => o.id === id), el = root.current!;
+    if (!s) return;
+    const b = boxOf(j, s), v = live.current.view, w = el.clientWidth, h = el.clientHeight;
+    const left = b.x * v.k + v.x, top = (b.y - NAME) * v.k + v.y;
+    if (!center && left >= 0 && top >= 0 && left + b.width * v.k <= w && top + (b.height + NAME) * v.k <= h - 60) return;
+    const k = clamp(v.k, 0.35, Math.min((w - 60) / b.width, (h - 160) / b.height, 1.2));
+    move({ k, x: w / 2 - (b.x + b.width / 2) * k, y: (h - 50) / 2 - (b.y + b.height / 2) * k });
+  };
+  const addMissing = (at?: Point, from?: string) => {
+    const id = newId(), card = SIZES[j.size].card;
+    const spot = at ? { x: at.x, y: at.y - card.height / 2 } : freeSpot(j, j.size, j.screens.find((s) => s.id === (from ?? chosen.at(-1))));
+    const screen: Screen = { id, missing: 'New screen', x: Math.round(spot.x), y: Math.round(spot.y) };
+    const link = newId();
+    onEdit({ screens: { [id]: screen }, ...(from ? { links: { [link]: { id: link, from, to: id } } } : {}) });
+    onSelect({ screens: [id] });
+    setNaming(id);
+    if (!at) reveal([...j.screens, screen], id);
+  };
+  const connect = (from: string, to: string) => {
+    if (from === to) return;
+    const same = j.links.find((l) => l.from === from && l.to === to);
+    if (same) return onSelect({ link: same.id });
+    const id = newId();
+    onEdit({ links: { [id]: { id, from, to } } });
+    onSelect({ link: id });
+  };
+
+  useImperativeHandle(handle, () => ({
+    fit, add, addMissing: () => addMissing(),
+    zoom: (by) => { const el = root.current!; setGlide(true); zoomAt(live.current.view.k * by, el.clientWidth / 2, el.clientHeight / 2); },
+    show: (id) => { onSelect({ screens: [id] }); reveal(j.screens, id, true); },
+  }));
+
+  /* ---------- Pointer ---------- */
+
+  const fingers = useRef(new Map<number, Point>());
+  const pinch = useRef<{ far: number; k: number } | null>(null);
+
+  const down = (e: ReactPointerEvent) => {
+    if (e.button > 1 || typing(e)) return;
+    const el = root.current!, target = e.target as HTMLElement;
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    setGlide(false);
+    if (fingers.current.size === 2) {
+      const [a, b] = [...fingers.current.values()];
+      pinch.current = { far: Math.hypot(a.x - b.x, a.y - b.y), k: view.k };
+      return setDrag(null);
+    }
+    const here = { x: e.clientX, y: e.clientY };
+    const port = target.closest<HTMLElement>('[data-port]'), card = target.closest<HTMLElement>('[data-screen]');
+    if (e.button === 0 && port && !readOnly) {
+      e.preventDefault();
+      port.focus({ preventScroll: true });
+      capture(e);
+      return setDrag({ kind: 'line', from: port.dataset.port!, to: toWorld(e.clientX, e.clientY), moved: false, start: here });
+    }
+    if (target.closest('button, [data-keep]')) return;
+    if (e.button === 0 && card && !commenting) {
+      const id = card.dataset.screen!;
+      const ids = e.shiftKey ? (chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id]) : chosen.includes(id) ? chosen : [id];
+      onSelect(ids.length ? { screens: ids } : null);
+      if (readOnly || !ids.includes(id)) return;
+      capture(e);
+      return setDrag({ kind: 'cards', from: here, ids, dx: 0, dy: 0, moved: false, lead: id });
+    }
+    if (commenting && card) return;
+    if (e.button === 0) { onSelect(null); el.focus({ preventScroll: true }); }
+    e.preventDefault();
+    capture(e);
+    setDrag({ kind: 'pan', from: here, view });
+  };
+  const capture = (e: ReactPointerEvent) => { try { root.current!.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ } };
+
+  const onMove = (e: ReactPointerEvent) => {
+    if (fingers.current.has(e.pointerId)) fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current && fingers.current.size === 2) {
+      const [a, b] = [...fingers.current.values()], r = root.current!.getBoundingClientRect();
+      return zoomAt(pinch.current.k * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.current.far), (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
+    }
+    if (!drag) return;
+    if (drag.kind === 'pan') return setView({ ...drag.view, x: drag.view.x + e.clientX - drag.from.x, y: drag.view.y + e.clientY - drag.from.y });
+    if (drag.kind === 'line') {
+      const to = toWorld(e.clientX, e.clientY);
+      const over = j.screens.find((s) => s.id !== drag.from && inside(boxOf(j, s), to, 14))?.id;
+      return setDrag({ ...drag, to, over, moved: drag.moved || Math.hypot(e.clientX - drag.start.x, e.clientY - drag.start.y) > 5 });
+    }
+    let dx = (e.clientX - drag.from.x) / view.k, dy = (e.clientY - drag.from.y) / view.k;
+    const moved = drag.moved || Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) > 4;
+    if (!moved) return;
+    // Line up with the edges and middles of the other cards.
+    const lead = j.screens.find((s) => s.id === drag.lead)!, box = boxOf(j, lead), near = 7 / view.k;
+    const others = j.screens.filter((s) => !drag.ids.includes(s.id)).map((s) => boxOf(j, s));
+    const snap = (at: number, size: number, lines: number[]) => {
+      let best: { by: number; line: number } | undefined;
+      for (const line of lines) for (const edge of [at, at + size / 2]) if (Math.abs(line - edge) < Math.abs(best?.by ?? near)) best = { by: line - edge, line };
+      return best;
+    };
+    const sx = e.altKey ? undefined : snap(box.x + dx, box.width, others.flatMap((o) => [o.x, o.x + o.width / 2]));
+    const sy = e.altKey ? undefined : snap(box.y + dy, box.height, others.flatMap((o) => [o.y, o.y + o.height / 2]));
+    dx += sx?.by ?? 0;
+    dy += sy?.by ?? 0;
+    setGuides({ x: sx?.line, y: sy?.line });
+    setDrag({ ...drag, dx, dy, moved });
+  };
+
+  const up = (e: ReactPointerEvent) => {
+    fingers.current.delete(e.pointerId);
+    if (fingers.current.size < 2) pinch.current = null;
+    if (!drag) return;
+    setDrag(null);
+    setGuides({});
+    if (e.type === 'pointercancel') return;
+    if (drag.kind === 'cards' && drag.moved) {
+      onEdit({ screens: Object.fromEntries(j.screens.filter((s) => drag.ids.includes(s.id)).map((s) => [s.id, { ...s, x: Math.round(s.x + drag.dx), y: Math.round(s.y + drag.dy) }])) });
+    }
+    if (drag.kind === 'line') {
+      if (!drag.moved) setMenu({ from: drag.from });
+      else if (drag.over) connect(drag.from, drag.over);
+      else if (!inside(boxOf(j, j.screens.find((s) => s.id === drag.from)!), drag.to, 20)) addMissing(drag.to, drag.from);
+    }
+  };
+
+  const pinAt = (e: ReactPointerEvent | React.MouseEvent, s: Screen) => {
+    const b = boxOf(j, s), p = toWorld(e.clientX, e.clientY);
+    onPin({ screen: s.id, x: clamp((p.x - b.x) / b.width, 0, 1), y: clamp((p.y - b.y) / b.height, 0, 1) });
+  };
+
+  /* ---------- Keyboard ---------- */
+
+  const removeChosen = () => {
+    if (readOnly || !selection) return;
+    onEdit('link' in selection ? { links: { [selection.link]: null } } : { screens: Object.fromEntries(selection.screens.map((id) => [id, null])) });
+    onSelect(null);
+    root.current?.focus({ preventScroll: true });
+  };
+  const key = (e: KeyboardEvent) => {
+    if (typing(e) || e.defaultPrevented) return;
+    const steps: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const by = steps[e.key];
+    const used = () => { e.preventDefault(); e.stopPropagation(); };
+    if (by && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      used();
+      const far = e.shiftKey ? 50 : 10;
+      if (chosen.length && !readOnly) onEdit({ screens: Object.fromEntries(j.screens.filter((s) => chosen.includes(s.id)).map((s) => [s.id, { ...s, x: s.x + by[0] * far, y: s.y + by[1] * far }])) });
+      else setView((v) => ({ ...v, x: v.x - by[0] * 60, y: v.y - by[1] * 60 }));
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selection) { used(); removeChosen(); }
+    else if (e.key === 'Escape' && selection) { used(); onSelect(null); }
+    else if (e.key === '0' && !e.metaKey && !e.ctrlKey) { used(); fit(); }
+    else if ((e.key === '+' || e.key === '=') && !e.metaKey && !e.ctrlKey) { used(); setGlide(true); zoomAt(view.k * 1.25, root.current!.clientWidth / 2, root.current!.clientHeight / 2); }
+    else if (e.key === '-' && !e.metaKey && !e.ctrlKey) { used(); setGlide(true); zoomAt(view.k / 1.25, root.current!.clientWidth / 2, root.current!.clientHeight / 2); }
+  };
+
+  /* ---------- Drawing ---------- */
+
+  const placed = useMemo<Journey>(() => {
+    if (drag?.kind !== 'cards' || !drag.moved) return j;
+    return { ...j, screens: j.screens.map((s) => (drag.ids.includes(s.id) ? { ...s, x: s.x + drag.dx, y: s.y + drag.dy } : s)) };
+  }, [j, drag]);
+  const lines = useMemo(() => routes(placed), [placed]);
+  const names = useMemo(() => Object.fromEntries(j.screens.map((s) => [s.id, screenName(s, stories)])), [j, stories]);
+  const byId = new Map(placed.screens.map((s) => [s.id, s]));
+  const line = drag?.kind === 'line' && drag.moved ? drag : undefined;
+  const lineFrom = line && boxOf(placed, byId.get(line.from)!);
+  const picked = selection && 'link' in selection ? lines.find((r) => r.link.id === selection.link) : undefined;
+  const onScreen = (p: Point) => ({ x: p.x * view.k + view.x, y: p.y * view.k + view.y });
+  const one = chosen.length === 1 && !(drag && drag.kind !== 'pan') ? byId.get(chosen[0]) : undefined;
+
+  return (
+    <div
+      ref={root} className="jc-canvas" tabIndex={0} role="application" aria-label={`Canvas for ${j.name}. ${j.screens.length} screens. Use Tab to reach each screen.`}
+      data-drag={drag?.kind} data-commenting={commenting || undefined} data-glide={glide || undefined}
+      style={{ '--k': view.k, backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.k * (view.k < 0.45 ? 2 : 1)}px ${24 * view.k * (view.k < 0.45 ? 2 : 1)}px` } as CSSProperties}
+      onPointerDown={down} onPointerMove={onMove} onPointerUp={up} onPointerCancel={up} onKeyDown={key}
+    >
+      <div className="jc-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+        <svg className="jc-lines" aria-hidden="true">
+          {lines.map((r) => {
+            const on = picked?.link.id === r.link.id, touching = chosen.includes(r.link.from) || chosen.includes(r.link.to);
+            return (
+              <g key={r.link.id} className="jc-line" data-on={on || undefined} data-near={touching || undefined}>
+                <path d={r.d} className="jc-line-hit" onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); onSelect({ link: r.link.id }); } }} />
+                <path d={r.d} className="jc-line-ink" />
+                <path className="jc-line-tip" d={r.down ? 'M-5 -7L0 0L5 -7' : 'M-7 -5L0 0L-7 5'} transform={`translate(${r.end.x} ${r.end.y})`} />
+              </g>
+            );
+          })}
+          {line && lineFrom && (() => {
+            const a = { x: lineFrom.x + lineFrom.width, y: lineFrom.y + lineFrom.height / 2 }, mid = Math.max(a.x + 24, (a.x + line.to.x) / 2);
+            return <path className="jc-line-ink jc-line-new" d={rounded([a, { x: mid, y: a.y }, { x: mid, y: line.to.y }, line.to])} />;
+          })()}
+          {guides.x !== undefined && <path className="jc-guide" d={`M${guides.x} -99999V99999`} />}
+          {guides.y !== undefined && <path className="jc-guide" d={`M-99999 ${guides.y}H99999`} />}
+        </svg>
+
+        {placed.screens.map((s) => (
+          <Card
+            key={s.id} journey={j} screen={s} name={names[s.id]} stories={stories} storiesLoaded={storiesLoaded} readOnly={readOnly}
+            on={chosen.includes(s.id)} target={line?.over === s.id} commenting={commenting} naming={naming === s.id}
+            comments={j.comments} activeComment={activeComment} draftPin={draftPin?.screen === s.id ? draftPin : undefined}
+            leads={j.links.filter((l) => l.from === s.id).map((l) => names[l.to])}
+            onNamed={() => setNaming(undefined)} onEdit={onEdit} onComment={onComment} onPickStory={onPickStory}
+            onFocus={() => { if (!chosen.includes(s.id)) onSelect({ screens: [s.id] }); }}
+            onEnter={() => (commenting ? onPin({ screen: s.id, x: 0.5, y: 0.5 }) : s.missing ? setNaming(s.id) : reveal(j.screens, s.id, true))}
+            onPress={(e) => pinAt(e, s)} onPort={() => setMenu({ from: s.id })}
+          />
+        ))}
+
+        {lines.map((r) => (r.link.label || !readOnly) && (
+          <button
+            key={r.link.id} type="button" className="jc-label" data-empty={!r.link.label || undefined} data-on={picked?.link.id === r.link.id || undefined}
+            style={{ left: r.label.x, top: r.label.y, '--room': `${Math.max(56, r.room)}px` } as CSSProperties}
+            aria-label={`${names[r.link.from]} leads to ${names[r.link.to]}${r.link.label ? ` with "${r.link.label}"` : ''}`}
+            title={r.link.label}
+            onClick={() => onSelect({ link: r.link.id })}
+          >
+            {r.link.label || <AddIcon size={9} />}
+          </button>
+        ))}
+      </div>
+
+      {one && !readOnly && !commenting && (
+        <CardBar
+          journey={j} screen={one} at={onScreen({ x: one.x + cardOf(j, one).width / 2, y: one.y - NAME })}
+          onOpen={one.story && stories[one.story] ? () => onOpenStory(one.story!) : undefined}
+          onSize={(size) => onEdit({ screens: { [one.id]: { ...one, size: size === j.size ? undefined : size } } })}
+          onPick={() => onPickStory(one.id)} onRemove={removeChosen}
+        />
+      )}
+      {picked && !readOnly && (
+        <LinkEditor
+          key={picked.link.id} link={picked.link} from={names[picked.link.from]} to={names[picked.link.to]} at={onScreen(picked.label)}
+          onSave={(label) => onEdit({ links: { [picked.link.id]: { ...picked.link, label: label || undefined } } })}
+          onRemove={removeChosen} onClose={() => onSelect(null)}
+        />
+      )}
+      {menu && byId.get(menu.from) && (() => {
+        const s = byId.get(menu.from)!, b = boxOf(j, s), p = onScreen({ x: b.x + b.width, y: b.y + b.height / 2 });
+        const has = new Set(j.links.filter((l) => l.from === s.id).map((l) => l.to));
+        const close = () => setMenu(null);
+        return (
+          <Popover x={p.x + 16} y={p.y - 20} label={`Connect ${names[s.id]} to`} onClose={close}>
+            <p className="jc-pop-title">{names[s.id]} leads to</p>
+            <div className="jc-pop-list">
+              {j.screens.filter((o) => o.id !== s.id && !has.has(o.id)).map((o) => <button key={o.id} type="button" data-row className="jc-row" onClick={() => { close(); connect(s.id, o.id); }}>{names[o.id]}</button>)}
+              <button type="button" data-row className="jc-row jc-row-add" onClick={() => { close(); addMissing(undefined, s.id); }}><AddIcon size={12} /> A screen that isn’t built yet</button>
+            </div>
+          </Popover>
+        );
+      })()}
+    </div>
+  );
+});
+
+/* ---------- One screen ---------- */
+
+interface CardProps {
+  journey: Journey; screen: Screen; name: string; stories: Stories; storiesLoaded: boolean; readOnly: boolean; on: boolean; target: boolean; commenting: boolean; naming: boolean;
+  comments: Comment[]; activeComment?: string; draftPin?: Pin; leads: string[];
+  onNamed: () => void; onEdit: (p: Patch) => void; onComment: (id: string) => void; onPickStory: (screen: string) => void; onFocus: () => void; onEnter: () => void; onPress: (e: React.MouseEvent) => void; onPort: () => void;
+}
+
+function Card({ journey, screen: s, name, stories, storiesLoaded, readOnly, on, target, commenting, naming, comments, activeComment, draftPin, leads, onNamed, onEdit, onComment, onPickStory, onFocus, onEnter, onPress, onPort }: CardProps) {
+  const size = sizeOf(journey, s), real = SIZES[size], card = real.card;
+  const story = s.story ? stories[s.story] : undefined, gone = !!s.story && !story && storiesLoaded;
+  const state = story && stateOf(story);
+  const note = s.missing ? 'not built yet' : gone ? 'its story is gone' : leads.length ? `leads to ${leads.join(', ')}` : '';
+  return (
+    <div
+      className="jc-card" data-screen={s.id} data-on={on || undefined} data-target={target || undefined} data-kind={s.missing ? 'missing' : gone ? 'gone' : 'story'}
+      style={{ transform: `translate(${s.x}px, ${s.y}px)`, width: card.width, height: card.height }}
+      tabIndex={0} role="group" aria-label={`${name}${note ? `, ${note}` : ''}`}
+      onFocus={(e) => { if (e.target === e.currentTarget && e.currentTarget.matches(':focus-visible')) onFocus(); }}
+      onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); e.stopPropagation(); onEnter(); } }}
+      onClick={(e) => { if (commenting && !(e.target as HTMLElement).closest('button')) onPress(e); }}
+    >
+      <div className="jc-name"><span>{name}</span>{state && <i data-state={state}>{state}</i>}{size !== journey.size && <i>{real.label.toLowerCase()}</i>}</div>
+      <div className="jc-face">
+        {s.missing ? <Missing screen={s} naming={naming} readOnly={readOnly} onNamed={onNamed} onEdit={onEdit} />
+          : gone ? (
+            <div className="jc-gone">
+              <b>This story is gone</b>
+              <p>It was renamed or removed: <code>{s.story}</code></p>
+              {!readOnly && <Button kind="line" onClick={() => onPickStory(s.id)}>Pick another story</Button>}
+            </div>
+          ) : <Live screen={s.id} story={s.story!} name={name} width={real.width} height={real.height} scale={card.width / real.width} key={`${s.story} ${size}`} />}
+      </div>
+      {comments.map((c, i) => c.screen === s.id && !c.done && (
+        <button key={c.id} type="button" className="jc-pin" data-on={c.id === activeComment || undefined} data-busy={holderOf(c) ? true : undefined} style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%` }} aria-label={`Comment by ${c.by}: ${c.text}`} title={`${c.by}: ${c.text}`} onClick={() => onComment(c.id)}>{i + 1}</button>
+      ))}
+      {draftPin && <span className="jc-pin jc-pin-new" style={{ left: `${draftPin.x * 100}%`, top: `${draftPin.y * 100}%` }} />}
+      {!readOnly && !commenting && (
+        <button type="button" className="jc-port" data-port={s.id} aria-label={`Connect ${name} to another screen`} title="Drag to the next screen" onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onPort(); } }} />
+      )}
+    </div>
+  );
+}
+
+function Missing({ screen: s, naming, readOnly, onNamed, onEdit }: { screen: Screen; naming: boolean; readOnly: boolean; onNamed: () => void; onEdit: (p: Patch) => void }) {
+  const [name, setName] = useState(s.missing!), [note, setNote] = useState(s.note ?? '');
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => setName(s.missing!), [s.missing]);
+  useEffect(() => setNote(s.note ?? ''), [s.note]);
+  useEffect(() => { if (naming) { input.current?.focus({ preventScroll: true }); input.current?.select(); onNamed(); } }, [naming]);
+  const save = () => {
+    const missing = name.trim() || s.missing!;
+    setName(missing);
+    if (missing !== s.missing || note.trim() !== (s.note ?? '')) onEdit({ screens: { [s.id]: { ...s, missing, note: note.trim() || undefined } } });
+  };
+  return (
+    <div className="jc-missing">
+      <span className="jc-tag">Not built yet</span>
+      {readOnly ? <><b>{s.missing}</b><p>{s.note}</p></> : (
+        <>
+          <input ref={input} data-keep value={name} aria-label="Name of the missing screen" onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.stopPropagation(); e.currentTarget.blur(); } }} />
+          <textarea data-keep value={note} aria-label="What this screen should do" placeholder="What should this screen do?" onChange={(e) => setNote(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.blur(); } }} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Tools for the selected thing ---------- */
+
+function CardBar({ journey, screen, at, onOpen, onSize, onPick, onRemove }: { journey: Journey; screen: Screen; at: Point; onOpen?: () => void; onSize: (s: Size) => void; onPick: () => void; onRemove: () => void }) {
+  return (
+    <div className="jc-bar" data-keep style={{ left: at.x, top: Math.max(8, at.y - 44) }} onPointerDown={(e) => e.stopPropagation()}>
+      {onOpen && <Button icon={<OpenInNewTabIcon size={13} />} onClick={onOpen}>Open story</Button>}
+      {screen.missing && <Button onClick={onPick}>Use a story</Button>}
+      <label className="jc-select">
+        <select value={sizeOf(journey, screen)} aria-label="Screen size" onChange={(e) => onSize(e.target.value as Size)}>
+          {(Object.keys(SIZES) as Size[]).map((k) => <option key={k} value={k}>{SIZES[k].label}</option>)}
+        </select>
+        <ChevronSmallDownIcon size={9} />
+      </label>
+      <Button icon={<TrashIcon size={13} />} aria-label="Remove from this journey" title="Remove from this journey" onClick={onRemove} />
+    </div>
+  );
+}
+
+function LinkEditor({ link, from, to, at, onSave, onRemove, onClose }: { link: Link; from: string; to: string; at: Point; onSave: (label: string) => void; onRemove: () => void; onClose: () => void }) {
+  const [label, setLabel] = useState(link.label ?? '');
+  const taps = useMemo(() => buttonsOn(link.from), [link.from]);
+  const kept = useRef(link.label ?? '');
+  const save = (text = label) => { const t = text.trim(); if (t !== kept.current) { kept.current = t; onSave(t); } };
+  const latest = useRef(save);
+  latest.current = save;
+  const wanted = label.trim().toLowerCase();
+  const show = taps.filter((t) => t !== label.trim()).sort((a, b) => Number(b.toLowerCase().includes(wanted)) - Number(a.toLowerCase().includes(wanted))).slice(0, 8);
+  return (
+    <Popover x={at.x - 130} y={at.y + 20} label={`Connection from ${from} to ${to}`} className="jc-link-pop" onClose={() => { latest.current(); onClose(); }}>
+      <label className="jc-field">
+        <span>What moves people from {from} to {to}?</span>
+        <input data-first value={label} placeholder="Add to cart" onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { save(); onClose(); } }} />
+      </label>
+      {show.length > 0 && (
+        <div className="jc-chips">
+          <span>Buttons on {from}</span>
+          {show.map((t) => <button key={t} type="button" className="jc-chip" onClick={() => { setLabel(t); save(t); onClose(); }}>{t}</button>)}
+        </div>
+      )}
+      <Button kind="danger" icon={<TrashIcon size={12} />} onClick={onRemove}>Remove connection</Button>
+    </Popover>
+  );
+}

@@ -1,10 +1,10 @@
 /** The tools that agents call. Each one answers with short text for the model and the same facts as data. */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { SIZES, STATES, approvalStatus, exitsOf, findGaps, gapText, orList, screenName, stateOf } from '../journey';
+import { SIZES, STATES, approvalStatus, exitsOf, findGaps, gapText, holderOf, orList, screenName, stateOf } from '../journey';
 import type { Comment, Gap, Journey, Prints, Reply, Screen, Size, State, Stories } from '../journey';
 import { changeJourney, createJourney, fingerprints, listJourneys } from '../store';
-import { draftPatch, editPatch, holderOf, withReply } from './changes';
+import { draftPatch, editPatch, withReply } from './changes';
 import { fetchStories, findProject } from './project';
 import type { Options } from './project';
 

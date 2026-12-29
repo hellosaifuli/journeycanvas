@@ -1,8 +1,9 @@
 /** The messages between the canvas page and Storybook's dev server. */
-import type { Journey, Patch, Prints } from './journey';
+import type { Journey, Prints } from './journey';
 
 export const ADDON = 'journey-canvas';
-export const PAGE_URL = '/journeys';
+/** Storybook only shows an addon page for a path with two parts, so the slash at the end matters. */
+export const PAGE_URL = '/journeys/';
 /** Where the static build serves the journeys from, relative to Storybook's address. */
 export const STATIC_FILE = 'journey-canvas/journeys.json';
 /** Where the dev server notes its address, so that an agent can find it. Relative to the project. */

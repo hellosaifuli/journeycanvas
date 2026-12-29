@@ -141,9 +141,9 @@ describe('patches', () => {
     expect(back.links).toHaveLength(2);
     expect(back.comments).toHaveLength(2);
   });
-  it('brings a removed screen back at the end of the list, because a patch holds no order', () => {
+  it('brings a removed screen back to its own place in the list', () => {
     const patch: Patch = { screens: { home: null } };
-    expect(applyPatch(applyPatch(full, patch), undoPatch(full, patch)).screens.map((s) => s.id)).toEqual(['cart', 'sold', 'home']);
+    expect(applyPatch(applyPatch(full, patch), undoPatch(full, patch)).screens.map((s) => s.id)).toEqual(['home', 'cart', 'sold']);
   });
   it('makes an empty undo for a patch that changes nothing', () => expect(isEmptyPatch(undoPatch(full, { name: full.name, screens: { nope: null } }))).toBe(true));
 });
