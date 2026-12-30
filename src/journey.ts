@@ -78,6 +78,10 @@ export interface Story {
 }
 export type Stories = Record<string, Story>;
 
+/** The story files that keep Storybook from reading its stories, from what it says about them. */
+export const unreadable = (message: string): string[] =>
+  [...new Set(Array.from(message.matchAll(/^(?:Unable to index|-) (\.[^\n]*?)(?=:|$)/gm), (m) => m[1].split(',')).flat().map((path) => path.trim().replace(/^\.\//, '')))];
+
 /** Story id to the fingerprint of the code behind it. */
 export type Prints = Record<string, string>;
 
@@ -424,6 +428,8 @@ export interface ApprovalStatus {
   at: string;
   /** True while nothing in the journey has changed since. */
   current: boolean;
+  /** No change is known, but not everything could be checked. */
+  unsure: boolean;
   /** Ids of screens whose code changed, or that were added, since. */
   changed: string[];
   added: string[];
@@ -431,14 +437,16 @@ export interface ApprovalStatus {
   linksChanged: boolean;
 }
 
-export function approvalStatus(j: Journey, prints: Prints): ApprovalStatus[] {
+/** `sure` is false while Storybook can't read its stories. A story without a print then says nothing. */
+export function approvalStatus(j: Journey, prints: Prints, sure = true): ApprovalStatus[] {
   const links = j.links.map(linkKey).sort().join('\n');
   return j.approvals.map((a) => {
     const added = j.screens.filter((s) => !(s.id in a.screens)).map((s) => s.id);
-    const changed = j.screens.filter((s) => s.id in a.screens && a.screens[s.id] !== printOf(s, prints)).map((s) => s.id);
+    const changed = j.screens.filter((s) => s.id in a.screens && a.screens[s.id] !== printOf(s, prints) && (sure || !s.story || !!prints[s.story] || !a.screens[s.id].startsWith(`${s.story}#`))).map((s) => s.id);
     const removed = Object.keys(a.screens).filter((id) => !j.screens.some((s) => s.id === id)).length;
     const linksChanged = links !== [...a.links].sort().join('\n');
-    return { by: a.by, at: a.at, current: !added.length && !changed.length && !removed && !linksChanged, changed, added, removed, linksChanged };
+    const same = !added.length && !changed.length && !removed && !linksChanged;
+    return { by: a.by, at: a.at, current: same && sure, unsure: same && !sure, changed, added, removed, linksChanged };
   });
 }
 

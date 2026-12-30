@@ -86,7 +86,7 @@ export function addTools(server: McpServer, options: Options, me: () => string) 
   const approvals = (journeys: Journey[], stories: Stories, offline?: string) => {
     const prints = offline ? {} : printsFor(journeys, stories);
     return journeys.map((j) => !j.approvals.length ? ['Not approved yet.']
-      : offline ? j.approvals.map((a) => `Approved by ${a.by} on ${day(a.at)}. Start Storybook to see if that still holds.`)
+      : offline ? j.approvals.map((a) => `Approved by ${a.by} on ${day(a.at)}. ${offline.startsWith('Storybook can\'t read') ? 'Whether that still holds can\'t be checked until the error is fixed.' : 'Start Storybook to see if that still holds.'}`)
       : approvalText(j, prints, stories));
   };
 

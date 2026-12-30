@@ -13,7 +13,7 @@ import type { CanvasHandle, Pin, Selection } from './Canvas';
 import { Agents, Approval, Comments, Fix, Panel, isReview } from './Panels';
 import type { PanelName, Review } from './Panels';
 import { Pointers, useOthers } from './Others';
-import { Unsaved } from './Notices';
+import { Unsaved, unreadText } from './Notices';
 import { Play } from './Play';
 import { Share } from './Share';
 import { lastStory } from './entry';
@@ -25,7 +25,7 @@ export function Page() {
   const api = useStorybookApi() as any, { path, theme } = useStorybookState() as any;
   const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void }; bad?: boolean }>();
   const data = useJourneys(useCallback((text: string) => setToast({ text, bad: true }), []));
-  const { stories, loaded } = useStories();
+  const { stories, loaded, unread } = useStories();
   const { journeys, readOnly } = data;
 
   // The address says which journey is open: /journeys/order-a-snack, or /journeys/order-a-snack/play/cart.
@@ -73,10 +73,10 @@ export function Page() {
     to.map((part) => page.current?.querySelector<HTMLElement>(part)).find(Boolean)?.focus({ preventScroll: true });
   });
 
-  const gaps = useMemo(() => (journey && loaded ? findGaps(journey, stories) : []), [journey, stories, loaded]);
+  const gaps = useMemo(() => (!journey ? [] : loaded ? findGaps(journey, stories) : unread ? findGaps(journey, {}).filter((g) => g.kind === 'missing') : []), [journey, stories, loaded, unread]);
   // States without a story are only a suggestion, so they don't count.
   const certain = gaps.filter((g) => g.kind !== 'states').length;
-  const approvals = useMemo(() => (journey ? approvalStatus(journey, data.prints) : []), [journey, data.prints]);
+  const approvals = useMemo(() => (journey ? approvalStatus(journey, data.prints, !unread) : []), [journey, data.prints, unread]);
   const unresolved = journey?.comments.filter((c) => !c.done).length ?? 0;
   const edit = (patch: Parameters<typeof data.edit>[1], options?: { undoable?: boolean }) => slug && data.edit(slug, patch, options);
   /** Undo and redo leave the work of others alone, and say so when that keeps something. */
@@ -143,9 +143,9 @@ export function Page() {
   } as CSSProperties;
 
   // One button says where the journey stands, and opens the panel at what needs a look first.
-  const status = approvals.some((a) => a.current) ? 'ok' : approvals.length ? 'old' : 'none';
-  const next: Review = status === 'old' ? 'approval' : certain ? 'fix' : unresolved ? 'comments' : 'approval';
-  const waiting = [certain && `${certain} missing`, unresolved && many(unresolved, 'open comment')].filter(Boolean).join(', ');
+  const status = approvals.some((a) => a.current) ? 'ok' : approvals.some((a) => a.unsure) ? 'unsure' : approvals.length ? 'old' : 'none', alert = status === 'old' || !!unread;
+  const next: Review = status === 'old' || status === 'unsure' ? 'approval' : certain ? 'fix' : unresolved ? 'comments' : 'approval';
+  const waiting = [unread && `Can’t be checked right now, ${unreadText(unread)!.slice(0, -1)}`, certain && `${certain} missing`, unresolved && many(unresolved, 'open comment')].filter(Boolean).join(', ');
   const openMenu = (name: 'journeys' | 'more') => (e: MouseEvent<HTMLElement>) => { menuAt.current = e.currentTarget.offsetLeft; setMenu(menu === name ? null : name); };
   const bar = (
     <header className="jc-top">
@@ -163,9 +163,9 @@ export function Page() {
       {journey && (
         <div className="jc-top-side">
           <Button
-            className="jc-review" data-status={status} data-open={(status === 'ok' && !!waiting) || undefined} on={isReview(panel)} count={status === 'none' ? certain + unresolved : 0} title={waiting || 'What’s missing, comments and approval'}
+            className="jc-review" data-status={alert ? 'old' : status} data-open={(status === 'ok' && !!waiting) || undefined} on={isReview(panel)} count={status === 'none' || status === 'unsure' ? certain + unresolved : 0} title={waiting || 'What’s missing, comments and approval'}
             aria-label={`Review${status === 'ok' ? ', approved' : status === 'old' ? ', out of date' : ''}${waiting && `: ${waiting}`}`}
-            icon={status === 'ok' ? <PassedIcon size={13} /> : status === 'old' ? <AlertIcon size={13} /> : undefined} onClick={() => open(isReview(panel) ? null : next)}
+            icon={status === 'ok' ? <PassedIcon size={13} /> : alert ? <AlertIcon size={13} /> : undefined} onClick={() => open(isReview(panel) ? null : next)}
           >{status === 'ok' ? 'Approved' : status === 'old' ? 'Out of date' : 'Review'}</Button>
           <Button className="jc-share-open" icon={<ShareIcon size={13} />} aria-haspopup="dialog" aria-expanded={menu === 'share'} onClick={() => setMenu(menu === 'share' ? null : 'share')}>Share</Button>
           {!playing && <Button kind="play" icon={<PlayIcon size={11} />} disabled={!journey.screens.length} onClick={() => { setCommenting(false); go(slug!, '/play'); }}>Play</Button>}
@@ -234,9 +234,9 @@ export function Page() {
             {panel === 'agents' ? <Agents />
               : !journey ? null
                 : panel === 'add' ? <AddScreens stories={stories} journey={journey} replacing={replacing && journey.screens.some((s) => s.id === replacing) ? screenName(journey.screens.find((s) => s.id === replacing)!, stories) : undefined} onAdd={addStory} onDrag={drag.start} onMissing={() => canvas.current?.addMissing()} />
-                  : panel === 'fix' ? <Fix gaps={gaps} journey={journey} stories={stories} readOnly={readOnly} onEdit={edit} onShow={showBehind} onAdded={show} onPickStory={pickStory} />
+                  : panel === 'fix' ? <Fix unread={unread} gaps={gaps} journey={journey} stories={stories} readOnly={readOnly} onEdit={edit} onShow={showBehind} onAdded={show} onPickStory={pickStory} />
                     : panel === 'comments' ? <Comments journey={journey} stories={stories} user={data.user} onName={data.sign} readOnly={readOnly} active={activeComment} draftPin={pin} onActive={setActiveComment} onEdit={(p) => edit(p, { undoable: false })} onDelete={deleteComment} onPosted={(id) => { setPin(undefined); setActiveComment(id); }} onCancel={() => setPin(undefined)} onStart={() => { makeRoom(); setCommenting(true); }} onShow={show} />
-                      : <Approval journey={journey} stories={stories} prints={data.prints} gaps={gaps} user={data.user} onName={data.sign} readOnly={readOnly} onApprove={() => data.approve(slug!, data.user).then(() => setToast({ text: 'Approved. Commit the journey file to share it.' }))} onWithdraw={(by) => { void data.withdraw(slug!, by).catch(() => {}); }} onShow={showBehind} />}
+                      : <Approval unread={unread} journey={journey} stories={stories} prints={data.prints} gaps={gaps} user={data.user} onName={data.sign} readOnly={readOnly} onApprove={() => data.approve(slug!, data.user).then(() => setToast({ text: 'Approved. Commit the journey file to share it.' }))} onWithdraw={(by) => { void data.withdraw(slug!, by).catch(() => {}); }} onShow={showBehind} />}
           </Panel>
         )}
 

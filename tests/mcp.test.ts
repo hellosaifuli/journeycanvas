@@ -38,7 +38,7 @@ const entries = Object.fromEntries([
 ]);
 const stories = Object.fromEntries(Object.entries(entries).filter(([, e]) => e.type === 'story')) as Stories;
 
-let storybook: Server, impostor: Server;
+let storybook: Server, impostor: Server, mistake = '';
 let root: string, dir: string;
 const clients: Client[] = [];
 
@@ -47,6 +47,7 @@ beforeAll(async () => {
   await build({ ...node, config: false, entry: ['src/mcp.ts'], outDir: out, silent: true });
   storybook = createServer((req, res) => {
     if (req.url !== '/index.json') return void res.writeHead(404).end();
+    if (mistake) return void res.writeHead(500).end(mistake);
     res.setHeader('content-type', 'application/json').end(JSON.stringify({ v: 5, entries }));
   }).listen(PORT);
   impostor = createServer((_, res) => void res.setHeader('content-type', 'application/json').end('{"hello":"world"}')).listen(PORT + 1);
@@ -64,6 +65,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   vi.unstubAllGlobals();
+  mistake = '';
   await Promise.all(clients.splice(0).map((c) => c.close()));
   rmSync(root, { recursive: true, force: true });
 });
@@ -199,6 +201,17 @@ test('does not take the Storybook of another project on port 6006 for its own', 
   expect(Object.keys(await fetchStories({ root, dir }))).toHaveLength(6);
   rmSync(join(root, 'src'), { recursive: true });
   await expect(fetchStories({ root, dir })).rejects.toThrow(/6006 belongs to another project/);
+});
+
+test('says which story file keeps Storybook from reading its stories', async () => {
+  const slug = seed();
+  approve(slug);
+  mistake = 'Unable to index ./src/Cart.stories.tsx:\n  SyntaxError: Unexpected token (3:0)\n    at parse (file:///x.js:1:1)';
+  const { call } = await agent();
+  expect(await call('find_gaps')).toMatchObject({ failed: true, text: expect.stringMatching(/an error in src\/Cart\.stories\.tsx\. Fix it, .*Unexpected token \(3:0\)/) });
+  const read = await call('get_journey', { journey: slug });
+  expect(read.data.storybook).not.toMatch(/isn't running/);
+  expect(read.data.approval[0]).toMatch(/Approved by Mia on 2026-12-02\. Whether that still holds can't be checked/);
 });
 
 test('without Storybook, says to start it, and still reads journeys and comments', async () => {

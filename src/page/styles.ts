@@ -300,6 +300,7 @@ main:first-child:has(>.jc){grid-area:1/1/-1/-1}
 .jc-approval p{min-width:0;overflow-wrap:anywhere}
 .jc-ok{display:flex;align-items:center;gap:7px;color:var(--ok);font-weight:600}
 .jc-warn{color:var(--warn);font-weight:600}
+.jc-unchecked p+p{margin-top:2px;overflow-wrap:anywhere}
 .jc-code{padding:10px 12px;border-radius:9px;background:var(--tint)}
 .jc-code pre{margin:0 0 10px;padding:0;border:0;background:none;font:12px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 @container (max-width:680px){.jc-panel{position:absolute;inset:0 0 0 auto;z-index:15;width:min(340px,100%);box-shadow:-16px 0 32px -16px var(--shade)}}

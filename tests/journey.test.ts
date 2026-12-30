@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   SIZES, applyPatch, approvalStatus, arrange, cardOf, emptyJourney, exitsOf, findGaps, freeSpot, gapText, isEmptyPatch, isSlug, makeApproval, newId, orList,
-  parseJourney, printJourney, readJourney, replay, screenName, slugify, startOf, stateOf, stepOf, undoPatch,
+  parseJourney, printJourney, readJourney, replay, screenName, slugify, startOf, stateOf, stepOf, undoPatch, unreadable,
 } from '../src/journey';
 import type { Comment, Gap, Journey, Link, Patch, Screen, Stories } from '../src/journey';
 
@@ -287,7 +287,7 @@ describe('approval', () => {
   const status = (next: Journey, now = prints) => approvalStatus(next, now)[0];
 
   it('holds until something changes, also after saving and loading', () => {
-    expect(status(parseJourney(printJourney(approved)))).toEqual({ by: 'Kim', at: '2026-01-01T00:00:00.000Z', current: true, changed: [], added: [], removed: 0, linksChanged: false });
+    expect(status(parseJourney(printJourney(approved)))).toEqual({ by: 'Kim', at: '2026-01-01T00:00:00.000Z', current: true, unsure: false, changed: [], added: [], removed: 0, linksChanged: false });
   });
   it('is not affected by moving cards, comments or the order of things', () => {
     expect(status({ ...applyPatch(approved, { screens: { a: screen('a', { x: 500 }) }, comments: { c: comment('c', 'a') } }), links: approved.links.toReversed() }).current).toBe(true);
@@ -301,6 +301,19 @@ describe('approval', () => {
     ['a link has another label', { links: { 'a-b': link('a', 'b', 'Pay') } }, { linksChanged: true }],
   ])('is out of date when %s', (_, patch, why) => expect(status(applyPatch(approved, patch))).toMatchObject({ current: false, changed: [], added: [], ...why }));
   it('is out of date when the code behind a screen changed', () => expect(status(approved, { ...prints, 'b--default': '333' })).toMatchObject({ current: false, changed: ['b'], added: [] }));
+  it('says nothing for sure while Storybook can\'t read its stories, but still names what did change', () => {
+    const now = (next: Journey, prints: Record<string, string>) => approvalStatus(next, prints, false)[0];
+    expect(now(approved, prints)).toMatchObject({ current: false, unsure: true, changed: [] });
+    expect(now(approved, {})).toMatchObject({ current: false, unsure: true, changed: [] });
+    expect(now(approved, { 'b--default': '333' })).toMatchObject({ current: false, unsure: false, changed: ['b'] });
+    expect(now(applyPatch(approved, { screens: { a: screen('a', { story: 'other' }) } }), {})).toMatchObject({ unsure: false, changed: ['a'] });
+  });
+});
+
+it('finds the files that Storybook can\'t read in what it says about them', () => {
+  expect(unreadable('Unable to index ./src/Cart.stories.tsx:\n  SyntaxError: Unexpected token (15:0)\n    at parse (file:///x.js:1:2)')).toEqual(['src/Cart.stories.tsx']);
+  expect(unreadable('Unable to index files:\n- ./src/Cart.stories.tsx: Unexpected token\n- ./src/Home.stories.tsx,../ui/Home.stories.tsx: Duplicate stories with id: home--default')).toEqual(['src/Cart.stories.tsx', 'src/Home.stories.tsx', '../ui/Home.stories.tsx']);
+  expect(unreadable('Failed to fetch')).toEqual([]);
 });
 
 describe('layout', () => {

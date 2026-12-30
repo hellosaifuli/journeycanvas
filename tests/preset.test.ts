@@ -279,6 +279,14 @@ describe('changes on disk', () => {
     put('src/parts/Cart.tsx', 'export const Cart = 22;');
     expect(await page.next(EVENT.PRINTS)).toEqual(changed);
   });
+  it('keeps following the code while a story file has a mistake in it', async () => {
+    createJourney(dir, 'Order', 'phone', { screens: { a: screen('a') } });
+    const page = await start(), { prints } = await page.load();
+    index = new Error('Unable to index ./src/Home.stories.tsx');
+    expect((await page.load()).prints).toEqual(prints);
+    put('src/parts/Cart.tsx', 'export const Cart = 22;');
+    expect((await page.next<{ prints: object }>(EVENT.PRINTS)).prints).toEqual({ 'cart--default': fingerprint(project, './src/Cart.stories.tsx') });
+  });
   it('sends prints for a story that joins a journey', async () => {
     createJourney(dir, 'Order');
     const page = await start();

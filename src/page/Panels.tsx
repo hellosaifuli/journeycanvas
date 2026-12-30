@@ -7,6 +7,7 @@ import { STATES, approvalStatus, freeSpot, holderOf, newId, orList, screenName }
 import type { Comment, Gap, Journey, Patch, Prints, Reply, Screen, State, Stories } from '../journey';
 import { Button, Copy, arrows, copyText, keyboard, many, when } from './bits';
 import type { Pin } from './Canvas';
+import { Unchecked } from './Notices';
 
 /** Three ways to look at the same journey share one panel, as tabs. */
 const REVIEW = { fix: 'Missing', comments: 'Comments', approval: 'Approval' };
@@ -61,7 +62,7 @@ const Item = ({ kind, name, why, children }: { kind: Why; name: ReactNode; why: 
 
 const Skip = ({ name, onClick }: { name: string; onClick: () => void }) => <Button className="jc-skip" icon={<CloseIcon size={9} />} aria-label={`${name} isn’t needed`} title="Not needed" onClick={onClick} />;
 
-export function Fix({ gaps, journey: j, stories, readOnly, onEdit, onShow, onAdded, onPickStory }: { gaps: Gap[]; journey: Journey; stories: Stories; readOnly: boolean; onEdit: (p: Patch) => void; onShow: (screen: string) => void; onAdded: (screen: string) => void; onPickStory: (screen: string) => void }) {
+export function Fix({ unread, gaps, journey: j, stories, readOnly, onEdit, onShow, onAdded, onPickStory }: { unread?: string[]; gaps: Gap[]; journey: Journey; stories: Stories; readOnly: boolean; onEdit: (p: Patch) => void; onShow: (screen: string) => void; onAdded: (screen: string) => void; onPickStory: (screen: string) => void }) {
   const [more, setMore] = useState(false);
   const at = (id: string) => j.screens.find((s) => s.id === id)!;
   const beside = (screen: Screen, add: Pick<Screen, 'story' | 'missing'>) => {
@@ -80,7 +81,8 @@ export function Fix({ gaps, journey: j, stories, readOnly, onEdit, onShow, onAdd
 
   return (
     <>
-      {!sure.length && <p className="jc-ok"><CheckIcon size={12} /> Nothing is missing</p>}
+      <Unchecked files={unread} />
+      {!sure.length && !unread && <p className="jc-ok"><CheckIcon size={12} /> Nothing is missing</p>}
       {sure.map((g) => {
         const show = <Button kind="line" aria-label={`Show ${g.name}`} onClick={() => onShow(g.screen)}>Show</Button>;
         if (g.kind === 'missing') return <Item key={g.screen} kind="missing" name={g.name} why="Not built yet">{show}</Item>;
@@ -195,9 +197,9 @@ export function Comments({ journey: j, stories, user, onName, readOnly, active, 
 
 /* ---------- Approval ---------- */
 
-export function Approval({ journey: j, stories, prints, gaps, user, onName, readOnly, onApprove, onWithdraw, onShow }: { journey: Journey; stories: Stories; prints: Prints; gaps: Gap[]; user: string; onName: (name: string) => void; readOnly: boolean; onApprove: () => Promise<unknown>; onWithdraw: (by: string) => void; onShow: (screen: string) => void }) {
+export function Approval({ unread, journey: j, stories, prints, gaps, user, onName, readOnly, onApprove, onWithdraw, onShow }: { unread?: string[]; journey: Journey; stories: Stories; prints: Prints; gaps: Gap[]; user: string; onName: (name: string) => void; readOnly: boolean; onApprove: () => Promise<unknown>; onWithdraw: (by: string) => void; onShow: (screen: string) => void }) {
   const [busy, setBusy] = useState(false);
-  const list = approvalStatus(j, prints);
+  const list = approvalStatus(j, prints, !unread);
   const mine = list.find((a) => a.by === user);
   const open = j.comments.filter((c) => !c.done).length;
   // The same number as on the Missing tab.
@@ -207,9 +209,10 @@ export function Approval({ journey: j, stories, prints, gaps, user, onName, read
 
   return (
     <>
-      {list.map((a) => (a.current ? (
+      <Unchecked files={unread} />
+      {list.map((a) => (a.current || a.unsure ? (
         <div key={a.by} className="jc-approval">
-          <p className="jc-ok" title={when(a.at)}><CheckIcon size={12} /> Approved by {a.by}</p>
+          <p className={a.current ? 'jc-ok' : undefined} title={when(a.at)}>{a.current && <CheckIcon size={12} />} Approved by {a.by}</p>
           {!readOnly && a.by === user && <Button kind="line" onClick={() => onWithdraw(a.by)}>Take back</Button>}
         </div>
       ) : (
@@ -222,12 +225,12 @@ export function Approval({ journey: j, stories, prints, gaps, user, onName, read
           </p>
         </div>
       )))}
-      {!list.length && (left.length || readOnly ? null : <p className="jc-hint">{j.screens.length ? 'Nothing is missing.' : 'Add a few screens first.'}</p>)}
-      {!readOnly && !mine?.current && (
+      {!list.length && !unread && (left.length || readOnly ? null : <p className="jc-hint">{j.screens.length ? 'Nothing is missing.' : 'Add a few screens first.'}</p>)}
+      {!readOnly && !mine?.current && !mine?.unsure && (
         <>
           {left.length > 0 && <p className={list.length ? 'jc-hint' : 'jc-warn'}>{left.join(' and ')}.</p>}
           {!user && <YourName onName={onName} />}
-          <div><Button kind="play" disabled={busy || !user || !j.screens.length} onClick={() => { setBusy(true); onApprove().catch(() => {}).finally(() => setBusy(false)); }}>{mine ? 'Approve again' : 'Approve this journey'}</Button></div>
+          <div><Button kind="play" disabled={busy || !user || !j.screens.length || !!unread} onClick={() => { setBusy(true); onApprove().catch(() => {}).finally(() => setBusy(false)); }}>{mine ? 'Approve again' : 'Approve this journey'}</Button></div>
         </>
       )}
       {readOnly && !list.length && <p className="jc-hint">Not approved yet.</p>}

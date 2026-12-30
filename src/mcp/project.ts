@@ -1,6 +1,7 @@
 /** Finds the project, its Storybook folder, and the Storybook that is running for it. */
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { unreadable } from '../journey';
 import type { Stories } from '../journey';
 import { journeysDir, readServerNote } from '../store';
 
@@ -52,10 +53,14 @@ export function findProject({ dir, configDir }: Options): Project {
   throw new Error(`${configDir ? `${config} has no Storybook main file.` : `There is no .storybook folder in ${from} or above it.`} Add --dir <project folder>, or --config-dir <path to .storybook>, to this server's arguments in your MCP settings, then reconnect.`);
 }
 
+/** Storybook runs, but one of its story files has a mistake in it. */
+class Unread extends Error {}
+
 async function readIndex(url: string): Promise<Stories> {
-  const data: any = await fetch(new URL('index.json', url.replace(/\/*$/, '/')), { signal: AbortSignal.timeout(10_000) })
-    .then((r) => (r.ok ? r.json() : undefined))
-    .catch(() => undefined);
+  const answer = await fetch(new URL('index.json', url.replace(/\/*$/, '/')), { signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
+  const wrong = answer?.status === 500 ? await answer.text().catch(() => '') : '', files = unreadable(wrong);
+  if (files.length) throw new Unread(`Storybook can't read its stories right now, because of an error in ${files.join(' and ')}. Fix it, then try again. ${wrong.split('\n').slice(0, 2).join(' ').slice(0, 300)}`);
+  const data: any = answer?.ok ? await answer.json().catch(() => undefined) : undefined;
   if (typeof data?.v !== 'number' || !data.entries || typeof data.entries !== 'object') throw new Error(`no Storybook answered at ${url}`);
   const stories = Object.values<any>(data.entries).filter((e) => e?.type === 'story' && typeof e.id === 'string');
   return Object.fromEntries(stories.map((e) => [e.id, { id: e.id, title: String(e.title), name: String(e.name), importPath: e.importPath }]));
@@ -71,7 +76,10 @@ export async function fetchStories({ root, url: noted }: Project, url?: string):
       const ours = at === url || at === noted || Object.values(stories).some((s) => s.importPath && folders(root).some((d) => existsSync(join(d, s.importPath!))));
       if (ours) return stories;
       problems.push(`the Storybook at ${at} belongs to another project`);
-    } catch (e) { problems.push((e as Error).message); }
+    } catch (e) {
+      if (e instanceof Unread && (at === url || at === noted)) throw e;
+      problems.push((e as Error).message);
+    }
   }
   throw new Error(`Storybook isn't running for this project (${problems.join(', and ')}). Start it in ${root}, usually with "npm run storybook", then try again. If it runs at another address, add --url <address> to this server's arguments.`);
 }

@@ -134,7 +134,7 @@ function serve(channel: Channel, options: Options) {
   /** What the open pages know about every journey, so that a change is sent once, whoever made it. */
   let told: Map<string, string> | undefined;
   const removed = new Map<string, Journey>();
-  let prints: Prints = {};
+  let prints: Prints = {}, known: Stories = {};
   let codeFolders: string[] = [];
 
   const stateOf = ({ journeys, broken }: ReturnType<typeof listJourneys>) =>
@@ -156,8 +156,9 @@ function serve(channel: Channel, options: Options) {
     return changed;
   };
   const tellPrints = (stories: Stories) => { if (updatePrints(stories)) channel.emit(EVENT.PRINTS, { prints }); };
-  // While a story file has a mistake in it, the index can't be read. The old prints stay until it can.
-  const checkCode = soon(() => void readStories(options).then(tellPrints).catch(() => {}), 250);
+  /** While a story file has a mistake in it, the index can't be read. The stories from before still say which code to look at. */
+  const knownStories = () => readStories(options).then((stories) => (known = stories), () => known);
+  const checkCode = soon(() => void knownStories().then(tellPrints).catch(() => {}), 250);
   const watchCode = watcher(checkCode);
 
   const checkJourneys = () => {
@@ -208,8 +209,8 @@ function serve(channel: Channel, options: Options) {
 
   // Nothing may wait between reading a journey and telling the pages about it, or two answers could arrive in the wrong order.
   on(EVENT.LOAD, async () => {
-    const [name, stories] = await Promise.all([user, readStories(options).catch(() => undefined)]);
-    if (stories) updatePrints(stories);
+    const [name, stories] = await Promise.all([user, knownStories()]);
+    updatePrints(stories);
     // The note is gone after "npm ci", or when a second Storybook in this project has stopped.
     if (!readServerNote(root)) noteAddress();
     const disk = listJourneys(dir);

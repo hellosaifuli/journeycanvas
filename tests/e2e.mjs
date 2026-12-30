@@ -20,7 +20,7 @@ const app = resolve(arg('app') ?? fileURLToPath(new URL('../example', import.met
 const port = Number(arg('port') ?? 6106), base = `http://localhost:${port}`, built = process.argv.includes('--static');
 const shots = arg('shots');
 const file = (slug) => join(app, '.storybook/journeys', `${slug}.journey.json`);
-const kept = readFileSync(file('order-a-snack'), 'utf8'), cart = join(app, 'src/screens/Cart.tsx'), code = readFileSync(cart, 'utf8');
+const kept = readFileSync(file('order-a-snack'), 'utf8'), cart = join(app, 'src/screens/Cart.tsx'), code = readFileSync(cart, 'utf8'), home = join(app, 'src/screens/Home.stories.tsx'), homeCode = readFileSync(home, 'utf8');
 const settings = join(app, '.storybook/journeys/settings.json'), agentNote = join(app, `node_modules/.cache/journey-canvas/agents/${process.pid}.json`);
 const journey = (slug = 'order-a-snack') => JSON.parse(readFileSync(file(slug), 'utf8'));
 
@@ -561,6 +561,31 @@ const keeping = async () => {
   check('and nothing is left to send', await page.evaluate(() => Object.keys(sessionStorage).every((k) => !k.includes('unsaved'))));
   page.off('dialog', ask);
   errors.splice(calm); // A page without its server says so in the console.
+
+  console.log('A story file with a mistake in it');
+  start();
+  await go();
+  await review('Approval');
+  await press('Approve this journey');
+  await expect('approve', () => reviewButton().getAttribute('data-status').then((s) => s === 'ok'));
+  writeFileSync(home, `${homeCode}\nexport const Half = {`);
+  const cant = page.locator('.jc-unchecked');
+  await expect('the approval says that it can’t be checked, and which file is wrong', async () => /Can’t be checked right now\s+src\/screens\/Home\.stories\.tsx has an error/.test(await cant.innerText()));
+  check('and isn’t green any more', !await page.locator('.jc-approval .jc-ok').count() && await page.locator('.jc-approval').innerText().then((t) => t.includes('Approved by')));
+  check('neither is the button, which shows its number', await reviewButton().getAttribute('data-status') === 'old' && await reviewButton().innerText().then((t) => /Review\s*\d/.test(t)));
+  await shot('12-unchecked-approval');
+  await tab(/^Missing/).click();
+  check('Missing says it too', await cant.count() === 1);
+  await go();
+  await page.reload();
+  await expect('after a reload the number is still there', () => reviewButton().innerText().then((t) => /Review\s*1/.test(t)), 20_000);
+  await review(/^Missing/);
+  await expect('and Missing never says that nothing is', async () => await cant.count() === 1 && await page.locator('.jc-item').count() === 1 && !await page.getByText('Nothing is missing').count());
+  await shot('12-unchecked-missing');
+  writeFileSync(home, homeCode);
+  await expect('it is approved again once the file is right', () => reviewButton().getAttribute('data-status').then((s) => s === 'ok'), 20_000);
+  await expect('and the message goes', async () => !await cant.count());
+  errors.splice(calm);
 };
 
 const viewOnly = async () => {
@@ -595,7 +620,7 @@ try {
   console.log('  STOPPED', e.message.split('\n').slice(0, 6).join('\n  '));
   await page.screenshot({ path: join(resolve(shots ?? '/tmp'), 'stopped.png') });
 } finally {
-  if (!built) { writeFileSync(file('order-a-snack'), kept); writeFileSync(cart, code); for (const f of [file('return-an-order'), file('keep-this'), settings, agentNote]) rmSync(f, { force: true }); }
+  if (!built) { writeFileSync(file('order-a-snack'), kept); writeFileSync(cart, code); writeFileSync(home, homeCode); for (const f of [file('return-an-order'), file('keep-this'), settings, agentNote]) rmSync(f, { force: true }); }
   await browser.close();
   stop();
 }

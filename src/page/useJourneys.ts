@@ -1,7 +1,7 @@
 /** Everything the page knows about journeys, and the only way it changes them. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addons, useStorybookState } from 'storybook/manager-api';
-import { applyPatch, isEmptyPatch, newId, replay, stepOf } from '../journey';
+import { applyPatch, isEmptyPatch, newId, replay, stepOf, unreadable } from '../journey';
 import type { Journey, Patch, Prints, Size, Step, Stories } from '../journey';
 import { EVENT, STATIC_FILE } from '../protocol';
 import type { JourneyMessage, Snapshot } from '../protocol';
@@ -186,14 +186,16 @@ export function useJourneys(onError: (message: string) => void) {
 export type Journeys = ReturnType<typeof useJourneys>;
 
 /** Every story in this Storybook, kept up to date while people add and rename them. */
-export function useStories(): { stories: Stories; loaded: boolean } {
-  const state = useStorybookState() as any;
+export function useStories(): { stories: Stories; loaded: boolean; unread?: string[] } {
+  const state = useStorybookState() as any, wrong = state.indexError && String(state.indexError.message ?? state.indexError);
   const entries = state.internal_index?.entries as Record<string, any> | undefined;
   return useMemo(() => ({
     loaded: !!entries,
+    /** The files that keep Storybook from reading its stories. They may not be known. */
+    unread: wrong ? unreadable(wrong) : undefined,
     // Without a prototype, so that a story called "constructor" that is gone isn't found on every object.
     stories: Object.assign(Object.create(null) as Stories, Object.fromEntries(Object.values(entries ?? {})
       .filter((e) => e.type === 'story' && e.subtype !== 'test')
       .map(({ id, title, name, importPath }) => [id, { id, title, name, importPath }]))),
-  }), [entries]);
+  }), [entries, wrong]);
 }
