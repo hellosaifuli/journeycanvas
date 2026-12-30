@@ -408,6 +408,42 @@ const parts = {
     check('and only one screen stays', await page.locator('.jc-stage iframe').count() === 1);
     await page.context().close();
   },
+
+  async touch() {
+    if (built) return;
+    console.log('With a finger');
+    writeFileSync(file, JSON.stringify(START));
+    const page = await open('/journeys/late-snack', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), at = (id) => () => page.url().endsWith(`/play/${id}`);
+    const tap = async (id, name) => (await played(page, id)).getByRole('button', { name, exact: true }).tap();
+    await page.getByRole('button', { name: 'Play', exact: true }).tap();
+    await tap('orders', 'Order 3');
+    await expect('a tap on a button leads on', at('inner'));
+    await tap('inner', 'Order 12');
+    await expect('and again', at('table'));
+    await page.getByRole('button', { name: 'Back', exact: true }).tap();
+    await expect('Back goes back', at('inner'));
+    await played(page, 'inner');
+    await page.getByRole('button', { name: 'Comment', exact: true }).tap();
+    const b = await box(page, '.jc-device'), x = b.x + b.width / 2, finger = await page.context().newCDPSession(page);
+    const touch = (type, y) => finger.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x, y }] });
+    await touch('touchStart', 600);
+    for (let y = 600; y >= 250; y -= 25) { await touch('touchMove', y); await page.waitForTimeout(16); }
+    await touch('touchEnd');
+    const down = () => page.locator('.jc-device iframe').evaluate((f) => [...f.contentDocument.querySelectorAll('*')].reduce((n, e) => n + e.scrollTop, 0));
+    await expect('a finger that moves scrolls, and places nothing', async () => await down() > 200 && !await page.locator('.jc-pin').count());
+    let still = -1;
+    await soon(async () => { const n = await down(), same = n === still; still = n; if (!same) await page.waitForTimeout(150); return same; });
+    await page.touchscreen.tap(x, 400);
+    await expect('a tap places the comment, and the keyboard is in its box', async () => await page.locator('.jc-write textarea:focus').count() === 1 && at('inner')());
+    await page.keyboard.type('Too small');
+    await page.locator('.jc-write').getByRole('button', { name: 'Comment' }).tap();
+    await expect('which is kept with how far the page was scrolled', async () => { const c = journey().comments.at(-1); return c?.text === 'Too small' && Math.abs(c.scroll - still) < 2; });
+    await page.getByRole('button', { name: 'Close review' }).tap();
+    await expect('the pin is where the finger was', async () => { const p = await box(page, '.jc-pin'); return Math.abs(p.y + p.height - 400) < 4 && Math.abs(p.x - x) < 4; });
+    await shot(page, 'touch-comment');
+    check('nothing scrolls sideways', await page.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth));
+    await page.context().close();
+  },
 };
 
 try {

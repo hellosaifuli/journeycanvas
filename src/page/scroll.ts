@@ -3,17 +3,17 @@ import type { Pin } from './Canvas';
 
 /** Takes the next press in a page for a comment. The page can still be scrolled, and nothing in it hears of the press. */
 export function pressFor(doc: Document, wanted: () => ((x: number, y: number) => void) | undefined) {
-  let down: PointerEvent | undefined, ours = false, over = 0;
-  const hush = (e: Event) => { if (!ours && !wanted()) return; e.stopImmediatePropagation(); if (e.cancelable && !e.type.startsWith('touch')) e.preventDefault(); };
-  const on = (type: string, act: (e: any) => void) => doc.defaultView!.addEventListener(type, act, { capture: true, passive: false });
-  on('pointerdown', (e: PointerEvent) => { clearTimeout(over); ours = !!wanted(); down = ours && e.isPrimary && !e.button ? e : undefined; if (ours) e.stopImmediatePropagation(); });
+  let down: PointerEvent | undefined, ours = false, placed = false, over = 0;
+  const hush = (e: Event) => { if (!ours && !wanted()) return; e.stopImmediatePropagation(); if (e.cancelable && (placed || !e.type.startsWith('touch'))) e.preventDefault(); };
+  const on = (type: string, act: (e: any) => void) => doc.defaultView!.addEventListener(type, act, { capture: true, passive: type === 'touchstart' });
+  on('pointerdown', (e: PointerEvent) => { clearTimeout(over); ours = !!wanted(); placed = false; down = ours && e.isPrimary && !e.button ? e : undefined; if (ours) e.stopImmediatePropagation(); });
   // On the way up, because a finger that moves is scrolling, and because a button that is switched off never gets a click.
   on('pointerup', (e: PointerEvent) => {
     if (ours) e.stopImmediatePropagation();
     const place = wanted(), view = doc.defaultView!;
-    if (place && down && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 8) place(e.clientX / view.innerWidth, e.clientY / view.innerHeight);
+    if (place && down && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 8) { placed = true; place(e.clientX / view.innerWidth, e.clientY / view.innerHeight); }
     down = undefined;
-    // The click of this press is still to come.
+    // The click of this press is still to come. After a finger it would land on the panel that opens here, so the end of the touch is stopped too.
     over = window.setTimeout(() => { ours = false; }, 500);
   });
   on('pointercancel', () => { down = undefined; });
