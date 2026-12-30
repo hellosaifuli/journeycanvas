@@ -181,14 +181,14 @@ const live = async () => {
   await page.keyboard.press('Control+z');
   await expect('one undo leads it back', () => lineTo() === 'cart');
   await page.keyboard.press('Escape');
-  const tool = (name) => page.locator('.jc-tool[aria-pressed=true]').getAttribute('aria-label').then((is) => is === name), [one, next] = [await middle('[data-screen=sold-out]'), await middle('[data-screen=placed]')];
+  const tool = (name) => page.locator('.jc-tool[aria-pressed=true]').getAttribute('aria-label').then((is) => is === name), [soldAt, next] = [await middle('[data-screen=sold-out]'), await middle('[data-screen=placed]')];
   await page.keyboard.press('x');
-  await page.mouse.click(one.x, one.y);
+  await page.mouse.click(soldAt.x, soldAt.y);
   await page.mouse.move(next.x, next.y - 200, { steps: 4 });
   await expect('the Connect tool: after a press on a screen the line follows the mouse', () => page.locator('.jc-line-new').count());
   await page.keyboard.press('Escape');
   check('Escape lets go of the line and keeps the tool', !await page.locator('.jc-line-new').count() && await tool('Connect'));
-  await page.mouse.click(one.x, one.y);
+  await page.mouse.click(soldAt.x, soldAt.y);
   await page.mouse.click(next.x, next.y);
   await expect('a press on the next screen connects them', async () => journey().links.some((l) => l.from === 'sold-out' && l.to === 'placed') && await tool('Move'));
   await page.keyboard.press('Escape');
@@ -931,7 +931,6 @@ const keeping = async () => {
     await page.locator('.jc-face').first().click();
     await page.keyboard.type('Bigger');
     await page.keyboard.press('Enter');
-    await press('Close review');
     await expect('after the last step it says so', () => steps.innerText().then((t) => /That’s everything\s+6 of 6/.test(t)));
     await page.waitForTimeout(500);
     check('and stays', await steps.count() === 1);

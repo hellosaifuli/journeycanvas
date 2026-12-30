@@ -1,5 +1,19 @@
 # Changes
 
+## 0.4.0
+
+- **A canvas that works like Figma and Framer.** The tools are at the bottom: move, hand, connect, comment and add screens. Drag on the background to choose several screens, hold Space or scroll to move, and use the shortcuts you know: V, H, C, Shift 1, Alt and drag, Ctrl D, copy and paste. Screens snap to each other and to equal gaps. A right press opens a menu.
+- **A panel on the right** for what is chosen: its name, story and size, where it leads, and its comments. With nothing chosen it lists every screen. Several screens can be lined up and spaced evenly.
+- **A first page for new people.** It finds the screens in your Storybook and starts a journey with them. A short list, Get started, ticks itself while you go, and the ? has help and every shortcut.
+- **Lines are things you can choose.** Delete removes one, and its end can be dragged to another screen. With the Connect tool, press one screen and then the next.
+- Comments are written beside their pin.
+- J also closes the addon again, and it opens where you were. The arrow at the top says where it leads: Stories.
+- Play and Stop are the same button. An arrow without a button is followed when you press something with the name of the next screen.
+- Screens can have their own name, and names stay readable when you zoom out.
+- When the size of a journey changes, its screens move along instead of lying on each other. A story made for phones gets a phone's size in a desktop journey too.
+- States you could add, such as loading and empty, are ideas now. They no longer count as missing.
+- An arrow key moves a screen by 1, and with Shift by 10. Real size is Shift 0 now, and every screen is Shift 1.
+
 ## 0.3.2
 
 - Journeys and Play show up in a window as narrow as a phone. In Storybook 10 the page was blank there.
