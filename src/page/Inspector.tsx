@@ -4,9 +4,9 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { ChevronSmallDownIcon, CloseIcon, OpenInNewTabIcon, PlusIcon, SyncIcon } from './icons';
 import { SIZES, resize, screenName, sizeOf } from '../journey';
 import type { Journey, Patch, Screen, Size, Stories } from '../journey';
-import { Button, arrows, keyText, many } from './bits';
+import { Button, arrows, keyText, keyboard, many, toCanvas } from './bits';
 import type { Selection } from './Canvas';
-import { alignScreens, leftToRight } from './geometry';
+import { alignScreens, leftToRight, spaceScreens } from './geometry';
 import type { Side } from './geometry';
 import { colorsOf, iconOf } from './look';
 
@@ -33,7 +33,7 @@ export function NameBox({ value, label, big, focus, onSave }: { value: string; l
     e.preventDefault();
     e.stopPropagation();
     dropped.current = e.key === 'Escape';
-    e.currentTarget.closest<HTMLElement>('.jc-panel')?.focus({ preventScroll: true });
+    toCanvas();
   };
   return <input ref={box} className={`jc-namebox ${big ? 'jc-namebox-big' : ''}`} value={text} aria-label={label} title={text} spellCheck={false} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={keys} />;
 }
@@ -47,9 +47,11 @@ const Section = ({ title, count, add, onAdd, children }: { title: string; count?
 
 const Prop = ({ label, children }: { label: string; children: ReactNode }) => <div className="jc-prop"><span>{label}</span>{children}</div>;
 
+/** In a dropdown each arrow key already picks something, so there Enter says that you are done. */
+const done = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); toCanvas(); } };
 const SizeBox = ({ value, readOnly, onSize }: { value: Size; readOnly: boolean; onSize: (s: Size) => void }) => (readOnly ? <em>{SIZES[value].label}, {SIZES[value].width} × {SIZES[value].height}</em> : (
   <label className="jc-select jc-select-wide">
-    <select value={value} aria-label="Screen size" onChange={(e) => onSize(e.target.value as Size)}>{(Object.keys(SIZES) as Size[]).map((k) => <option key={k} value={k}>{SIZES[k].label}, {SIZES[k].width} × {SIZES[k].height}</option>)}</select><ChevronSmallDownIcon size={9} />
+    <select value={value} aria-label="Screen size" onChange={(e) => { onSize(e.target.value as Size); if (!keyboard.last) toCanvas(); }} onKeyDown={done}>{(Object.keys(SIZES) as Size[]).map((k) => <option key={k} value={k}>{SIZES[k].label}, {SIZES[k].width} × {SIZES[k].height}</option>)}</select><ChevronSmallDownIcon size={9} />
   </label>
 ));
 
@@ -58,10 +60,12 @@ const SIDES: [Side, string, string][] = [
   ['top', 'Line up at the top', 'M1 1.5h12M4 4v8M10 4v5'], ['middle', 'Line up the centres', 'M1 7h12M4 2.5v9M10 4.5v5'], ['bottom', 'Line up at the bottom', 'M1 12.5h12M4 10V2M10 10V5'],
 ];
 
+const Arrange = ({ label, d, onClick }: { label: string; d: string; onClick: () => void }) => <Button aria-label={label} title={label} icon={<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" aria-hidden="true"><path d={d} /></svg>} onClick={() => { onClick(); if (!keyboard.last) toCanvas(); }} />;
+
 interface Props {
   journey: Journey; stories: Stories; readOnly: boolean; selection: Selection; naming: number;
   onEdit: (p: Patch) => void; onSize: (s: Size) => void; onAdd: () => void;
-  onShow: (screen: string) => void; onLink: (link: string) => void; onConnect: (screen: string) => void; onPick: (screen: string) => void;
+  onShow: (screen: string) => void; /** The screen of the row that somebody points at. */ onPoint: (screen?: string) => void; onLink: (link: string) => void; onConnect: (screen: string) => void; onPick: (screen: string) => void;
   onOpenStory: (story: string) => void; onComment: (id: string) => void; onCommentOn: () => void; onDuplicate: () => void; onRemove: () => void; onClose?: () => void;
   children?: ReactNode;
 }
@@ -72,9 +76,11 @@ export function Inspector(p: Props) {
   const chosen = link ? [link.from] : selection && 'screens' in selection ? selection.screens : [];
   const colors = colorsOf(j), find = (id: string) => j.screens.find((s) => s.id === id), name = (s: Screen) => screenName(s, stories);
   const one = chosen.length === 1 ? find(chosen[0]) : undefined;
+  // A row that goes away can't say that nobody points at it any more.
+  useEffect(() => () => p.onPoint(), [chosen.join()]);
   const row = (s: Screen, more: { small?: string; end?: ReactNode; on?: boolean; key?: string; onClick: () => void }) => {
     const Icon = iconOf(s, name(s), stories);
-    return <button key={more.key ?? s.id} type="button" data-row className="jc-row" data-kind={s.missing ? 'missing' : undefined} aria-current={more.on || undefined} title={name(s)} onClick={more.onClick}><i style={{ color: colors.get(s.id) }}><Icon size={13} /></i><span>{name(s)}{more.small && <small>{more.small}</small>}</span>{more.end}</button>;
+    return <button key={more.key ?? s.id} type="button" data-row className="jc-row" data-kind={s.missing ? 'missing' : undefined} aria-current={more.on || undefined} title={name(s)} onClick={more.onClick} onMouseEnter={() => p.onPoint(s.id)} onMouseLeave={() => p.onPoint()} onFocus={() => p.onPoint(s.id)} onBlur={() => p.onPoint()}><i style={{ color: colors.get(s.id) }}><Icon size={13} /></i><span>{name(s)}{more.small && <small>{more.small}</small>}</span>{more.end}</button>;
   };
 
   return (
@@ -86,7 +92,10 @@ export function Inspector(p: Props) {
             <h2>{many(chosen.length, 'screen')}</h2>
             {!readOnly && (
               <>
-                <div className="jc-align">{SIDES.map(([side, label, d]) => <Button key={side} aria-label={label} title={label} icon={<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" aria-hidden="true"><path d={d} /></svg>} onClick={() => p.onEdit(alignScreens(j, chosen, side))} />)}</div>
+                <div className="jc-align">
+                  {SIDES.map(([side, label, d]) => <Arrange key={side} label={label} d={d} onClick={() => p.onEdit(alignScreens(j, chosen, side))} />)}
+                  {chosen.length > 2 && <Arrange label="Space evenly" d="M1.5 1v12M12.5 1v12M5.25 4h3.5v6h-3.5z" onClick={() => p.onEdit(spaceScreens(j, chosen))} />}
+                </div>
                 <Quiet {...p} />
               </>
             )}

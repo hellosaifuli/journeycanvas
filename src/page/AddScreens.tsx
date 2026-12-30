@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { BookmarkHollowIcon, CheckIcon, ChevronSmallDownIcon, ChevronSmallRightIcon, ComponentIcon, FolderIcon, SearchIcon } from './icons';
 import type { Journey, Stories, Story } from '../journey';
-import { Button, many } from './bits';
+import { Button, keyboard, many } from './bits';
 import { rowsOf, storyTree } from './tree';
 import type { Branch } from './tree';
 
@@ -22,7 +22,7 @@ export function AddScreens({ stories, journey, replacing, onAdd, onDrag, onMissi
 
   /** Left and right close and open, as in Storybook's sidebar. */
   const keys = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || !keyboard.used) return;
     const el = e.target as HTMLElement, open = el.getAttribute('aria-expanded');
     if (!el.matches('[data-row]')) return;
     e.preventDefault();

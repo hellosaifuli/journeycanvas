@@ -1,13 +1,14 @@
 /** The Journeys page: the bar on top, the canvas or play mode, and one side panel at a time. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, FocusEvent, KeyboardEvent, MouseEvent } from 'react';
+import type { CSSProperties, FocusEvent, MouseEvent } from 'react';
 import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { AddIcon, AlertIcon, ArrowLeftIcon, ChevronSmallDownIcon, CloseIcon, EditIcon, EllipsisIcon, GridIcon, LightningIcon, PassedIcon, PlayIcon, ShareIcon, SidebarAltIcon, StopIcon, TimeIcon, TrashIcon, UndoIcon, WandIcon } from './icons';
 import { approvalStatus, arrange, findGaps, inRows, resize, screenName, undoPatch } from '../journey';
 import type { Comment, Patch, Size, Story } from '../journey';
 import { PAGE_URL } from '../protocol';
 import { AddScreens } from './AddScreens';
-import { Button, Popover, keyText, keyboard, many, stillTyping, typing, useKeys } from './bits';
+import { Button, Popover, covered, keyText, keyboard, many, stillTyping, typing, useKeys } from './bits';
+import type { Press } from './bits';
 import { Canvas } from './Canvas';
 import type { CanvasHandle, Pin, Selection } from './Canvas';
 import { Inspector } from './Inspector';
@@ -63,6 +64,7 @@ export function Page() {
   const [replacing, setReplacing] = useState<string>();
   const [menu, setMenu] = useState<'journeys' | 'more' | 'new' | 'share' | null>(null);
   const [zoom, setZoom] = useState({ at: 1, all: true });
+  const [pointed, setPointed] = useState<string>();
   const others = useOthers(playing ? undefined : slug, data.user, readOnly);
   const menuAt = useRef(8), canvas = useRef<CanvasHandle>(null), body = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null);
 
@@ -117,7 +119,9 @@ export function Page() {
   };
   /** Undo and redo leave the work of others alone, and say so when that keeps something. */
   const travel = (way: 'undo' | 'redo') => {
-    const { kept = [], stuck } = data[way](slug!) ?? {}, one = journey?.screens.find((s) => s.id === kept[0]);
+    const { screens = [], kept = [], stuck } = data[way](slug!) ?? {}, one = journey?.screens.find((s) => s.id === kept[0]);
+    // The next key is for what came back or moved.
+    if (screens.length) setSelection({ screens });
     if (kept.length) setToast({ text: kept.length === 1 && one ? `“${screenName(one, stories)}” stays, because somebody added to it since.` : `${kept.length} screens stay, because somebody added to them since.` });
     else if (stuck) setToast({ text: 'Somebody else changed this since, so it stays as it is.' });
   };
@@ -222,17 +226,29 @@ export function Page() {
     setToast({ text: `“${name}” was deleted.`, stays: true, action: { label: 'Bring it back', run: () => { void data.restore(slug).then(() => go(slug)); setToast(undefined); } } });
   };
 
-  const key = (e: KeyboardEvent) => {
+  const key = (e: Press) => {
     pressed.current = e.key;
     if (stillTyping(e)) return;
     if (typing(e) || !slug || playing) return;
     const used = () => { e.preventDefault(); e.stopPropagation(); };
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !readOnly) { used(); travel(e.shiftKey ? 'redo' : 'undo'); return; }
     if ((e.metaKey || e.ctrlKey) && e.key === '\\') { used(); toggleAside(); return; }
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && !(e.target as Element).closest('.jc-panel, [role=dialog]') && !getSelection()?.toString()) { if (canvas.current?.command(e.key.toLowerCase())) used(); return; }
+    if (covered(e)) return;
+    // Copying is for the text that somebody marked, such as in a comment. A plus needs Shift on many keyboards.
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && (!e.shiftKey || e.key === '+') && !('cx'.includes(e.key.toLowerCase()) && getSelection()?.toString())) { if (canvas.current?.command(e.key.toLowerCase())) used(); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === 'Escape' && (tool !== 'move' || hint)) { used(); setTool('move'); setHint(false); }
+    if (e.key === 'Escape' && (tool !== 'move' || hint)) { used(); setTool('move'); setHint(false); return; }
+    if (!(e.target as Element).closest('.jc-canvas')) canvas.current?.key(e);
   };
+  // On a fresh page the keyboard is nowhere yet. Then the mouse says that a key is for here, except to zoom, which the browser does too.
+  // Storybook listens on the document, so this comes first.
+  const loose = useRef(key);
+  loose.current = key;
+  useEffect(() => {
+    const press = (e: globalThis.KeyboardEvent) => { if (e.target === document.body && !e.defaultPrevented && !/^[-+=0]$/.test(e.key) && document.querySelector('.jc:hover')) loose.current(e); };
+    window.addEventListener('keydown', press, true);
+    return () => window.removeEventListener('keydown', press, true);
+  }, []);
   useKeys((k) => {
     if (!slug || !journey || playing) return false;
     const some = journey.screens.length > 0, to = ({ v: 'move', h: 'hand', x: 'connect', c: 'comment' } as Record<string, Tool>)[k.toLowerCase()];
@@ -311,7 +327,7 @@ export function Page() {
                       act={(what) => { const c = canvas.current; if (what === 'in') c?.zoom(1); else if (what === 'out') c?.zoom(-1); else if (what === 'fit') c?.fit(); else if (what === 'chosen') c?.chosen(); else c?.real(); }}
                     />
                     <Canvas
-                      key={slug} ref={canvas} slug={slug!} journey={journey} stories={stories} storiesLoaded={loaded} readOnly={readOnly} selection={selection} tool={tool} hint={hint} activeComment={activeComment} draftPin={pin}
+                      key={slug} ref={canvas} slug={slug!} journey={journey} stories={stories} storiesLoaded={loaded} readOnly={readOnly} selection={selection} tool={tool} hint={hint} pointed={pointed} activeComment={activeComment} draftPin={pin}
                       onTool={setTool} onAdd={() => open('add')} onPlay={play} onSelect={setSelection} onEdit={editCanvas} onNudge={(patch) => edit(patch, { join: true })} onPin={startPin} onUnpin={() => setPin(undefined)} onComment={pressComment} onOpenStory={(id) => api.selectStory(id)} onPickStory={pickStory} onView={setZoom} onPoint={others.point}
                       write={pin && there && <NewComment slug={slug!} pin={pin} user={data.user} onName={data.sign} onEdit={(p) => edit(p, { undoable: false })} onPosted={(id) => { setPin(undefined); if (panel === 'comments') setActiveComment(id); start.did('comment'); }} />}
                     >
@@ -334,7 +350,7 @@ export function Page() {
         {inspect && (
           <Inspector
             journey={journey!} stories={stories} readOnly={readOnly} selection={selection} naming={naming} onClose={wide ? undefined : () => setOver(false)}
-            onEdit={edit} onSize={(size) => { edit(resize(journey!, size)); setTimeout(() => canvas.current?.fit(), 40); }} onAdd={() => open('add')} onShow={(id) => { makeRoom(); canvas.current?.show(id); }}
+            onEdit={edit} onSize={(size) => { edit(resize(journey!, size)); setTimeout(() => canvas.current?.fit(), 40); }} onAdd={() => open('add')} onShow={(id) => { makeRoom(); canvas.current?.show(id, true); }} onPoint={setPointed}
             onLink={(id) => { makeRoom(); canvas.current?.line(id); }} onConnect={(id) => { makeRoom(); canvas.current?.connect(id); }} onPick={pickStory} onOpenStory={(id) => api.selectStory(id)}
             onComment={pressComment} onCommentOn={() => { makeRoom(); setTool('comment'); }} onDuplicate={() => canvas.current?.duplicate()} onRemove={() => canvas.current?.remove()}
           >{start.open && wide && <GetStarted start={start} onStep={takeStep} />}</Inspector>
@@ -353,7 +369,7 @@ export function Page() {
         {menu === 'journeys' && (
           <Popover x={menuAt.current} y={4} label="Journeys" onClose={() => setMenu(null)} className="jc-menu">
             <div className="jc-pop-list">
-              {slugs.map((s) => <button key={s} type="button" data-row data-first={s === slug || undefined} className="jc-row" aria-current={s === slug || undefined} onClick={() => { setMenu(null); go(s); }}><span>{journeys[s].name}</span><em>{many(journeys[s].screens.length, 'screen')}</em></button>)}
+              {slugs.map((s) => <button key={s} type="button" data-row data-first={s === slug || undefined} className="jc-row" aria-current={s === slug || undefined} onClick={() => { setMenu(null); if (s === slug) setSelection(null); else go(s); }}><span>{journeys[s].name}</span><em>{many(journeys[s].screens.length, 'screen')}</em></button>)}
               {Object.keys(data.broken).map((s) => <button key={s} type="button" data-row data-first={s === slug || undefined} className="jc-row" aria-current={s === slug || undefined} onClick={() => { setMenu(null); go(s); }}><span>{s}</span><em>can’t be opened</em></button>)}
             </div>
             {!readOnly && <button type="button" data-row className="jc-row jc-row-add" onClick={() => setMenu('new')}><AddIcon size={12} /> New journey</button>}

@@ -156,8 +156,8 @@ export function useJourneys(onError: (message: string) => void) {
     if (undoable) remember(slug, { back: [...(last ? back.slice(0, -1) : back.slice(-99)), one], forward: [] });
   }, []);
 
-  /** Goes one step back or forward, past the steps that have nothing left to change. Says which screens stay, or that nothing could be done. */
-  const travel = useCallback((slug: string, way: 'back' | 'forward'): { kept: string[]; stuck: boolean } | undefined => {
+  /** Goes one step back or forward, past the steps that have nothing left to change. Says which screens came back or changed, which ones stay, or that nothing could be done. */
+  const travel = useCallback((slug: string, way: 'back' | 'forward'): { screens: string[]; kept: string[]; stuck: boolean } | undefined => {
     const before = latest.current[slug];
     for (let mine = past[slug], step; !BUILT && before && (step = mine?.[way].at(-1)); mine = past[slug]) {
       const { patch, kept, lost } = way === 'back' ? replay(before, step.is, step.was) : replay(before, step.was, step.is), rest = mine[way].slice(0, -1);
@@ -165,7 +165,7 @@ export function useJourneys(onError: (message: string) => void) {
       const stuck = isEmptyPatch(patch);
       if (stuck && !lost && !kept.length) continue;
       if (!stuck) { latest.current = { ...latest.current, [slug]: applyPatch(before, patch) }; save(slug, stepOf(before, patch), patch); }
-      return { kept, stuck };
+      return { screens: Object.entries(patch.screens ?? {}).flatMap(([id, s]) => (s ? [id] : [])), kept, stuck };
     }
   }, []);
 

@@ -37,8 +37,18 @@ export function useKeys(act: (key: string, e: globalThis.KeyboardEvent) => boole
   }, []);
 }
 
+/** A key as React tells it, or as the browser does. */
+export type Press = KeyboardEvent | globalThis.KeyboardEvent;
+/** Whether a key is for something that is open: a menu, a list, or the box of a line. */
+export const covered = (e: Press) => { const t = e.target as Element; return !!t.closest('[role=dialog]') || (!t.closest('.jc-canvas') && !!document.querySelector('.jc-pop')); };
 /**
- * `used`: somebody got to where they are with the Tab key. Then a key is for the button it is on, and it may show where it is.
+ * After Enter in a field, or a pick from a list, the keys go on with the canvas, as in Figma.
+ * Somebody who came there with the keyboard lands on the chosen screen, which says what it is.
+ */
+export const toCanvas = () => ((keyboard.used && document.querySelector<HTMLElement>('.jc-card[data-on]')) || document.querySelector<HTMLElement>('.jc-canvas'))?.focus({ preventScroll: true });
+
+/**
+ * `used`: somebody got to where they are with the Tab key, or with the arrows in a list. Then a key is for the button it is on, and it may show where it is.
  * `last`: the last thing they used was a key, and not the mouse.
  * `lost`: when the box they were typing in went away under their hands.
  */
@@ -78,8 +88,11 @@ export const keyText = (keys: string) => keys.split(' ').map((k) => SIGNS[k] ?? 
 export const arrows = (e: KeyboardEvent<HTMLElement>) => {
   // In a dropdown these keys choose from it.
   if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || (e.target as Element).matches('select')) return;
+  // In a panel, somebody who pressed a row with the mouse moves the screen with them.
+  if (!keyboard.used && !typing(e) && !e.currentTarget.closest('.jc-pop')) return;
   const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-row]:not(:disabled)')];
   if (!all.length) return;
+  keyboard.used = true;
   e.preventDefault();
   e.stopPropagation();
   const at = all.indexOf(document.activeElement as HTMLElement);
