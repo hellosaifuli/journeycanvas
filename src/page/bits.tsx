@@ -1,15 +1,15 @@
 /** Small shared parts of the page. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ButtonHTMLAttributes, CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from 'react';
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'plain' | 'solid' | 'play' | 'line' | 'danger'; icon?: ReactNode; tile?: string; count?: number; on?: boolean };
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'plain' | 'solid' | 'play' | 'line' | 'danger'; icon?: ReactNode; count?: number; on?: boolean };
 
-export function Button({ kind = 'plain', icon, tile, count, on, className = '', children, ...rest }: ButtonProps) {
+export function Button({ kind = 'plain', icon, count, on, className = '', children, ...rest }: ButtonProps) {
   // In a narrow window only the icon shows, so the words come back when you point at it.
   const hint = icon && typeof children === 'string' ? children : undefined;
   return (
     <button type="button" title={hint} className={`jc-btn jc-btn-${kind} ${children ? '' : 'jc-btn-icon'} ${className}`} aria-pressed={on} {...rest}>
-      {tile ? <span className="jc-ico" style={{ '--c': tile } as CSSProperties}>{icon}</span> : icon}{children && <span className="jc-btn-text">{children}</span>}{count ? <span className="jc-count">{count}</span> : null}
+      {icon}{children && <span className="jc-btn-text">{children}</span>}{count ? <span className="jc-count">{count}</span> : null}
     </button>
   );
 }
@@ -51,7 +51,8 @@ export function useDismiss(close: () => void) {
 
 /** Up and down keys move between the buttons of a list. */
 export const arrows = (e: KeyboardEvent<HTMLElement>) => {
-  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  // In a dropdown these keys choose from it.
+  if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || (e.target as Element).matches('select')) return;
   const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-row]:not(:disabled)')];
   if (!all.length) return;
   e.preventDefault();

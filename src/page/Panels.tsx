@@ -1,6 +1,6 @@
 /** The boxes on the right: what's missing, comments, approval and AI agents. Adding screens has its own file. */
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { AlertIcon, BookmarkHollowIcon, BranchIcon, CheckIcon, ChevronSmallDownIcon, ChevronSmallRightIcon, CloseIcon, CopyIcon } from './icons';
 import { AGENTS, STARTERS } from '../agents';
 import { STATES, approvalStatus, freeSpot, holderOf, newId, orList, screenName } from '../journey';
@@ -8,13 +8,41 @@ import type { Comment, Gap, Journey, Patch, Prints, Reply, Screen, State, Storie
 import { Button, Copy, arrows, copyText, many, when } from './bits';
 import type { Pin } from './Canvas';
 
-export type PanelName = 'add' | 'fix' | 'comments' | 'approval' | 'agents';
+/** Three ways to look at the same journey share one panel, as tabs. */
+const REVIEW = { fix: 'Missing', comments: 'Comments', approval: 'Approval' };
+const TITLES = { add: 'Add screens', agents: 'AI agents' };
+export type Review = keyof typeof REVIEW;
+export type PanelName = Review | keyof typeof TITLES;
+export const isReview = (name: PanelName | null): name is Review => !!name && name in REVIEW;
 
-export function Panel({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Panel({ name, counts, onOpen, onClose, children }: { name: PanelName; counts: Partial<Record<Review, number>>; onOpen: (name: Review) => void; onClose: () => void; children: ReactNode }) {
+  const tabs = isReview(name) ? (Object.keys(REVIEW) as Review[]) : [], title = isReview(name) ? 'Review' : TITLES[name];
+  // From the keyboard, Review leads into its panel, and closing any panel leads back to what opened it.
+  const box = useRef<HTMLElement>(null), [from] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(() => {
+    if (from?.matches('.jc-review') && document.activeElement === from) box.current?.querySelector<HTMLElement>('[aria-selected=true]')?.focus({ preventScroll: true });
+    return () => { if (document.activeElement === document.body) (from?.isConnected && from !== document.body ? from : document.querySelector<HTMLElement>('.jc-top [aria-haspopup]:not(.jc-switch)'))?.focus({ preventScroll: true }); };
+  }, []);
+  const turn = (e: KeyboardEvent<HTMLElement>) => {
+    const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!by || !isReview(name)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const to = tabs[(tabs.indexOf(name) + by + tabs.length) % tabs.length];
+    onOpen(to);
+    e.currentTarget.querySelector<HTMLElement>(`#jc-tab-${to}`)?.focus();
+  };
   return (
-    <aside className="jc-panel" aria-label={title} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-      <header><h2>{title}</h2><Button icon={<CloseIcon size={11} />} aria-label={`Close ${title.toLowerCase()}`} onClick={onClose} /></header>
-      <div className="jc-panel-body" onKeyDown={arrows}>{children}</div>
+    <aside ref={box} className="jc-panel" aria-label={title} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <header>
+        {isReview(name) ? (
+          <div className="jc-tabs" role="tablist" aria-label="Review" onKeyDown={turn}>
+            {tabs.map((t) => <button key={t} type="button" role="tab" id={`jc-tab-${t}`} className="jc-tab" aria-selected={t === name} aria-controls="jc-review" tabIndex={t === name ? 0 : -1} onClick={() => { if (t !== name) onOpen(t); }}>{REVIEW[t]}{counts[t] ? <span>{counts[t]}</span> : null}</button>)}
+          </div>
+        ) : <h2>{title}</h2>}
+        <Button icon={<CloseIcon size={11} />} aria-label={`Close ${title.toLowerCase()}`} onClick={onClose} />
+      </header>
+      <div key={name} className="jc-panel-body" {...(isReview(name) ? { role: 'tabpanel', id: 'jc-review', 'aria-labelledby': `jc-tab-${name}` } : {})} onKeyDown={arrows}>{children}</div>
     </aside>
   );
 }
@@ -169,7 +197,7 @@ export function Approval({ journey: j, stories, prints, gaps, user, onName, read
   const list = approvalStatus(j, prints);
   const mine = list.find((a) => a.by === user);
   const open = j.comments.filter((c) => !c.done).length;
-  // The same number as on the Missing button.
+  // The same number as on the Missing tab.
   const missing = gaps.filter((g) => g.kind !== 'states').length;
   const left = [missing && `${many(missing, 'thing')} ${missing === 1 ? 'is' : 'are'} missing`, open && `${many(open, 'comment')} ${open === 1 ? 'is' : 'are'} open`].filter(Boolean);
   const name = (id: string) => { const s = j.screens.find((o) => o.id === id); return s ? screenName(s, stories) : ''; };

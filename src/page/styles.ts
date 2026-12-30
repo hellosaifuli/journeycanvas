@@ -27,10 +27,6 @@ export const styles = /* css */ `
 .jc-btn-play:hover:not(:disabled){background:#ffd52b}
 .jc-btn-danger{color:var(--red)!important;justify-content:flex-start}
 .jc-count{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--tint2);font-size:11px;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
-.jc-ico{display:grid;place-items:center;width:24px;height:24px;border-radius:8px;background:color-mix(in srgb,var(--c) 17%,transparent);color:var(--c);flex:none}
-.jc[data-dark] .jc-ico{color:color-mix(in srgb,var(--c) 55%,#fff)}
-.jc-btn:hover:not(:disabled) .jc-ico,.jc-btn:is([aria-pressed=true],[aria-expanded=true]) .jc-ico{background:var(--c);color:#fff}
-.jc-btn:has(.jc-ico){height:34px;padding:0 9px 0 5px}
 .jc-link{padding:0;border:0;border-radius:3px;background:none;font-weight:600;text-align:left;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
 .jc-link:hover{text-decoration-color:currentColor}
 .jc-tag{display:inline-block;padding:2px 7px;border-radius:5px;background:var(--canary);color:var(--black);font-size:11px;font-weight:600;white-space:nowrap}
@@ -39,15 +35,19 @@ export const styles = /* css */ `
 .jc-top{display:flex;justify-content:space-between;align-items:center;gap:8px;height:48px;padding:0 9px;border-bottom:1px solid var(--edge);background:var(--bar);flex:none}
 .jc-top-side{display:flex;align-items:center;gap:2px;min-width:0}
 .jc-top-side:last-child{flex:none}
-.jc-top .jc-btn-play{margin:0 6px}
+.jc-top-side:last-child{gap:4px}
+.jc-top .jc-btn-play{margin-left:4px}
+.jc-share-open svg{display:none}
+.jc-review[data-status=ok] svg{color:var(--ok)}
+.jc-review[data-status=old] svg{color:var(--warn)}
+.jc-review[data-open]::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--red)}
 .jc-switch{display:flex;align-items:center;gap:7px;min-width:0;height:32px;padding:0 9px;border:0;border-radius:6px;background:none;font-size:14px}
 .jc-switch b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jc-switch svg{flex:none;opacity:.6}
 .jc-switch:hover,.jc-switch[aria-expanded=true]{background:var(--tint)}
 .jc-title{padding:0 9px;font-size:14px}
-@container (max-width:1080px){.jc-top .jc-btn:not(.jc-btn-play) .jc-btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-top .jc-btn:not(.jc-btn-play):not(.jc-btn-icon){padding:0 8px}}
-@container (max-width:370px){.jc-top .jc-extra{display:none}}
-@container (max-width:520px){.jc-top .jc-btn-play .jc-btn-text,.jc-count{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-top-side{gap:0}.jc-top .jc-btn:has(.jc-ico){padding:0 4px!important}.jc-top .jc-btn-play{margin:0 3px;padding:0 10px}}
+@container (max-width:520px){.jc-top :is(.jc-btn-play,.jc-share-open) .jc-btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-top .jc-share-open{width:30px;padding:0}.jc-share-open svg{display:block}.jc-top .jc-btn-play{margin-left:2px;padding:0 10px}.jc-top-side,.jc-top-side:last-child{gap:0}}
+@container (max-width:400px){.jc-review[data-status=old] svg{display:none}}
 
 .jc-body{position:relative;display:flex;flex:1;min-height:0}
 /* The tools at the bottom follow this width, which is smaller while a side panel is open. */
@@ -139,6 +139,7 @@ export const styles = /* css */ `
 .jc-tools{position:absolute;left:50%;bottom:14px;display:flex;align-items:center;gap:1px;padding:4px;border-radius:10px;transform:translateX(-50%)}
 .jc-tools hr{width:1px;height:18px;margin:0 5px;border:0;background:var(--edge)}
 .jc-tools output{min-width:42px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
+.jc-tools .jc-btn{font-weight:400!important}
 .jc-whole{min-width:76px}
 .jc-flip svg{transform:scaleX(-1)}
 @container (max-width:500px){.jc-tools .jc-btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-tools .jc-btn:not(.jc-whole){width:30px;padding:0}.jc-tools .jc-whole .jc-btn-text{position:static;width:auto;height:auto;clip-path:none}.jc-tools hr{margin:0 2px}.jc-tools output{min-width:36px}}
@@ -155,6 +156,13 @@ export const styles = /* css */ `
 .jc-pop-list{max-height:320px;overflow:auto;margin:-3px;padding:3px!important}
 .jc-pop>.jc-field,.jc-pop>.jc-btn{margin:4px}
 .jc-pop>.jc-btn-danger{padding:0 6px}
+.jc-pop>.jc-field+.jc-field{margin-top:10px}
+.jc-more{margin-top:10px}
+.jc-row-danger{margin-top:6px;color:var(--red)!important}
+.jc-row-danger:hover{color:color-mix(in srgb,var(--red) 85%,var(--ink))!important}
+.jc-more .jc-row{padding-inline:4px}
+.jc-row svg{flex:none}
+.jc-row:disabled{opacity:.4;background:none}
 .jc-share{display:flex;flex-direction:column;gap:8px;width:300px;padding:12px}
 .jc-share>.jc-field,.jc-share>.jc-btn{margin:0}
 .jc-share .jc-pop-title{padding:0!important;font-size:14px}
@@ -201,7 +209,13 @@ export const styles = /* css */ `
 .jc-panel{display:flex;flex-direction:column;width:320px;flex:none;border-left:1px solid var(--edge);background:var(--surface);animation:jc-slide .2s cubic-bezier(.2,.8,.2,1)}
 @keyframes jc-slide{from{opacity:0;translate:16px 0}}
 .jc-panel>header{display:flex;align-items:center;justify-content:space-between;padding:9px 9px 5px 16px}
+.jc-panel>header:has(.jc-tabs){padding-bottom:10px}
 .jc-panel h2{font-size:14px;font-weight:700}
+.jc-tabs{display:flex;gap:2px;margin-left:-9px}
+.jc-tab{display:flex;align-items:center;gap:5px;height:30px;padding:0 9px;border:0;border-radius:6px;background:none;color:var(--soft)!important;font-weight:600!important;white-space:nowrap}
+.jc-tab span{font-weight:400;font-variant-numeric:tabular-nums}
+.jc-tab:hover{color:var(--ink)!important}
+.jc-tab[aria-selected=true]{background:var(--tint);color:var(--ink)!important}
 .jc-panel-body{flex:1;min-height:0;overflow:auto;padding:4px 16px 24px}
 .jc-panel-body>*+*{margin-top:14px!important}
 .jc-panel h3{margin-bottom:4px;color:var(--soft);font-size:12.5px;font-weight:400}
@@ -213,6 +227,7 @@ export const styles = /* css */ `
 .jc-search input:focus-visible{box-shadow:none}
 .jc-field{display:flex;flex-direction:column;gap:5px;font-weight:600}
 .jc-field :is(input,select){height:34px;padding:0 10px;border:0;border-radius:7px;background:var(--tint);font-weight:400}
+.jc-field select{padding-inline:6px}
 .jc-field :is(input,select):focus-visible{box-shadow:inset 0 0 0 2px var(--ink)}
 .jc ::placeholder{color:var(--soft);opacity:.8}
 .jc-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}

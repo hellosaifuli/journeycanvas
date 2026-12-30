@@ -65,6 +65,10 @@ const middle = async (selector) => { const b = await page.locator(selector).firs
 const drag = async (from, to, before) => { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(from.x + 12, from.y + 12, { steps: 3 }); await page.mouse.move(to.x, to.y, { steps: 8 }); await before?.(); await page.mouse.up(); };
 const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' });
 const press = (name) => button(name).first().click();
+/** The button that opens the Review panel also says where the journey stands. */
+const reviewButton = () => button(/^(Review|Approved|Out of date)/), tab = (name) => page.getByRole('tab', { name });
+/** Goes to one tab of the Review panel. The button closes the panel when it's open already, so then only the tab is pressed. */
+const review = async (name) => { if (await reviewButton().getAttribute('aria-pressed') !== 'true') await reviewButton().click(); await tab(name).click(); };
 /** The screen being played, once a person could see it. */
 const frame = async () => { await page.locator('.jc-device iframe[data-shown]').waitFor(); return page.frameLocator('.jc-device iframe'); };
 
@@ -171,7 +175,11 @@ const live = async () => {
   await expect('a plain press there still opens the story', () => page.url().includes('/story/screens-cart--empty'));
   await page.keyboard.press('j');
   await expect('the J key comes back', () => page.url().includes('/journeys/'));
-  await press('Add screens');
+  await press('Back to your stories');
+  await expect('the back arrow goes back to the story', () => page.url().includes('/story/screens-cart--empty'));
+  await page.keyboard.press('j');
+  await page.locator('.jc-tools').waitFor();
+  await page.locator('.jc-tools').getByRole('button', { name: 'Add screens' }).click();
   await page.locator('.jc-tree').waitFor();
   await shot('2-add-screens');
   const search = page.getByRole('searchbox', { name: 'Find a story' }), leaf = (text) => page.locator('.jc-leaf', { hasText: text });
@@ -190,8 +198,22 @@ const live = async () => {
   await page.keyboard.press('ArrowLeft');
   await expect('the left key goes back up to the component', () => page.evaluate(() => document.activeElement?.textContent === 'Orders'));
 
+  console.log('Reviewing');
+  await reviewButton().click();
+  const on = (name) => page.getByRole('tab', { name, selected: true }), counted = (selector) => page.locator(selector).allTextContents().then((all) => all.reduce((sum, n) => sum + Number(n), 0));
+  await expect('Review opens the panel, at what is missing first', async () => await page.getByRole('complementary', { name: 'Review' }).count() === 1 && await on(/^Missing/).count() === 1 && await page.locator('.jc-item').count() > 0);
+  check('its number is what is missing and the open comments together', await counted('.jc-review .jc-count') > 0 && await counted('.jc-review .jc-count') === await counted('.jc-tab span'));
+  await on(/^Missing/).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect('the right key goes to the comments', async () => await on(/^Comments/).count() === 1 && await page.locator('.jc-tab:focus', { hasText: 'Comments' }).count() === 1 && await page.locator('.jc-panel .jc-thread').count() > 0);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect('the left key goes round to the approval', async () => await on('Approval').count() === 1 && await page.locator('.jc-tab:focus', { hasText: 'Approval' }).count() === 1 && await button('Approve this journey').count() === 1);
+  await reviewButton().click();
+  await expect('Review closes the panel again', () => page.locator('.jc-panel').count().then((n) => !n));
+
   console.log('Finding what is missing');
-  await press(/^Missing/);
+  await review(/^Missing/);
   await shot('3-missing');
   const count = journey().screens.length;
   await page.locator('.jc-item').getByRole('button', { name: 'Add', exact: true }).first().click();
@@ -275,7 +297,7 @@ const live = async () => {
   await page.keyboard.press('Escape');
 
   console.log('Approving');
-  await press(/^Approval/);
+  await review('Approval');
   await press('Approve this journey');
   await expect('approve', () => journey().approvals.length === 1);
   await expect('it shows as current', () => page.locator('.jc-ok', { hasText: 'Approved by' }).count());
@@ -296,11 +318,25 @@ const live = async () => {
   await page.locator('.jc-device iframe[title="Snack"]').waitFor();
   await (await frame()).getByRole('button', { name: 'Add to cart' }).click();
   await expect('and again', () => page.url().includes('/play/cart'));
+  check('the back arrow and Play are away while playing', !await button('Back to your stories').count() && !await button('Play').count());
   await shot('7-play');
   await page.goBack();
   await expect('the browser’s back button goes back', () => page.url().includes('/play/snack'));
   await page.keyboard.press('Escape');
   await expect('escape stops playing', () => !page.url().includes('/play'));
+
+  console.log('The “…” menu');
+  await press('More for this journey');
+  await shot('8-more');
+  await press('AI agents');
+  await expect('open the AI agents from it', async () => await page.getByRole('complementary', { name: 'AI agents' }).count() === 1 && await page.getByRole('combobox', { name: 'Your agent' }).count() === 1 && !await page.locator('.jc-menu').count());
+  await press('Close ai agents');
+  const spots = () => JSON.stringify(journey().screens.map((s) => [s.x, s.y])), before = spots();
+  await press('More for this journey');
+  await press('Tidy up the canvas');
+  await expect('tidy up the canvas from it', () => spots() !== before);
+  await press('Undo');
+  await expect('and undo that', () => spots() === before);
 
   console.log('Making and deleting a journey');
   await page.locator('.jc-switch').click();
@@ -322,6 +358,8 @@ const viewOnly = async () => {
   await expect('the journey shows', () => page.locator('[data-screen]').count().then((n) => n === 9));
   check('it says view only', await page.getByText('View only').count());
   check('nothing can be edited', !await page.locator('[data-port]').count() && !await button('Add screens').count() && !await button('Undo').count());
+  check('there is no “…” menu and no AI agents', !await button('More for this journey').count() && !await button('AI agents').count());
+  check('but there is Review, Share and Play', await reviewButton().count() === 1 && await button('Share').count() === 1 && await button('Play').count() === 1);
   await shot('9-view-only');
   await page.locator('[data-screen=cart] .jc-face').dblclick();
   await expect('screens can be seen at their real size', async () => Math.round((await page.locator('[data-screen=cart] .jc-face').boundingBox()).width) === 390);
@@ -330,7 +368,7 @@ const viewOnly = async () => {
   await press('Copy link');
   await expect('copy the link to this page', async () => await page.evaluate(() => navigator.clipboard.readText()) === `${base}/?path=/journeys/order-a-snack`);
   await page.keyboard.press('Escape');
-  await press(/^Comments/);
+  await review(/^Comments/);
   check('comments can be read', await page.locator('.jc-thread').count() === 2 && !await page.locator('.jc-write').count());
   await press('Play');
   await (await frame()).getByRole('button', { name: 'Glazed donut' }).first().click();

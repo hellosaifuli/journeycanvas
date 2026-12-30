@@ -1,8 +1,8 @@
 /** The Journeys page: the bar on top, the canvas or play mode, and one side panel at a time. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
-import { AddIcon, AlertIcon, ChevronSmallDownIcon, CloseIcon, CommentIcon, EllipsisIcon, GridIcon, LightningIcon, LinkIcon, PassedIcon, PlayIcon, SubtractIcon, UndoIcon, WandIcon } from './icons';
+import { AddIcon, AlertIcon, ArrowLeftIcon, ChevronSmallDownIcon, CloseIcon, CommentIcon, EllipsisIcon, GridIcon, LightningIcon, PassedIcon, PlayIcon, ShareIcon, TrashIcon, UndoIcon, WandIcon, ZoomIcon, ZoomOutIcon } from './icons';
 import { SIZES, approvalStatus, arrange, findGaps, isSlug, screenName } from '../journey';
 import type { Size, Story } from '../journey';
 import { PAGE_URL } from '../protocol';
@@ -10,8 +10,8 @@ import { AddScreens } from './AddScreens';
 import { Button, Popover, many, typing } from './bits';
 import { Canvas } from './Canvas';
 import type { CanvasHandle, Pin, Selection } from './Canvas';
-import { Agents, Approval, Comments, Fix, Panel } from './Panels';
-import type { PanelName } from './Panels';
+import { Agents, Approval, Comments, Fix, Panel, isReview } from './Panels';
+import type { PanelName, Review } from './Panels';
 import { Pointers, useOthers } from './Others';
 import { Play } from './Play';
 import { Share } from './Share';
@@ -19,8 +19,6 @@ import { lastStory } from './entry';
 import { styles } from './styles';
 import { useSidebarDrag, useStoryDrag } from './useStoryDrag';
 import { useJourneys, useStories } from './useJourneys';
-
-const TITLES: Record<PanelName, string> = { add: 'Add screens', fix: 'What’s missing', comments: 'Comments', approval: 'Approval', agents: 'AI agents' };
 
 export function Page() {
   const api = useStorybookApi() as any, { path, theme } = useStorybookState() as any;
@@ -46,7 +44,7 @@ export function Page() {
   const [menu, setMenu] = useState<'journeys' | 'more' | 'new' | 'share' | null>(null);
   const [zoom, setZoom] = useState({ at: 1, all: true });
   const others = useOthers(playing ? undefined : slug, data.user, readOnly);
-  const canvas = useRef<CanvasHandle>(null), body = useRef<HTMLDivElement>(null);
+  const menuAt = useRef(8), canvas = useRef<CanvasHandle>(null), body = useRef<HTMLDivElement>(null);
 
   useEffect(() => { setSelection(null); setCommenting(false); setPin(undefined); setActiveComment(undefined); setReplacing(undefined); }, [slug]);
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(undefined), toast.action ? 9000 : 6000); return () => clearTimeout(t); } }, [toast]);
@@ -64,10 +62,10 @@ export function Page() {
   // States without a story are only a suggestion, so they don't count.
   const certain = gaps.filter((g) => g.kind !== 'states').length;
   const approvals = useMemo(() => (journey ? approvalStatus(journey, data.prints) : []), [journey, data.prints]);
-  const open = journey?.comments.filter((c) => !c.done).length ?? 0;
+  const unresolved = journey?.comments.filter((c) => !c.done).length ?? 0;
   const edit = (patch: Parameters<typeof data.edit>[1], options?: { undoable?: boolean }) => slug && data.edit(slug, patch, options);
   const show = (screen: string) => (playing ? go(slug!, `/play/${screen}`) : canvas.current?.show(screen));
-  const toggle = (name: PanelName) => { setReplacing(undefined); setPin(undefined); setPanel((p) => (p === name ? null : name)); };
+  const open = (name: PanelName | null) => { setReplacing(undefined); setPin(undefined); setPanel(name); };
 
   const pickStory = (screen: string) => { setReplacing(screen); setPanel('add'); };
   const addStory = (story: string, at?: { clientX: number; clientY: number }) => {
@@ -113,32 +111,34 @@ export function Page() {
     colorScheme: dark ? 'dark' : 'light',
   } as CSSProperties;
 
+  // One button says where the journey stands, and opens the panel at what needs a look first.
   const status = approvals.some((a) => a.current) ? 'ok' : approvals.length ? 'old' : 'none';
+  const next: Review = status === 'old' ? 'approval' : certain ? 'fix' : unresolved ? 'comments' : 'approval';
+  const waiting = [certain && `${certain} missing`, unresolved && many(unresolved, 'open comment')].filter(Boolean).join(', ');
+  const openMenu = (name: 'journeys' | 'more') => (e: MouseEvent<HTMLElement>) => { menuAt.current = e.currentTarget.offsetLeft; setMenu(menu === name ? null : name); };
   const bar = (
     <header className="jc-top">
       <div className="jc-top-side">
+        {!playing && <Button icon={<ArrowLeftIcon size={13} />} aria-label="Back to your stories" title="Back to your stories" onClick={() => api.navigate(lastStory())} />}
         {slug ? (
-          <button type="button" className="jc-switch" aria-haspopup="dialog" aria-expanded={menu === 'journeys'} onClick={() => setMenu(menu === 'journeys' ? null : 'journeys')}>
+          <button type="button" className="jc-switch" aria-haspopup="dialog" aria-expanded={menu === 'journeys'} onClick={openMenu('journeys')}>
             <b>{journey?.name ?? slug}</b><ChevronSmallDownIcon size={10} />
           </button>
         ) : <b className="jc-title">Journeys</b>}
-        {journey && !readOnly && <Button icon={<EllipsisIcon size={13} />} aria-label="More for this journey" aria-haspopup="dialog" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')} />}
+        {journey && !readOnly && <Button icon={<EllipsisIcon size={13} />} aria-label="More for this journey" title="Name, size, tidy up and AI agents" aria-haspopup="dialog" aria-expanded={menu === 'more'} onClick={openMenu('more')} />}
         {readOnly && <span className="jc-tag" title="This Storybook is built. Open Storybook on your computer to make changes.">View only</span>}
       </div>
-      <div className="jc-top-side">
-        {journey && (
-          <>
-            {!readOnly && !playing && <Button icon={<AddIcon size={12} />} tile="#2f74e8" on={panel === 'add'} onClick={() => toggle('add')}>Add screens</Button>}
-            <Button icon={<AlertIcon size={13} />} tile="#d93a1a" on={panel === 'fix'} count={certain} onClick={() => toggle('fix')}>Missing</Button>
-            <Button icon={<CommentIcon size={13} />} tile="#d9327a" on={panel === 'comments'} count={open} onClick={() => toggle('comments')}>Comments</Button>
-            <Button icon={<PassedIcon size={13} />} tile={status === 'old' ? '#956800' : '#1a8259'} on={panel === 'approval'} onClick={() => toggle('approval')}>{status === 'ok' ? 'Approved' : status === 'old' ? 'Out of date' : 'Approval'}</Button>
-          </>
-        )}
-        {!readOnly && <Button className="jc-extra" icon={<LightningIcon size={13} />} tile="#a87600" on={panel === 'agents'} onClick={() => toggle('agents')}>AI agents</Button>}
-        {journey && <Button className="jc-extra" icon={<LinkIcon size={13} />} tile="#0b7f8c" aria-haspopup="dialog" aria-expanded={menu === 'share'} onClick={() => setMenu(menu === 'share' ? null : 'share')}>Share</Button>}
-        {journey && !playing && <Button kind="play" icon={<PlayIcon size={11} />} disabled={!journey.screens.length} onClick={() => { setCommenting(false); go(slug!, '/play'); }}>Play</Button>}
-        <Button icon={<CloseIcon size={12} />} aria-label="Close journeys" title="Back to your stories" onClick={() => api.navigate(lastStory())} />
-      </div>
+      {journey && (
+        <div className="jc-top-side">
+          <Button
+            className="jc-review" data-status={status} data-open={(status === 'ok' && !!waiting) || undefined} on={isReview(panel)} count={status === 'none' ? certain + unresolved : 0} title={waiting || 'What’s missing, comments and approval'}
+            aria-label={`Review${status === 'ok' ? ', approved' : status === 'old' ? ', out of date' : ''}${waiting && `: ${waiting}`}`}
+            icon={status === 'ok' ? <PassedIcon size={13} /> : status === 'old' ? <AlertIcon size={13} /> : undefined} onClick={() => open(isReview(panel) ? null : next)}
+          >{status === 'ok' ? 'Approved' : status === 'old' ? 'Out of date' : 'Review'}</Button>
+          <Button className="jc-share-open" icon={<ShareIcon size={13} />} aria-haspopup="dialog" aria-expanded={menu === 'share'} onClick={() => setMenu(menu === 'share' ? null : 'share')}>Share</Button>
+          {!playing && <Button kind="play" icon={<PlayIcon size={11} />} disabled={!journey.screens.length} onClick={() => { setCommenting(false); go(slug!, '/play'); }}>Play</Button>}
+        </div>
+      )}
     </header>
   );
 
@@ -155,7 +155,7 @@ export function Page() {
                   <Blank title="Connect your screens into a journey">
                     <p>Pick the stories that are whole screens, draw lines between them, and see what’s missing.</p>
                     <NewJourney onCreate={create} />
-                    <p>Or <button type="button" className="jc-link" onClick={() => setPanel('agents')}>let your AI agent draft one</button>.</p>
+                    <p>Or <button type="button" className="jc-link" onClick={() => open('agents')}>let your AI agent draft one</button>.</p>
                   </Blank>
                 )) : playing ? (
                   <Play
@@ -173,24 +173,24 @@ export function Page() {
                     {!journey.screens.length && (
                       <div className="jc-start">
                         <b>Add the first screen</b>
-                        {readOnly ? <p>This journey is empty.</p> : <><p>Drag a story here from the sidebar, or pick one from the list.</p><Button kind="solid" onClick={() => setPanel('add')}>Add screens</Button></>}
+                        {readOnly ? <p>This journey is empty.</p> : <><p>Drag a story here from the sidebar, or pick one from the list.</p><Button kind="solid" onClick={() => open('add')}>Add screens</Button></>}
                       </div>
                     )}
                     {commenting && <p className="jc-tip">Press the spot you want to comment on <Button onClick={() => setCommenting(false)}>Cancel</Button></p>}
                     <div className="jc-tools" role="toolbar" aria-label="Canvas tools">
                       {!readOnly && (
                         <>
+                          <Button icon={<AddIcon size={13} />} title="Add screens" on={panel === 'add'} onClick={() => open(panel === 'add' ? null : 'add')}>Add screens</Button>
+                          <Button icon={<CommentIcon size={13} />} title="Comment on a screen (C)" on={commenting} disabled={!journey.screens.length} onClick={() => setCommenting(!commenting)}>Comment</Button>
+                          <hr />
                           <Button icon={<UndoIcon size={13} />} aria-label="Undo" title="Undo" aria-disabled={!data.canUndo(slug!)} onClick={() => data.undo(slug!)} />
                           <Button className="jc-flip" icon={<UndoIcon size={13} />} aria-label="Redo" title="Redo" aria-disabled={!data.canRedo(slug!)} onClick={() => data.redo(slug!)} />
                           <hr />
-                          <Button icon={<GridIcon size={13} />} title="Line the screens up from left to right" disabled={journey.screens.length < 2} onClick={() => { edit(arrange(journey)); setTimeout(() => canvas.current?.fit(), 40); }}>Tidy up</Button>
-                          <Button icon={<CommentIcon size={13} />} title="Comment on a screen (C)" on={commenting} disabled={!journey.screens.length} onClick={() => setCommenting(!commenting)}>Comment</Button>
-                          <hr />
                         </>
                       )}
-                      <Button icon={<SubtractIcon size={12} />} aria-label="Zoom out" title="Zoom out (-)" onClick={() => canvas.current?.zoom(-1)} />
+                      <Button icon={<ZoomOutIcon size={13} />} aria-label="Zoom out" title="Zoom out (-)" onClick={() => canvas.current?.zoom(-1)} />
                       <output title="100% is the real size">{Math.round(zoom.at * 100)}%</output>
-                      <Button icon={<AddIcon size={12} />} aria-label="Zoom in" title="Zoom in (+)" onClick={() => canvas.current?.zoom(1)} />
+                      <Button icon={<ZoomIcon size={13} />} aria-label="Zoom in" title="Zoom in (+)" onClick={() => canvas.current?.zoom(1)} />
                       <Button className="jc-whole" title={zoom.all ? 'See the screens at their real size (1)' : 'Show every screen (0)'} disabled={!journey.screens.length} onClick={() => (zoom.all ? canvas.current?.real() : canvas.current?.fit())}>{zoom.all ? 'Real size' : 'Show all'}</Button>
                     </div>
                   </>
@@ -198,7 +198,7 @@ export function Page() {
         </main>
 
         {panel && (journey || panel === 'agents') && !(playing && panel === 'add') && (
-          <Panel title={TITLES[panel]} onClose={() => { setPanel(null); setPin(undefined); setReplacing(undefined); }}>
+          <Panel name={panel} counts={{ fix: certain, comments: unresolved }} onOpen={open} onClose={() => open(null)}>
             {panel === 'agents' ? <Agents />
               : !journey ? null
                 : panel === 'add' ? <AddScreens stories={stories} journey={journey} replacing={replacing && journey.screens.some((s) => s.id === replacing) ? screenName(journey.screens.find((s) => s.id === replacing)!, stories) : undefined} onAdd={addStory} onDrag={drag.start} onMissing={() => canvas.current?.addMissing()} />
@@ -209,7 +209,7 @@ export function Page() {
         )}
 
         {menu === 'journeys' && (
-          <Popover x={8} y={4} label="Journeys" onClose={() => setMenu(null)} className="jc-menu">
+          <Popover x={menuAt.current} y={4} label="Journeys" onClose={() => setMenu(null)} className="jc-menu">
             <div className="jc-pop-list">
               {slugs.map((s) => <button key={s} type="button" data-row data-first={s === slug || undefined} className="jc-row" aria-current={s === slug || undefined} onClick={() => { setMenu(null); go(s); }}><span>{journeys[s].name}</span><em>{many(journeys[s].screens.length, 'screen')}</em></button>)}
               {Object.keys(data.broken).map((s) => <button key={s} type="button" data-row className="jc-row" onClick={() => { setMenu(null); go(s); }}><span>{s}</span><em>can’t be opened</em></button>)}
@@ -217,12 +217,16 @@ export function Page() {
             {!readOnly && <button type="button" data-row className="jc-row jc-row-add" onClick={() => setMenu('new')}><AddIcon size={12} /> New journey</button>}
           </Popover>
         )}
-        {menu === 'new' && <Popover x={8} y={4} label="New journey" onClose={() => setMenu(null)} className="jc-menu"><NewJourney onCreate={create} /></Popover>}
+        {menu === 'new' && <Popover x={menuAt.current} y={4} label="New journey" onClose={() => setMenu(null)} className="jc-menu"><NewJourney onCreate={create} /></Popover>}
         {menu === 'more' && journey && (
-          <Popover x={8} y={4} label="More for this journey" onClose={() => setMenu(null)} className="jc-menu">
+          <Popover x={menuAt.current} y={4} label="More for this journey" onClose={() => setMenu(null)} className="jc-menu">
             <Rename key={slug} name={journey.name} onName={(name) => edit({ name })} />
             <label className="jc-field"><span>Screen size</span><select value={journey.size} onChange={(e) => { edit({ size: e.target.value as Size }); setTimeout(() => canvas.current?.fit(), 40); }}>{(Object.keys(SIZES) as Size[]).map((k) => <option key={k} value={k}>{SIZES[k].label}, {SIZES[k].width} × {SIZES[k].height}</option>)}</select></label>
-            <Button kind="danger" onClick={remove}>Delete this journey</Button>
+            <div className="jc-more">
+              {!playing && <button type="button" data-row className="jc-row" disabled={journey.screens.length < 2} onClick={() => { setMenu(null); edit(arrange(journey)); setTimeout(() => canvas.current?.fit(), 40); }}><GridIcon size={13} /> Tidy up the canvas</button>}
+              <button type="button" data-row className="jc-row" onClick={() => { setMenu(null); open('agents'); }}><LightningIcon size={13} /> AI agents</button>
+              <button type="button" data-row className="jc-row jc-row-danger" onClick={remove}><TrashIcon size={13} /> Delete this journey</button>
+            </div>
           </Popover>
         )}
         {menu === 'share' && journey && <Share slug={slug!} rest={playing ? `/play${step ? `/${step}` : ''}` : ''} online={data.online} readOnly={readOnly} onOnline={data.setOnline} onClose={() => setMenu(null)} />}
