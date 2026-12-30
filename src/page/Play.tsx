@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { useStorybookApi } from 'storybook/manager-api';
 import { ArrowLeftIcon, CommentIcon } from './icons';
-import { SIZES, exitsOf, screenName, sizeOf, startOf } from '../journey';
+import { SIZES, exitsOf, screenName, sizeOf, startOf, stateOf } from '../journey';
 import type { Journey, Link, Stories } from '../journey';
 import { Button, Popover, typing, useKeys } from './bits';
 import { calm } from './calm';
@@ -90,8 +90,14 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
     return true;
   };
 
-  /* Pressing a real button moves on when its text is on one of the lines. While one of them has none, nobody can tell which button it is for. */
-  const open = readOnly ? [] : exits.filter((l) => !l.label), todo = open.length ? `On the canvas, pick ${open.length > 1 ? 'which button leads where' : `the button that leads to ${name(open[0].to)}`}` : '';
+  /** Why nothing happened. A line can still wait for its button, but not one to a state: nobody presses something to get to "Cart, loading". */
+  const advice = (says: string) => {
+    const ways = readOnly ? [] : exits.filter((l) => l.label || !stateOf({ name: name(l.to) })), open = ways.filter((l) => !l.label);
+    if (!open.length) return `${says} isn’t connected`;
+    if (open.length < ways.length) return `${says} isn’t on an arrow yet`;
+    return `On the canvas, pick ${open.length > 1 ? 'which button leads where' : `the button that leads to ${name(open[0].to)}`}`;
+  };
+  /* Pressing a real button moves on when it is the one on a line. */
   const pin = (x: number, y: number) => onPin({ screen: screen!.id, x, y, scroll: scrollAt(frame.current?.contentDocument, x, y) });
   const inside: Player & { commenting: boolean; pin: typeof pin } = {
     exits, nameOf: (l) => name(l.to), commenting, pin, onKey: act, onLeave: () => root.current?.focus({ preventScroll: true }),
@@ -101,7 +107,7 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
       setSaid(undefined);
       setChoice({ says, links, x: f.left - r.left + b.left * scale, y: f.top - r.top + b.bottom * scale + 6 });
     },
-    onNothing: (says) => setSaid({ text: todo || `${says || 'This'} isn’t connected`, n: (said?.n ?? 0) + 1 }),
+    onNothing: (says) => setSaid({ text: advice(says || 'This'), n: (said?.n ?? 0) + 1 }),
   };
   const latest = useRef(inside);
   latest.current = inside;
