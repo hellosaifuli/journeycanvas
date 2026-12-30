@@ -793,7 +793,7 @@ const keeping = async () => {
     await go('');
     await title.getByText('Make your first journey').waitFor();
     await expect('the page starts with its name', () => page.locator('.jc-new input:focus').getAttribute('placeholder').then((t) => t === 'Sign up'));
-    await button(/^Create/).click();
+    await page.locator('.jc-new [type=submit]').click();
     await expect('which it asks for when there is none', async () => await page.locator('.jc-new input[aria-invalid=true]:focus').count() === 1 && await page.getByRole('alert').innerText() === 'Give it a name first');
     await shot('14-first');
     await page.keyboard.type('First one');
