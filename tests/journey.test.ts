@@ -238,17 +238,17 @@ describe('gaps', () => {
     expect(['Default', 'Loading', 'NoResults', 'No results', 'Zero-orders', 'Card declined', 'Terror', 'Emptying'].map((n) => stateOf(story('a', 'A', n)))).toEqual([undefined, 'loading', undefined, 'empty', 'empty', 'error', undefined, undefined]);
   });
   it.each<[string | undefined, string[]]>([
-    ['error', ['Wrong password', 'Account locked', 'Link expired', 'Not found', 'Card declined', 'Something went wrong', 'Timed out', 'No internet', 'Loading failed', 'No data, error', 'Logging in - wrong code']],
-    ['empty', ['No orders yet', 'No saved cards yet', 'No messages', 'No coupons found', 'No orders in this period', 'Nothing here', 'Fresh', 'Fresh account', 'First time', 'First-time user', 'Empty cart']],
-    ['loading', ['Logging in', 'Signing you in', 'Sending', 'Sending the code', 'Sending…', 'Checking email', 'Creating account', 'Creating your account', 'Placing order', 'Processing payment', 'Saving', 'Please wait']],
+    ['error', ['Wrong password', 'Card locked', 'Voucher expired', 'Not found', 'Card declined', 'Something went wrong', 'Timed out', 'No internet', 'Loading failed', 'No data, error', 'Logging in - wrong code']],
+    ['empty', ['No orders yet', 'No saved cards yet', 'No messages', 'No coupons found', 'No orders in this week', 'Nothing here', 'Fresh', 'Fresh start', 'First time', 'First-time user', 'Empty cart']],
+    ['loading', ['Logging in', 'Signing you in', 'Sending', 'Sending the code', 'Sending…', 'Checking your card', 'Creating an account', 'Creating your order', 'Placing order', 'Processing payment', 'Saving', 'Please wait']],
     [undefined, ['Shipping', 'Settings', 'Billing', 'Tracking', 'Booking', 'Pricing', 'Greeting', 'Onboarding', 'Landing', 'Checking account', 'Checking out', 'Saving accounts', 'Savings', 'Connecting flights', 'Refreshing drinks', 'Processing fee', 'Waiting list',
-      'Fresh fruit', 'Baked fresh', 'First time offer', 'Empty fields', 'No errors', 'No access', 'No thanks', 'No longer available for this area', 'Unlocked', 'Founder', 'Night']],
+      'Fresh fruit', 'Baked fresh', 'First time offer', 'Empty form', 'No errors', 'No access', 'No thanks', 'No longer available for this area', 'Unlocked', 'Founder', 'Night']],
   ])('knows %s from other names', (state, names) => { for (const name of names) expect([name, stateOf({ name })]).toEqual([name, state]); });
   it.each<[Size | undefined, Partial<Story>[]]>([
     ['phone', [{ name: 'Mobile' }, { name: 'Error — Mobile' }, { name: 'Mobile error' }, { name: 'Small phone' }, { name: 'iPhone 15' }, { name: 'Empty_mobile' }, { title: 'Mobile/Cart' }, { title: 'Screens/MobileCart' }, { title: 'Cart/Mobile' }, { tags: ['dev', 'phone'] }, { tags: ['size:mobile'] }, { name: 'Mobile', title: 'Desktop/Cart' }]],
     ['tablet', [{ name: 'Tablet' }, { name: 'On an iPad' }, { tags: ['tablet-only'] }]],
     ['desktop', [{ name: 'Error, desktop' }, { title: 'Desktop/Cart' }, { name: 'Laptop' }]],
-    [undefined, [{}, { name: 'Mobile number error' }, { name: 'Wrong phone' }, { name: 'Verify phone' }, { name: 'Phone verification' }, { name: 'Mobile payment' }, { title: 'Fields/Phone' }, { title: 'Forms/PhoneNumber' }, { name: 'Mobile and desktop' }, { name: 'Automobile' }, { name: 'Desktop notifications' }, { name: 'Microphone' }]],
+    [undefined, [{}, { name: 'Phone number missing' }, { name: 'Wrong phone' }, { name: 'Verify phone' }, { name: 'Phone verification' }, { name: 'Mobile payment' }, { title: 'Fields/Phone' }, { title: 'Forms/PhoneNumber' }, { name: 'Mobile and desktop' }, { name: 'Automobile' }, { name: 'Desktop notifications' }, { name: 'Microphone' }]],
   ])('sees that a story is for %s', (size, all) => { for (const s of all) expect([s, sizeOfStory({ name: 'Default', title: 'Screens/Cart', ...s })]).toEqual([s, size]); });
   it('offers the story that is for the size of the screen, and none that is for another', () => {
     const twins = stories(story('cart', 'Cart', 'Full'), story('x-d', 'Cart', 'Error, desktop'), story('x-m', 'Cart', 'Error, mobile'), story('e', 'Cart', 'Empty'), story('l-d', 'Cart', 'Loading, desktop'));
