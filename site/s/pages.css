@@ -96,8 +96,8 @@ button{cursor:pointer}
 .row .text{text-decoration-color:transparent}.row .text:hover{text-decoration-color:currentColor}
 @media(max-width:1000px){
   .links{margin-left:max(var(--side),36px)}
-  .row{grid-template-columns:auto auto 1fr;gap:0 14px;padding:14px 18px 8px 22px}
-  .row a,.row div{grid-column:1/-1}.row div{gap:22px}.row .text{padding:0}
+  .row{display:flex;flex-wrap:wrap;gap:0 14px;padding:14px 18px 8px 22px}
+  .row a,.row div{flex:0 0 100%}.row div{gap:22px}.row .text{padding:0}
   .row::before{top:27px}
 }
 @media(max-width:480px){.row{font-size:15px;gap:0 12px}.who{display:none}}

@@ -22,19 +22,21 @@ export async function signIn({ onCode, signal }: { onCode: (a: Asking) => void; 
   return ACCOUNT;
 }
 export async function signOut() { inside = false; }
+/** Signed out and without links, as it was at the start. */
+export const reset = () => { inside = false; links = []; };
 export const me = async (_signal?: AbortSignal) => ACCOUNT;
 export const shares = async (_signal?: AbortSignal) => links;
 export const setPassword = (_id: string, _password: string, signal?: AbortSignal) => wait(300, signal);
 export async function remove(id: string, signal?: AbortSignal) { await wait(300, signal); links = links.filter((l) => l.id !== id); }
 
-export async function publish({ slug, journey, onProgress, signal }: ToShare, to: { password: string } | { id: string }): Promise<SharedLink> {
+export async function publish({ project, slug, journey, onProgress, signal }: ToShare, to: { password: string } | SharedLink): Promise<SharedLink> {
   const of = new Set(journey.screens.map((s) => s.story).filter(Boolean)).size;
   for (let done = 0; done <= of; done++) { onProgress({ done, of }); await wait(220, signal); }
   onProgress({});
   await wait(500, signal);
-  const now = new Date().toISOString(), old = 'id' in to ? links.find((l) => l.id === to.id) : undefined, id = old?.id ?? `sample-${++made}`;
+  const now = new Date().toISOString(), old = 'id' in to ? to : undefined, id = old?.id ?? `sample-${++made}`;
   // An address that nobody can own.
-  const link: SharedLink = { id, url: `https://journeycanvas.example.com/s/${id}`, name: journey.name, slug, screens: of, bytes: 0, views: old?.views ?? 0, createdAt: old?.createdAt ?? now, updatedAt: now };
+  const link: SharedLink = { id, url: `https://journeycanvas.example.com/s/${id}`, project: old?.project ?? await project(), name: journey.name, slug, screens: of, bytes: 0, views: old?.views ?? 0, createdAt: old?.createdAt ?? now, updatedAt: now };
   links = [link, ...links.filter((l) => l.id !== id)];
   return link;
 }

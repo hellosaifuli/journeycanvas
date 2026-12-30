@@ -36,6 +36,10 @@ export const EVENT = {
   SET_ONLINE: `${ADDON}/set-online`,
   /** server to page: { ask?, online } */
   ONLINE: `${ADDON}/online`,
+  /** page to server: { ask }. Gives this project an id if it has none yet. Answered with PROJECT. */
+  NEED_PROJECT: `${ADDON}/need-project`,
+  /** server to page: { ask?, project } */
+  PROJECT: `${ADDON}/project`,
   /** page to server: Pointer. Passed on to every open page as POINTERS, because pages can't reach each other. */
   POINTER: `${ADDON}/pointer`,
   /** server to page: Pointer, from one of the open pages. */
@@ -55,6 +59,8 @@ export interface Snapshot {
   user: string;
   /** Where the team's Storybook is online, for links that work for everybody. */
   online?: string;
+  /** Which project this is, for its links with a password. Made together with the first one. */
+  project?: string;
 }
 
 /** Where somebody's mouse is on a canvas, in canvas units. */

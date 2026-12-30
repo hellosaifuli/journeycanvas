@@ -3,7 +3,7 @@
  * Node only, and it knows nothing about Storybook: the dev server and the agent server both use it.
  * Everything here is synchronous, so that one program never interleaves two of its own changes.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { applyPatch, isSlug, parseJourney, printJourney, readJourney, slugify } from './journey';
@@ -417,7 +417,7 @@ export function readAgentNotes(projectRoot: string, now = Date.now()): AgentNote
   return found;
 }
 
-/* ---------- Where the team's Storybook is online ---------- */
+/* ---------- What the team shares about this Storybook ---------- */
 
 const SETTINGS = 'settings.json';
 
@@ -439,15 +439,32 @@ function readSettings(dir: string): Record<string, unknown> {
   let v: unknown;
   try { if (stat.isFile()) v = JSON.parse(readFileSync(file, 'utf8')); } catch { /* said below */ }
   // Somebody's own notes or a merge conflict can be in it, so it is never written over.
-  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(`"${SETTINGS}" in your journeys folder can't be read, so the address wasn't saved. Fix that file, then try again.`);
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(`"${SETTINGS}" in your journeys folder can't be read, so nothing was saved. Fix that file, then try again.`);
   return v as Record<string, unknown>;
+}
+/** Changes what it is given and leaves the rest. A setting without a value is taken out. */
+function writeSettings(dir: string, change: Record<string, unknown>) {
+  const next = Object.fromEntries(Object.entries({ ...readSettings(dir), ...change }).filter(([, v]) => v !== undefined));
+  if (!Object.keys(next).length) rmSync(join(dir, SETTINGS), { force: true });
+  else { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, SETTINGS), `${JSON.stringify(next, null, 2)}\n`); }
 }
 export function readOnline(dir: string): string | undefined { try { return cleanAddress(readSettings(dir).online) || undefined; } catch { return undefined; } }
 
 /** Keeps it next to the journeys, so the whole team gets it through git. */
 export function writeOnline(dir: string, text: unknown): string | undefined {
-  const online = cleanAddress(text) || undefined, { online: _, ...rest } = readSettings(dir), next = { ...rest, ...(online ? { online } : {}) };
-  if (!Object.keys(next).length) rmSync(join(dir, SETTINGS), { force: true });
-  else { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, SETTINGS), `${JSON.stringify(next, null, 2)}\n`); }
+  const online = cleanAddress(text) || undefined;
+  writeSettings(dir, { online });
   return online;
+}
+
+const projectOf = ({ project }: Record<string, unknown>) => (typeof project === 'string' && /^[\w-]{16,40}$/.test(project) ? project : undefined);
+export function readProject(dir: string): string | undefined { try { return projectOf(readSettings(dir)); } catch { return undefined; } }
+
+/** Tells this project's links with a password apart from another project's. It is random and opens nothing, so it can be in git. */
+export function ensureProject(dir: string): string {
+  const known = projectOf(readSettings(dir));
+  if (known) return known;
+  const project = randomUUID();
+  writeSettings(dir, { project });
+  return project;
 }

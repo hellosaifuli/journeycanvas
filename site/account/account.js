@@ -2,7 +2,10 @@
 import { api, bar, comeBack, doors, el, gate, note, says, show, signOut, signedIn } from '/connect/auth.js';
 
 const many = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
-const day = at => { const d = new Date(at); return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }); };
+const full = at => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+/* Without the year when it's this year. */
+const day = at => full(at).replace(` ${new Date().getFullYear()}`, '');
+const plan = ({ paid, until }, links) => (paid ? `Team plan${until ? ` until ${full(until)}` : ''}` : until ? `Team plan ended ${full(until)}.${links ? ' Your links are offline.' : ''}` : 'Free plan');
 const ask = wrong => gate('in', 'Sign in to see your links', doors(), wrong && note('Signing in didn’t work. Try again.'));
 const failed = e => (e.code === 'signed_out' ? ask() : gate('cut', 'Your links can’t load', says(e.message), el('button', { type: 'button', class: 'btn', onclick: () => void load() }, 'Try again')));
 
@@ -52,7 +55,7 @@ async function load() {
     show(
       bar(el('span', { class: 'who' }, me.user.name), el('button', { type: 'button', class: 'text', onclick: async () => { await signOut(); ask(); } }, 'Sign out')),
       el('main', { class: 'links' }, el('h1', { tabindex: '-1' }, 'Your links'),
-        el('p', { class: 'team' }, el('b', {}, me.team.name), me.team.paid ? 'Team plan is active' : 'Team plan isn’t active'),
+        el('p', { class: 'team' }, el('b', {}, me.team.name), plan(me.team, shares.length)),
         shares.length ? el('ul', { class: 'rows', role: 'list' }, ...shares.map(s => row(s, status))) : none(), status));
   } catch (e) { failed(e); }
 }

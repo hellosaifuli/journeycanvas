@@ -8,12 +8,20 @@ create table public.teams (
   name text not null check (char_length(name) between 1 and 120),
   -- The person this team was made for. It makes sure that each person gets one, however many calls come at once.
   personal_of uuid unique references auth.users (id) on delete set null,
-  -- Only the server sets it. Empty means not paid.
+  -- When they last paid. Only mark_paid sets it. Empty means never. How long it lasts is in paid_until.
   paid_at timestamptz,
   polar_customer_id text unique,
-  polar_subscription_id text unique,
   created_at timestamptz not null default now()
 );
+
+-- One row for each order, so that hearing about an order again changes nothing, also when a newer one came in between.
+create table public.payments (
+  polar_order_id text primary key,
+  team_id uuid not null references public.teams (id) on delete cascade,
+  paid_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index payments_team on public.payments (team_id);
 
 create table public.members (
   team_id uuid not null references public.teams (id) on delete cascade,
@@ -50,6 +58,8 @@ create table public.shares (
   id text primary key check (id ~ '^[A-Za-z0-9_-]{24}$'),
   team_id uuid not null references public.teams (id) on delete cascade,
   created_by uuid references auth.users (id) on delete set null,
+  -- The Storybook it came from: a random id that the addon made. It opens nothing.
+  project text not null check (project ~ '^[A-Za-z0-9_-]{16,40}$'),
   name text not null check (char_length(name) between 1 and 120),
   slug text not null check (char_length(slug) between 1 and 80),
   password_hash text not null,
@@ -67,9 +77,7 @@ create table public.shares (
   next_at timestamptz,
   views bigint not null default 0,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  -- Empty means no end.
-  ends_at timestamptz
+  updated_at timestamptz not null default now()
 );
 create index shares_team on public.shares (team_id, updated_at desc);
 create index shares_created_by on public.shares (created_by);
@@ -95,6 +103,7 @@ create table public.trash (
 /* ---------- Nobody but the server ---------- */
 
 alter table public.teams enable row level security;
+alter table public.payments enable row level security;
 alter table public.members enable row level security;
 alter table public.tokens enable row level security;
 alter table public.connects enable row level security;
@@ -119,10 +128,33 @@ begin
 end $$;
 create trigger trash_share_files after delete on public.shares for each row execute function public.trash_share_files();
 
+/* ---------- Paying ---------- */
+
+/** The one place that says how long a payment lasts. Null for a team that never paid. */
+create function public.paid_until(p_paid_at timestamptz) returns timestamptz language sql stable set search_path = '' as $$
+  select p_paid_at + interval '1 year'
+$$;
+
+/**
+ * For the checkout. True when the order is new. The same order again changes nothing, and an older order never takes time away.
+ * It throws for a team that doesn't exist and for an order that belongs to another team.
+ */
+create function public.mark_paid(p_team uuid, p_order text, p_paid_at timestamptz) returns boolean language plpgsql set search_path = '' as $$
+begin
+  insert into public.payments (polar_order_id, team_id, paid_at) values (p_order, p_team, p_paid_at) on conflict do nothing;
+  if not found then
+    if not exists (select from public.payments where polar_order_id = p_order and team_id = p_team) then raise exception 'This order belongs to another team'; end if;
+    return false;
+  end if;
+  -- greatest skips an empty value. A clock that runs ahead can't give more than a year.
+  update public.teams set paid_at = greatest(paid_at, least(p_paid_at, now())) where id = p_team;
+  return true;
+end $$;
+
 /* ---------- People, teams and tokens ---------- */
 
 create function public.account_json(p_team uuid, p_user uuid) returns jsonb language sql stable set search_path = '' as $$
-  select jsonb_build_object('user', m.user_id, 'name', m.name, 'team', t.id, 'teamName', t.name, 'paid', t.paid_at is not null)
+  select jsonb_build_object('user', m.user_id, 'name', m.name, 'team', t.id, 'teamName', t.name, 'paid', coalesce(public.paid_until(t.paid_at) > now(), false), 'until', public.paid_until(t.paid_at))
   from public.members m join public.teams t on t.id = m.team_id where m.team_id = p_team and m.user_id = p_user
 $$;
 
@@ -218,24 +250,25 @@ $$;
 /* ---------- Links ---------- */
 
 create function public.list_shares(p_team uuid) returns jsonb language sql stable set search_path = '' as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'slug', slug, 'screens', screens, 'bytes', bytes, 'views', views, 'createdAt', created_at, 'updatedAt', updated_at)
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'project', project, 'name', name, 'slug', slug, 'screens', screens, 'bytes', bytes, 'views', views, 'createdAt', created_at, 'updatedAt', updated_at)
     order by updated_at desc, id), '[]')
   from public.shares where team_id = p_team and file is not null
 $$;
 
-/** ok, not_paid, too_many (100 links) or unfinished (10 uploads that never ended). */
-create function public.create_share(p_id text, p_team uuid, p_user uuid, p_name text, p_slug text, p_password_hash text, p_pass_key text, p_screens int, p_bytes int, p_file text)
+/** ok, not_paid, too_many (100 links), too_many_projects (10) or unfinished (10 uploads that never ended). */
+create function public.create_share(p_id text, p_team uuid, p_user uuid, p_project text, p_name text, p_slug text, p_password_hash text, p_pass_key text, p_screens int, p_bytes int, p_file text)
 returns text language plpgsql set search_path = '' as $$
-declare v_paid timestamptz; v_all int; v_open int;
+declare v_until timestamptz; v_all int; v_open int; v_others int;
 begin
   -- The lock on the team keeps two calls at once from both taking the last place.
-  select paid_at into v_paid from public.teams where id = p_team for update;
-  if v_paid is null then return 'not_paid'; end if;
-  select count(*), count(*) filter (where file is null) into v_all, v_open from public.shares where team_id = p_team;
+  select public.paid_until(paid_at) into v_until from public.teams where id = p_team for update;
+  if v_until is null or v_until <= now() then return 'not_paid'; end if;
+  select count(*), count(*) filter (where file is null), count(distinct project) filter (where project <> p_project) into v_all, v_open, v_others from public.shares where team_id = p_team;
   if v_all >= 100 then return 'too_many'; end if;
+  if v_others >= 10 then return 'too_many_projects'; end if;
   if v_open >= 10 then return 'unfinished'; end if;
-  insert into public.shares (id, team_id, created_by, name, slug, password_hash, pass_key, next_file, next_name, next_screens, next_bytes, next_at)
-  values (p_id, p_team, p_user, p_name, p_slug, p_password_hash, p_pass_key, p_file, p_name, p_screens, p_bytes, now());
+  insert into public.shares (id, team_id, created_by, project, name, slug, password_hash, pass_key, next_file, next_name, next_screens, next_bytes, next_at)
+  values (p_id, p_team, p_user, p_project, p_name, p_slug, p_password_hash, p_pass_key, p_file, p_name, p_screens, p_bytes, now());
   return 'ok';
 end $$;
 
@@ -243,7 +276,7 @@ end $$;
 create function public.start_update(p_id text, p_team uuid, p_name text, p_screens int, p_bytes int, p_file text) returns text language plpgsql set search_path = '' as $$
 declare v_old text;
 begin
-  if not exists (select from public.teams where id = p_team and paid_at is not null) then return 'not_paid'; end if;
+  if not exists (select from public.teams where id = p_team and public.paid_until(paid_at) > now()) then return 'not_paid'; end if;
   select next_file into v_old from public.shares where id = p_id and team_id = p_team for update;
   if not found then return 'gone'; end if;
   if v_old is not null then insert into public.trash (file) values (v_old) on conflict do nothing; end if;
@@ -288,10 +321,10 @@ create function public.delete_share(p_id text, p_team uuid) returns jsonb langua
   delete from public.shares where id = p_id and team_id = p_team returning to_jsonb(array_remove(array[file, next_file], null))
 $$;
 
-/** Null for a link that isn't there, isn't finished or has ended: from outside they are the same. */
+/** Null for a link that isn't there, isn't finished, or whose team's year is over: from outside they are the same. */
 create function public.open_share(p_id text) returns jsonb language sql stable set search_path = '' as $$
-  select jsonb_build_object('name', name, 'file', file, 'passwordHash', password_hash, 'passKey', pass_key)
-  from public.shares where id = p_id and file is not null and (ends_at is null or ends_at > now())
+  select jsonb_build_object('name', s.name, 'file', file, 'passwordHash', password_hash, 'passKey', pass_key)
+  from public.shares s join public.teams t on t.id = s.team_id where s.id = p_id and file is not null and public.paid_until(t.paid_at) > now()
 $$;
 
 create function public.add_view(p_id text) returns void language sql set search_path = '' as $$
@@ -314,6 +347,11 @@ begin
     update public.shares s set next_file = null, next_name = null, next_screens = null, next_bytes = null, next_at = null from late where s.id = late.id returning late.next_file
   )
   insert into public.trash (file) select next_file from cleared on conflict do nothing;
+  -- Paying again within 30 days brings the links back. The lock makes a payment that comes in right now wait, or be seen.
+  with over as (
+    select id from public.teams where public.paid_until(paid_at) < now() - interval '30 days' for update skip locked
+  )
+  delete from public.shares s using over where s.team_id = over.id;
   -- Somebody who deletes their account takes their team along, unless others are in it.
   delete from public.teams t where created_at < now() - interval '1 hour' and not exists (select from public.members m where m.team_id = t.id);
 end $$;

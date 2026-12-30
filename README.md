@@ -19,7 +19,7 @@ A Storybook addon that connects your coded screens into user journeys. See the w
 | **AI agents** | Claude Code, Codex, VS Code Copilot and others, several at once. They draft journeys, find gaps and work through comments. They get no tool for approving. |
 | **Your files** | Journeys are small files in your repo, so they go through pull requests. No account, and the addon sends nothing anywhere. |
 
-All of it is free. Planned for later: review links for people who can't open your Storybook, with a password in the paid Team plan.
+All of it is free. Coming in the paid Team plan: links with a password, for people who can't open your Storybook.
 
 ## Install
 

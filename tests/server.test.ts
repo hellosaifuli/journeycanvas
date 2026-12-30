@@ -11,21 +11,23 @@ import { MAX_PACKED, MAX_SCREENS, MIN_PASSWORD, checkPass, checkPassword, cleanN
 import type { Db, NewShare, Person } from '../supabase/functions/api/server';
 import { connect, secretKey } from '../supabase/functions/api/supabase';
 
-const MINUTE = 60_000, SITE = 'https://links.test', BASE = 'https://db.test', PASSWORD = 'snacks for all';
+const MINUTE = 60_000, DAY = 24 * 60 * MINUTE, PROJECT = 'project-aaaaaaaaaaaa', SITE = 'https://links.test', BASE = 'https://db.test', PASSWORD = 'snacks for all';
 type Say = Record<string, any>;
 // Passwords are slow to check on purpose.
 vi.setConfig({ testTimeout: 60_000 });
 
 /** The tests' own world: a clock for the server, stored files, people who are signed in. */
-interface World { db: Db; paid(team: string): Promise<void>; age(table: string, minutes: number): Promise<void> }
+interface World { db: Db; /** Paid so many days ago. */ paid(team: string, days?: number): Promise<void>; age(table: string, minutes: number): Promise<void> }
 
 function memory(): World {
   const iso = (t: number) => new Date(t).toISOString();
-  const teams = new Map<string, { name: string; paid: boolean; user: string; person: string }>(), tokens = new Map<string, { team: string; at: number }>();
+  const teams = new Map<string, { name: string; paidAt?: number; user: string; person: string }>(), tokens = new Map<string, { team: string; at: number }>();
   const connects = new Map<string, { code: string; team?: string; at: number }>(), trash = new Map<string, { at: number; swept: boolean }>();
   const shares = new Map<string, any>();
   let tries: { id: number; what: string; who: string; at: number }[] = [], next = 1;
-  const person = (team: string): Person => { const t = teams.get(team)!; return { user: t.user, name: t.person, team, teamName: t.name, paid: t.paid }; };
+  const until = (team: string) => { const at = teams.get(team)?.paidAt; return at === undefined ? null : new Date(at).setUTCFullYear(new Date(at).getUTCFullYear() + 1); };
+  const paid = (team: string) => (until(team) ?? 0) > Date.now();
+  const person = (team: string): Person => { const t = teams.get(team)!, end = until(team); return { user: t.user, name: t.person, team, teamName: t.name, paid: paid(team), until: end === null ? null : iso(end) }; };
   const fresh = (c: { at: number }) => c.at > Date.now() - 10 * MINUTE;
   const byCode = (code: string) => [...connects.values()].find((c) => c.code === code && fresh(c));
   const mine = (id: string, team: string) => { const s = shares.get(id); return s?.team === team ? s : undefined; };
@@ -35,7 +37,7 @@ function memory(): World {
       const known = [...teams].find(([, t]) => t.user === user);
       if (known) known[1].person = name;
       const id = known?.[0] ?? randomUUID();
-      if (!known) teams.set(id, { name, paid: false, user, person: name });
+      if (!known) teams.set(id, { name, user, person: name });
       return person(id);
     },
     async useToken(hash) { const t = tokens.get(hash); if (!t || t.at < Date.now() - 90 * 24 * 60 * MINUTE) return null; t.at = Date.now(); return person(t.team); },
@@ -57,24 +59,25 @@ function memory(): World {
       return next++;
     },
     async forgiveTry(id) { tries = tries.filter((t) => t.id !== id); },
-    async listShares(team) { return [...shares.values()].filter((s) => s.team === team && s.file).map(({ id, name, slug, screens, bytes, views, createdAt, updatedAt }) => ({ id, name, slug, screens, bytes, views, createdAt, updatedAt })); },
+    async listShares(team) { return [...shares.values()].filter((s) => s.team === team && s.file).map(({ id, project, name, slug, screens, bytes, views, createdAt, updatedAt }) => ({ id, project, name, slug, screens, bytes, views, createdAt, updatedAt })); },
     async createShare(s: NewShare) {
-      if (!teams.get(s.team)!.paid) return 'not_paid';
+      if (!paid(s.team)) return 'not_paid';
       const all = [...shares.values()].filter((x) => x.team === s.team);
       if (all.length >= 100) return 'too_many';
+      if (new Set(all.map((x) => x.project)).add(s.project).size > 10) return 'too_many_projects';
       if (all.filter((x) => !x.file).length >= 10) return 'unfinished';
-      shares.set(s.id, { id: s.id, team: s.team, name: s.name, slug: s.slug, passwordHash: s.passwordHash, passKey: s.passKey, views: 0, createdAt: iso(Date.now()), updatedAt: iso(Date.now()), next: { name: s.name, screens: s.screens, bytes: s.bytes, file: s.file } });
+      shares.set(s.id, { id: s.id, team: s.team, project: s.project, name: s.name, slug: s.slug, passwordHash: s.passwordHash, passKey: s.passKey, views: 0, createdAt: iso(Date.now()), updatedAt: iso(Date.now()), next: { name: s.name, screens: s.screens, bytes: s.bytes, file: s.file } });
       return 'ok';
     },
-    async startUpdate(id, team, n) { if (!teams.get(team)!.paid) return 'not_paid'; const s = mine(id, team); if (!s) return 'gone'; drop(s.next?.file); s.next = n; return 'ok'; },
+    async startUpdate(id, team, n) { if (!paid(team)) return 'not_paid'; const s = mine(id, team); if (!s) return 'gone'; drop(s.next?.file); s.next = n; return 'ok'; },
     async findUpload(id, team) { const s = mine(id, team); return s ? { online: !!s.file, file: s.next?.file ?? null, bytes: s.next?.bytes ?? null } : null; },
     async finishUpload(id, team, file) { const s = mine(id, team); if (s?.next?.file !== file) return false; drop(s.file); Object.assign(s, s.next, { updatedAt: iso(Date.now()) }); delete s.next; return true; },
     async dropUpload(id, team, file) { const s = mine(id, team); if (s?.next?.file !== file) return; drop(file); delete s.next; if (!s.file) shares.delete(id); },
     async setPassword(id, team, passwordHash, passKey) { const s = mine(id, team); if (!s) return false; Object.assign(s, { passwordHash, passKey }); return true; },
     async deleteShare(id, team) { const s = mine(id, team); if (!s) return null; shares.delete(id); const old = [s.file, s.next?.file].filter(Boolean); drop(...old); return old; },
-    async openShare(id) { const s = shares.get(id); return s?.file ? { name: s.name, file: s.file, passwordHash: s.passwordHash, passKey: s.passKey } : null; },
+    async openShare(id) { const s = shares.get(id); return s?.file && paid(s.team) ? { name: s.name, file: s.file, passwordHash: s.passwordHash, passKey: s.passKey } : null; },
     async addView(id) { shares.get(id).views++; },
-    async cleanUp() { for (const s of [...shares.values()]) if (!s.file && Date.parse(s.createdAt) < Date.now() - 180 * MINUTE) { shares.delete(s.id); drop(s.next?.file); } },
+    async cleanUp() { for (const s of [...shares.values()]) if (until(s.team)! < Date.now() - 30 * DAY) { shares.delete(s.id); drop(s.file, s.next?.file); } else if (!s.file && Date.parse(s.createdAt) < Date.now() - 180 * MINUTE) { shares.delete(s.id); drop(s.next?.file); } },
     async takeTrash() {
       const out = [...trash].map(([file, t]) => ({ file, t, last: t.at < Date.now() - 180 * MINUTE })).filter(({ t, last }) => last || (!t.swept && t.at < Date.now() - 2 * MINUTE));
       return out.map(({ file, t, last }) => { t.swept = true; return { file, last }; });
@@ -83,7 +86,7 @@ function memory(): World {
   };
   return {
     db,
-    async paid(team) { teams.get(team)!.paid = true; },
+    async paid(team, days = 0) { teams.get(team)!.paidAt = Date.now() - days * DAY; },
     async age(table, minutes) {
       const back = minutes * MINUTE;
       if (table === 'connects') for (const c of connects.values()) c.at -= back;
@@ -109,7 +112,7 @@ function postgres(): World {
   const column: Say = { connects: 'created_at', attempts: 'at', tokens: 'last_used_at', trash: 'added_at', shares: 'next_at' };
   return {
     db: { ...db, async ensureAccount(user, name) { await sql(`insert into auth.users (id) values ('${user}') on conflict do nothing`); return db.ensureAccount(user, name); } },
-    async paid(team) { await sql(`update public.teams set paid_at = now() where id = '${team}'`); },
+    async paid(team, days = 0) { await sql(`update public.teams set paid_at = now() - interval '${days} days' where id = '${team}'`); },
     async age(table, minutes) { await sql(`update public.${table} set ${column[table]} = ${column[table]} - interval '${minutes} minutes'`); },
   };
 }
@@ -151,7 +154,7 @@ describe.each([['memory', memory], ...(real ? [['postgres', postgres] as const] 
     if (paid) await world.paid(team.id);
     return { user, token: token as string, team: team.id as string };
   }
-  const wanted = (more: Say = {}) => ({ name: 'Order a snack', slug: 'order-a-snack', password: PASSWORD, screens: 3, bytes: 1000, ...more });
+  const wanted = (more: Say = {}) => ({ project: PROJECT, name: 'Order a snack', slug: 'order-a-snack', password: PASSWORD, screens: 3, bytes: 1000, ...more });
   const fileOf = (r: Say) => r.upload.url.slice(3) as string;
   async function link(token: string, more: Say = {}) {
     const made = await ask('POST', '/shares', { as: token, body: wanted(more) });
@@ -178,7 +181,7 @@ describe.each([['memory', memory], ...(real ? [['postgres', postgres] as const] 
     // Many at once: one gets the token.
     const all = await Promise.all(Array.from({ length: 8 }, poll)), done = all.filter((a) => a.token);
     expect(done).toHaveLength(1);
-    expect(done[0]).toMatchObject({ status: 'done', user: { name: 'Ana' }, team: { name: 'Ana', paid: false } });
+    expect(done[0]).toMatchObject({ status: 'done', user: { name: 'Ana' }, team: { name: 'Ana', paid: false, until: null } });
     expect(all.filter((a) => a.error === 'code_gone')).toHaveLength(7);
     expect((await ask('POST', '/signout', { as: done[0]!.token })).ok).toBe(true);
     expect((await ask('GET', '/me', { as: done[0]!.token })).error).toBe('signed_out');
@@ -198,7 +201,7 @@ describe.each([['memory', memory], ...(real ? [['postgres', postgres] as const] 
     const user = person('Ana');
     const all = await Promise.all(Array.from({ length: 6 }, () => ask('GET', '/me', { as: user })));
     expect(new Set(all.map((a) => a.team.id)).size).toBe(1);
-    expect(all[0]).toMatchObject({ status: 200, user: { name: 'Ana' }, team: { name: 'Ana', paid: false } });
+    expect(all[0]).toMatchObject({ status: 200, user: { name: 'Ana' }, team: { name: 'Ana', paid: false, until: null } });
   });
 
   it('forgets a token after 90 days without use', async () => {
@@ -236,7 +239,7 @@ describe.each([['memory', memory], ...(real ? [['postgres', postgres] as const] 
     await Promise.all(work);
     for (const as of [token, user]) {
       const { shares } = await ask('GET', '/shares', { as });
-      expect(shares).toEqual([{ id: made.id, url: made.url, name: 'Order a snack', slug: 'order-a-snack', screens: 3, bytes: 1000, views: 2, createdAt: expect.stringMatching(/Z$/), updatedAt: expect.stringMatching(/Z$/) }]);
+      expect(shares).toEqual([{ id: made.id, url: made.url, project: PROJECT, name: 'Order a snack', slug: 'order-a-snack', screens: 3, bytes: 1000, views: 2, createdAt: expect.stringMatching(/Z$/), updatedAt: expect.stringMatching(/Z$/) }]);
     }
   });
 
@@ -252,7 +255,7 @@ describe.each([['memory', memory], ...(real ? [['postgres', postgres] as const] 
   it('counts wrong passwords before it checks them', async () => {
     const { token } = await addon(), { id } = await link(token), { pass } = await view(id, { password: PASSWORD });
     // All at once, so that a count after the check would let them all through.
-    const all = await Promise.all(Array.from({ length: 25 }, () => view(id, { password: 'wrong wrong' }, 'a')));
+    const all = await Promise.all(Array.from({ length: 25 }, () => view(id, { password: 'x'.repeat(300) }, 'a')));
     expect(all.filter((a) => a.error === 'wrong_password')).toHaveLength(10);
     expect(all.filter((a) => a.status === 429 && a.error === 'too_many')).toHaveLength(15);
     // Also the right one, or else guessing could go on.
@@ -272,6 +275,64 @@ describe.each([['memory', memory], ...(real ? [['postgres', postgres] as const] 
     expect(all.filter((a) => a.error === 'wrong_password')).toHaveLength(100);
     expect((await view(id, { password: PASSWORD }, 'new')).error).toBe('too_many');
     expect((await view(other.id, { password: PASSWORD }, 'new')).status).toBe(200);
+  });
+
+  it('keeps the line for the slow hash short, and does not count who had to wait', async () => {
+    const { token } = await addon(), { id } = await link(token);
+    // The database answers in its own order, so ask from many addresses at once.
+    const all = await Promise.all(Array.from({ length: 40 }, (_, i) => view(id, { password: PASSWORD }, `p${i}`)));
+    if (_name === 'memory') expect(new Set(all.map((a) => a.error ?? 'ok'))).toEqual(new Set(['ok', 'busy']));
+    for (const a of all) expect([200, 503]).toContain(a.status);
+    expect(await world.db.countTry(`view ${id}`, 'x', { max: 1, minutes: 60, allMax: 1, allMinutes: 60 })).not.toBeNull();
+  });
+
+  it('counts wrong passwords that go through the slow hash', async () => {
+    const { token } = await addon(), { id } = await link(token), all: Say[] = [];
+    for (let i = 0; i < 4; i++) all.push(...await Promise.all(Array.from({ length: 3 }, () => view(id, { password: 'wrong wrong' }))));
+    expect(all.map((a) => a.error)).toEqual([...Array(9).fill('wrong_password'), ...all.slice(9).map((a) => a.error)]);
+    expect(all.slice(9).map((a) => a.error).sort()).toEqual(['too_many', 'too_many', 'wrong_password']);
+  });
+
+  it('keeps links online for a year, and the files for 30 more days', async () => {
+    const { token, user, team } = await addon(), { id, file } = await link(token), { pass } = await view(id, { password: PASSWORD });
+    const mine = async () => (await ask('GET', '/me', { as: token })).team;
+    await world.paid(team, 364);
+    expect((await mine()).paid).toBe(true);
+    expect((await view(id, { pass })).status).toBe(200);
+    await world.paid(team, 367);
+    const over = await mine();
+    expect(over.paid).toBe(false);
+    expect(over.until).toMatch(/Z$/);
+    expect(Math.abs(Date.parse(over.until) - (Date.now() - 2 * DAY))).toBeLessThan(DAY + MINUTE);
+    const never = await view('a'.repeat(24), { password: PASSWORD });
+    expect(await view(id, { pass })).toEqual(never);
+    expect(await view(id, { password: PASSWORD })).toEqual(never);
+    expect(await ask('POST', '/shares', { as: token, body: wanted() })).toMatchObject({ status: 402, error: 'not_paid' });
+    expect((await ask('POST', `/shares/${id}/update`, { as: token, body: wanted() })).error).toBe('not_paid');
+    expect((await ask('GET', '/shares', { as: user })).shares).toHaveLength(1);
+    // Paying again in time brings it back.
+    await world.paid(team, 394); await Promise.all(work); await server.sweep();
+    await world.paid(team);
+    expect((await view(id, { pass })).status).toBe(200);
+    await world.paid(team, 397); await Promise.all(work); await server.sweep(); await world.age('trash', 3); await server.sweep();
+    expect(stored.has(file)).toBe(false);
+    await world.paid(team);
+    expect(await view(id, { pass })).toEqual(never);
+    expect((await ask('GET', '/shares', { as: token })).shares).toEqual([]);
+  });
+
+  it('caps the projects of a team', async () => {
+    const { token } = await addon(), project = (i: number) => `project-${String(i).padStart(12, '0')}`;
+    const ids: string[] = [];
+    for (let i = 0; i < 9; i++) ids.push((await link(token, { project: project(i) })).id);
+    // Two more at once: one place is left.
+    const both = await Promise.all([10, 11].map((i) => ask('POST', '/shares', { as: token, body: wanted({ project: project(i) }) })));
+    expect(both.map((b) => b.status).sort()).toEqual([200, 409]);
+    expect(both.find((b) => b.status === 409)!.error).toBe('too_many_projects');
+    // A project that has a link can have more.
+    await link(token, { project: project(3) });
+    await ask('DELETE', `/shares/${ids[0]}`, { as: token });
+    await link(token, { project: project(12) });
   });
 
   it('never counts the right password', async () => {
@@ -356,7 +417,8 @@ describe.each([['memory', memory], ...(real ? [['postgres', postgres] as const] 
 
   it('caps unfinished uploads and lets them end', async () => {
     const { token } = await addon();
-    const all = await Promise.all(Array.from({ length: 13 }, () => ask('POST', '/shares', { as: token, body: wanted() })));
+    const some = (length: number) => Promise.all(Array.from({ length }, () => ask('POST', '/shares', { as: token, body: wanted() })));
+    const all = [...await some(7), ...await some(6)];
     expect(all.filter((a) => a.status === 200)).toHaveLength(10);
     expect(all.filter((a) => a.error === 'too_many_uploads')).toHaveLength(3);
     await Promise.all(work); await world.age('shares', 181); await server.sweep();
@@ -368,7 +430,7 @@ describe.each([['memory', memory], ...(real ? [['postgres', postgres] as const] 
     const user = (await world.db.ensureAccount([...users.values()].at(-1)!.id, 'Ana')).user;
     for (let i = 0; i < 100; i++) {
       const id = randomBytes(18).toString('base64url'), file = `${id}/x`;
-      expect(await world.db.createShare({ id, team, user, name: 'x', slug: 'x', passwordHash: 'x', passKey: 'x', screens: 1, bytes: 1, file })).toBe('ok');
+      expect(await world.db.createShare({ id, team, user, project: PROJECT, name: 'x', slug: 'x', passwordHash: 'x', passKey: 'x', screens: 1, bytes: 1, file })).toBe('ok');
       expect(await world.db.finishUpload(id, team, file)).toBe(true);
     }
     expect(await ask('POST', '/shares', { as: token, body: wanted() })).toMatchObject({ status: 409, error: 'too_many_links' });
@@ -377,7 +439,7 @@ describe.each([['memory', memory], ...(real ? [['postgres', postgres] as const] 
 
   it('refuses what makes no sense', async () => {
     const { token } = await addon(), send = async (more: Say) => (await ask('POST', '/shares', { as: token, body: wanted(more) })).error;
-    for (const more of [{ name: '  ' }, { name: 5 }, { slug: '../x' }, { slug: null }, { password: '1234567' }, { password: 'x'.repeat(201) }, { password: 12345678 }, { screens: 0 }, { screens: 1.5 }, { bytes: '9' }, { bytes: -1 }]) expect(await send(more), JSON.stringify(more)).toBe('bad_request');
+    for (const more of [{ name: '  ' }, { name: 5 }, { slug: '../x' }, { slug: null }, { project: 'short' }, { project: 'a/'.repeat(10) }, { project: 'a'.repeat(41) }, { project: undefined }, { password: '1234567' }, { password: 'x'.repeat(201) }, { password: 12345678 }, { screens: 0 }, { screens: 1.5 }, { bytes: '9' }, { bytes: -1 }]) expect(await send(more), JSON.stringify(more)).toBe('bad_request');
     for (const more of [{ screens: MAX_SCREENS + 1 }, { bytes: MAX_PACKED + 1 }]) expect(await send(more)).toBe('too_big');
     for (const body of ['{', '[]', '"x"', 'null']) expect((await ask('POST', '/shares', { as: token, body })).error).toBe('bad_request');
     expect(await ask('POST', '/view/' + 'a'.repeat(24), { body: { password: 'x'.repeat(9000) } })).toMatchObject({ status: 413, error: 'too_big' });
@@ -412,7 +474,7 @@ describe.runIf(real)('the rights in the database', () => {
   const as = (role: string, text: string) => sql(`set role ${role}; ${text}`);
   it('gives nothing to people, signed in or not', async () => {
     const tables = (await sql("select string_agg(relname, ' ') from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'")).split(' ');
-    expect(tables.sort()).toEqual(['attempts', 'connects', 'members', 'shares', 'teams', 'tokens', 'trash']);
+    expect(tables.sort()).toEqual(['attempts', 'connects', 'members', 'payments', 'shares', 'teams', 'tokens', 'trash']);
     expect(await sql("select count(*) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity")).toBe('0');
     expect(await sql("select count(*) from pg_policies where schemaname = 'public'")).toBe('0');
     for (const role of ['anon', 'authenticated']) {
@@ -427,13 +489,33 @@ describe.runIf(real)('the rights in the database', () => {
     expect(await as('service_role', "select public.open_share('x') is null")).toBe('t');
     expect(await sql("select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'shares'")).toBe('f|20971520|{application/gzip}');
   });
+  it('takes each order once, and never shortens the time', async () => {
+    await sql('truncate public.teams, public.trash cascade');
+    const [a, b] = [randomUUID(), randomUUID()];
+    await sql(`insert into public.teams (id, name) values ('${a}', 'a'), ('${b}', 'b')`);
+    const pay = (team: string, order: string, ago: string) => as('service_role', `select public.mark_paid('${team}', '${order}', now() - interval '${ago}')`);
+    const days = () => sql(`select extract(day from now() - paid_at) from public.teams where id = '${a}'`);
+    expect((await Promise.all(Array.from({ length: 5 }, () => pay(a, 'one', '100 days')))).sort()).toEqual(['f', 'f', 'f', 'f', 't']);
+    expect(await days()).toBe('100');
+    expect(await pay(a, 'older', '200 days')).toBe('t');
+    expect(await days()).toBe('100');
+    expect(await pay(a, 'two', '10 days')).toBe('t');
+    // The first order is told again, with another time.
+    expect(await pay(a, 'one', '0 days')).toBe('f');
+    expect(await days()).toBe('10');
+    await expect(pay(b, 'one', '0 days')).rejects.toThrow('another team');
+    await expect(pay(randomUUID(), 'three', '0 days')).rejects.toThrow('foreign key');
+    expect(await pay(a, 'ahead', '-50 days')).toBe('t');
+    expect(await days()).toBe('0');
+    for (const role of ['anon', 'authenticated']) await expect(as(role, `select public.mark_paid('${a}', 'x', now())`)).rejects.toThrow('permission denied');
+  });
   it('takes the team, its links and tokens along when somebody deletes their account', async () => {
     await sql('truncate public.teams, public.trash cascade');
     const user = randomUUID(), hash = 'a'.repeat(64);
     await sql(`insert into auth.users values ('${user}')`);
     const { team } = JSON.parse(await as('service_role', `select public.ensure_account('${user}', 'Ana')`));
     await sql(`update public.teams set paid_at = now(), created_at = now() - interval '2 hours'; insert into public.tokens (hash, team_id, user_id) values ('${hash}', '${team}', '${user}')`);
-    expect(await as('service_role', `select public.create_share('${'a'.repeat(24)}', '${team}', '${user}', 'x', 'x', 'x', 'x', 1, 1, 'f')`)).toBe('ok');
+    expect(await as('service_role', `select public.create_share('${'a'.repeat(24)}', '${team}', '${user}', '${PROJECT}', 'x', 'x', 'x', 'x', 1, 1, 'f')`)).toBe('ok');
     await sql(`delete from auth.users where id = '${user}'`);
     expect(await as('service_role', `select public.use_token('${hash}') is null`)).toBe('t');
     await as('service_role', 'select public.clean_up()');
@@ -447,7 +529,7 @@ describe('its secrets', () => {
   });
   it('keeps a password as a salted hash', async () => {
     const a = await hashPassword('cafe\u0301 snacks'), b = await hashPassword('cafe\u0301 snacks');
-    expect(a).toMatch(/^scrypt\$15\$8\$3\$[\w-]{22}\$[\w-]{43}$/);
+    expect(a).toMatch(/^scrypt\$15\$8\$1\$[\w-]{22}\$[\w-]{43}$/);
     expect(a).not.toBe(b);
     // The same word typed on another kind of computer.
     expect(await checkPassword('caf\u00e9 snacks', a)).toBe(true);

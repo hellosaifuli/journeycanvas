@@ -12,7 +12,9 @@ import { LOCAL } from './where';
 
 export const linkTo = (address: string, slug: string, rest = '') => `${address}?path=${PAGE_URL}${slug}${rest}`;
 
-export function Share({ slug, journey, prints, stories, rest, online = '', readOnly, onOnline, onClose }: { slug: string; journey: Journey; prints: Prints; stories: Stories; rest?: string; online?: string; readOnly: boolean; onOnline: (address: string) => Promise<unknown>; onClose: () => void }) {
+const late = () => new Promise<never>((_, no) => setTimeout(() => no('Storybook isn’t answering. Check that it is still running in the terminal.'), 5000));
+
+export function Share({ slug, journey, prints, stories, rest, online = '', project, readOnly, onOnline, onProject, onClose }: { slug: string; journey: Journey; prints: Prints; stories: Stories; rest?: string; online?: string; project?: string; readOnly: boolean; onOnline: (address: string) => Promise<unknown>; onProject: () => Promise<unknown>; onClose: () => void }) {
   const [text, setText] = useState(online), [copied, setCopied] = useState(false), [wrong, setWrong] = useState('');
   useEffect(() => setText(online), [online]);
   useEffect(() => { if (copied) { const t = setTimeout(() => setCopied(false), 1800); return () => clearTimeout(t); } }, [copied]);
@@ -23,7 +25,6 @@ export function Share({ slug, journey, prints, stories, rest, online = '', readO
   const copy = async () => {
     let address = location.origin + location.pathname;
     if (ask) {
-      const late = () => new Promise<never>((_, no) => setTimeout(() => no('Storybook isn’t answering. Check that it is still running in the terminal.'), 5000));
       try { address = text.trim() === online ? online : (await Promise.race([onOnline(text), late()]) as { online?: string }).online ?? ''; } catch (e) { return setWrong(String(e)); }
       if (!address) return;
     }
@@ -43,7 +44,7 @@ export function Share({ slug, journey, prints, stories, rest, online = '', readO
       {wrong && <p className="jc-warn" role="alert">{wrong}</p>}
       <Button kind="solid" icon={<LinkIcon size={12} />} disabled={ask && !text.trim()} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</Button>
       <b className="jc-sr" role="status">{copied ? 'Copied' : ''}</b>
-      {ask && <Hosted slug={slug} journey={journey} prints={prints} stories={stories} onHold={(on) => { held.current = on; }} />}
+      {ask && <Hosted slug={slug} journey={journey} prints={prints} stories={stories} project={project} onProject={onProject} onHold={(on) => { held.current = on; }} />}
     </Popover>
   );
 }
@@ -51,7 +52,7 @@ export function Share({ slug, journey, prints, stories, rest, online = '', readO
 type Step = 'home' | 'update' | 'password' | 'remove';
 
 /** The link with a password, for somebody who can't open the team's Storybook. Asks the server nothing until this person has signed in. */
-function Hosted({ slug, journey, prints, stories, onHold }: { slug: string; journey: Journey; prints: Prints; stories: Stories; onHold: (on: boolean) => void }) {
+function Hosted({ slug, journey, prints, stories, project, onProject, onHold }: { slug: string; journey: Journey; prints: Prints; stories: Stories; project?: string; onProject: () => Promise<unknown>; onHold: (on: boolean) => void }) {
   /** undefined while it's being looked up, null when signed out. */
   const [account, setAccount] = useState<Account | null | undefined>(() => (client.signedIn() ? undefined : null));
   const [links, setLinks] = useState<SharedLink[]>([]), [step, setStep] = useState<Step>('home');
@@ -60,7 +61,8 @@ function Hosted({ slug, journey, prints, stories, onHold }: { slug: string; jour
   /** The password that was just set. The server only keeps a hash, so this is the one moment to copy it. */
   const [fresh, setFresh] = useState(''), [wrong, setWrong] = useState(''), [said, setSaid] = useState('');
   const box = useRef<HTMLElement>(null), job = useRef<AbortController>(undefined);
-  const mine = links.find((l) => l.slug === slug), long = !!asking || !!progress;
+  // Not by name, which can change. A team's other project can have a journey with the same slug.
+  const mine = links.find((l) => l.project === project && l.slug === slug), long = !!asking || !!progress;
 
   const run = async (act: (signal: AbortSignal) => Promise<void>) => {
     if (job.current) return;
@@ -98,17 +100,17 @@ function Hosted({ slug, journey, prints, stories, onHold }: { slug: string; jour
     if (signal.aborted) return;
     setLinks(all); setAccount(who); setSaid('Signed in');
   });
-  const publish = (to: { password: string } | { id: string }) => run(async (signal) => {
+  const publish = (to: { password: string } | SharedLink) => run(async (signal) => {
     setProgress({ done: 0 }); setSaid('Copying the screens');
-    const link = await client.publish({ slug, journey, prints, stories, comments, signal, onProgress: (p) => { if (!signal.aborted) setProgress(p); } }, to);
+    const link = await client.publish({ project: async () => project ?? (await Promise.race([onProject(), late()]) as { project: string }).project, slug, journey, prints, stories, comments, signal, onProgress: (p) => { if (!signal.aborted) setProgress(p); } }, to);
     if (signal.aborted) return;
-    setLinks((all) => [{ ...all.find((l) => l.id === link.id), ...link }, ...all.filter((l) => l.id !== link.id)]);
+    setLinks((all) => [link, ...all.filter((l) => l.id !== link.id)]);
     if ('password' in to) setFresh(to.password);
-    setPassword(''); setStep('home'); setSaid('password' in to ? 'The link is ready' : 'The link is up to date');
+    setPassword(''); setComments(false); setStep('home'); setSaid('password' in to ? 'The link is ready' : 'The link is up to date');
   });
   const send = (e: FormEvent) => {
     e.preventDefault();
-    if (step === 'update' && mine) return void publish({ id: mine.id });
+    if (step === 'update' && mine) return void publish(mine);
     if (password.length < MIN_PASSWORD) { setWrong(`Use at least ${MIN_PASSWORD} characters.`); box.current?.querySelector<HTMLElement>('input')?.focus(); return; }
     if (!mine) return void publish({ password });
     void run(async (signal) => { await client.setPassword(mine.id, password, signal); setFresh(password); setPassword(''); setStep('home'); setSaid('The new password works now'); });
@@ -133,7 +135,7 @@ function Hosted({ slug, journey, prints, stories, onHold }: { slug: string; jour
       <div className="jc-pair">
         <b>Link with a password</b>
         {account === null && !asking && <Button key="in" data-next kind="line" onClick={() => void signIn()}>Sign in</Button>}
-        {account && !paid && <small>In the Team plan</small>}
+        {account && !paid && <small>{account.team.until ? 'Team plan ended' : 'In the Team plan'}</small>}
         {account && paid && mine && !progress && <small>Updated {when(mine.updatedAt)}</small>}
       </div>
 

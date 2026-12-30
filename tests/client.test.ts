@@ -13,7 +13,7 @@ let sent: Sent[], replies: Record<string, Reply | Reply[]>, client: typeof impor
 
 const paid = { user: { name: 'Sam' }, team: { name: 'Snacks', paid: true } };
 const journey = { ...emptyJourney('Order a snack', 'phone'), screens: [{ id: 'a', x: 0, y: 0, story: 's--a' }, { id: 'b', x: 1, y: 0, story: 's--a' }, { id: 'c', x: 2, y: 0, story: 's--c' }, { id: 'd', x: 3, y: 0, missing: 'Later' }] };
-const what = (more = {}) => ({ slug: 'order-a-snack', journey, prints: {}, stories: {}, comments: false, onProgress: vi.fn(), ...more });
+const PROJECT = '0123456789abcdef', what = (more = {}) => ({ project: vi.fn(async () => PROJECT), slug: 'order-a-snack', journey, prints: {}, stories: {}, comments: false, onProgress: vi.fn(), ...more });
 const paths = () => sent.map((s) => `${s.method} ${s.url.replace(API, '')}`);
 const failure = (p: Promise<unknown>) => p.then(() => { throw new Error('It should have failed.'); }, (e: RefusedType) => ({ error: e.error, message: e.message }));
 
@@ -167,6 +167,7 @@ describe('signed in', () => {
   });
 
   describe('putting a journey online', () => {
+    const online = { id: 'one', url: 'https://x.test/s/one', project: 'the-old-project-1', name: 'Old name', slug: 'order-a-snack', screens: 1, bytes: 1, views: 7, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' };
     const good = () => ({ 'POST /shares': { json: { id: 'one', url: 'https://x.test/s/one', upload: { url: FILE } } }, [`PUT ${FILE}`]: {}, 'POST /shares/one/done': { json: { id: 'one', url: 'https://x.test/s/one' } }, 'DELETE /shares/one': {}, 'POST /shares/one/update': { json: { upload: { url: FILE } } } });
 
     it('makes a new link, and keeps the token and the password away from the file storage', async () => {
@@ -175,14 +176,16 @@ describe('signed in', () => {
       const w = what();
       expect(await client.publish(w, { password: 'long enough' })).toMatchObject({ id: 'one', url: 'https://x.test/s/one', slug: 'order-a-snack', screens: 2, bytes: 6 });
       expect(paths()).toEqual(['POST /shares', `PUT ${FILE}`, 'POST /shares/one/done']);
-      expect(sent[0].body).toEqual({ name: 'Order a snack', slug: 'order-a-snack', password: 'long enough', screens: 2, bytes: 6 });
+      expect(sent[0].body).toEqual({ project: PROJECT, name: 'Order a snack', slug: 'order-a-snack', password: 'long enough', screens: 2, bytes: 6 });
       expect(sent[1].headers).toEqual({ 'Content-Type': 'application/gzip' });
       expect(JSON.stringify(frozen.makeBundle.mock.calls)).not.toContain('long enough');
       expect(w.onProgress.mock.calls).toEqual([[{ done: 1, of: 2 }], [{}]]);
     });
     it('puts new copies behind the same link', async () => {
       replies = good();
-      expect((await client.publish(what({ comments: true }), { id: 'one' })).id).toBe('one');
+      const w = what({ comments: true });
+      expect(await client.publish(w, online)).toMatchObject({ id: 'one', project: 'the-old-project-1', slug: 'order-a-snack', views: 7, createdAt: online.createdAt, screens: 2 });
+      expect(w.project).not.toHaveBeenCalled();
       expect(frozen.makeBundle.mock.calls[0][0]).toMatchObject({ comments: true });
       expect(sent[0].body).toEqual({ name: 'Order a snack', screens: 2, bytes: 6 });
       expect(paths()).toEqual(['POST /shares/one/update', `PUT ${FILE}`, 'POST /shares/one/done']);
@@ -192,7 +195,7 @@ describe('signed in', () => {
       expect(await failure(client.publish(what(), { password: 'long enough' }))).toMatchObject({ error: 'upload' });
       expect(paths().at(-1)).toBe('DELETE /shares/one');
       sent = [];
-      expect(await failure(client.publish(what(), { id: 'one' }))).toMatchObject({ error: 'upload' });
+      expect(await failure(client.publish(what(), online))).toMatchObject({ error: 'upload' });
       expect(paths()).toEqual(['POST /shares/one/update', `PUT ${FILE}`]);
     });
     it('stops during the upload', async () => {
@@ -211,6 +214,20 @@ describe('signed in', () => {
       frozen.makeBundle.mockResolvedValueOnce({ v: 1, screens: {} });
       expect(await failure(client.publish(what(), { password: 'long enough' }))).toMatchObject({ error: 'copy' });
       expect(sent).toEqual([]);
+    });
+    it('gives the project no id before the screens are copied, and says it when that fails', async () => {
+      frozen.makeBundle.mockRejectedValueOnce(new Error('no'));
+      const w = what();
+      await failure(client.publish(w, { password: 'long enough' }));
+      expect(w.project).not.toHaveBeenCalled();
+      expect(await failure(client.publish(what({ project: () => Promise.reject('Storybook isn’t answering.') }), { password: 'long enough' }))).toEqual({ error: 'project', message: 'Storybook isn’t answering.' });
+      expect(sent).toEqual([]);
+    });
+    it('passes on the server’s words when a team has too many projects', async () => {
+      const said = { error: 'too_many_projects', message: 'Your team has links from 10 projects.' };
+      replies = { 'POST /shares': { status: 409, json: said } };
+      expect(await failure(client.publish(what(), { password: 'long enough' }))).toEqual(said);
+      expect(paths()).toEqual(['POST /shares']);
     });
     it('says it when the team hasn’t paid', async () => {
       replies = { 'POST /shares': { status: 402, json: { error: 'not_paid', message: 'This is part of the Team plan.' } } };

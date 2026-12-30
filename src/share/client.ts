@@ -104,10 +104,10 @@ export const remove = async (id: string, signal?: AbortSignal) => { await call('
 
 /** How far it is. Without numbers the copies are on their way to the server. */
 export interface Progress { done?: number; of?: number }
-export interface ToShare { slug: string; journey: Journey; prints: Prints; stories: Stories; comments: boolean; onProgress: (p: Progress) => void; signal?: AbortSignal }
+export interface ToShare { /** Asked for only when a new link is made, because that is when a project gets its id. */ project: () => Promise<string>; slug: string; journey: Journey; prints: Prints; stories: Stories; comments: boolean; onProgress: (p: Progress) => void; signal?: AbortSignal }
 
-/** Copies every screen and puts the copies online: a new link with a password, or new copies behind the link `id`. */
-export async function publish({ onProgress, signal, ...what }: ToShare, to: { password: string } | { id: string }): Promise<SharedLink> {
+/** Copies every screen and puts the copies online: a new link with a password, or new copies behind a link that is there. */
+export async function publish({ project, onProgress, signal, ...what }: ToShare, to: { password: string } | SharedLink): Promise<SharedLink> {
   const { slug, journey } = what;
   let file: Blob, screens: number;
   try {
@@ -121,10 +121,13 @@ export async function publish({ onProgress, signal, ...what }: ToShare, to: { pa
   }
   if (signal?.aborted) throw new Refused('cancelled', '');
   onProgress({});
-  const about = { name: journey.name, screens, bytes: file.size }, old = 'id' in to ? to.id : '';
+  const old = 'id' in to ? to : undefined;
+  let home = old?.project ?? '';
+  if (!old) try { home = await project(); } catch (e) { throw new Refused('project', e instanceof Error ? e.message : String(e)); }
+  const about = { name: journey.name, screens, bytes: file.size };
   const made = old
-    ? { id: old, ...await call<{ upload: { url: string } }>('POST', `/shares/${encodeURIComponent(old)}/update`, { body: about, signal }) }
-    : await call<{ id: string; upload: { url: string } }>('POST', '/shares', { body: { ...about, slug, ...to }, signal });
+    ? { id: old.id, ...await call<{ upload: { url: string } }>('POST', `/shares/${encodeURIComponent(old.id)}/update`, { body: about, signal }) }
+    : await call<{ id: string; upload: { url: string } }>('POST', '/shares', { body: { ...about, project: home, slug, ...to }, signal });
   try {
     await within(SLOW, signal, async (stop) => {
       // The address is the permission, so the token stays out of it.
@@ -133,7 +136,7 @@ export async function publish({ onProgress, signal, ...what }: ToShare, to: { pa
     });
     const { id, url } = await call<{ id: string; url: string }>('POST', `/shares/${encodeURIComponent(made.id)}/done`, { signal });
     const now = new Date().toISOString();
-    return { ...about, id, url, slug, views: 0, createdAt: now, updatedAt: now };
+    return { project: home, slug, views: 0, createdAt: now, ...old, ...about, id, url, updatedAt: now };
   } catch (e) {
     // Leaves no half link behind. After an update the old copies simply stay.
     if (!old) void remove(made.id).catch(() => {});

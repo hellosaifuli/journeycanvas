@@ -15,7 +15,7 @@ const NOTE: Partial<Record<Why, string>> = {
   many: 'Too many tries. Try again later.',
 };
 const STOP: Partial<Record<Why, [title: string, text: string]>> = {
-  gone: ['This link doesn’t work', 'Ask the person who sent it for a new one.'],
+  gone: ['This link doesn’t work', 'Ask the person who sent it to you.'],
   damaged: ['This journey can’t be opened', 'Its file is damaged. Ask the person who sent the link to update it.'],
   offline: ['You’re offline', 'Check your connection, then try again.'],
   down: ['This isn’t working right now', 'Try again in a minute.'],

@@ -6,10 +6,10 @@ import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual
 
 /* ---------- What it stands on ---------- */
 
-export interface Person { user: string; name: string; team: string; teamName: string; paid: boolean }
-export interface ShareRow { id: string; name: string; slug: string; screens: number; bytes: number; views: number; createdAt: string; updatedAt: string }
+export interface Person { user: string; name: string; team: string; teamName: string; paid: boolean; until: string | null }
+export interface ShareRow { id: string; project: string; name: string; slug: string; screens: number; bytes: number; views: number; createdAt: string; updatedAt: string }
 export interface Opened { name: string; file: string; passwordHash: string; passKey: string }
-export interface NewShare { id: string; team: string; user: string; name: string; slug: string; passwordHash: string; passKey: string; screens: number; bytes: number; file: string }
+export interface NewShare { id: string; team: string; user: string; project: string; name: string; slug: string; passwordHash: string; passKey: string; screens: number; bytes: number; file: string }
 /** At most `max` tries by one, and `allMax` by everybody together, in so many minutes. */
 export interface Cap { max: number; minutes: number; allMax?: number; allMinutes?: number }
 
@@ -25,7 +25,7 @@ export interface Db {
   countTry(what: string, who: string, cap: Cap): Promise<number | null>;
   forgiveTry(id: number): Promise<void>;
   listShares(team: string): Promise<ShareRow[]>;
-  createShare(share: NewShare): Promise<'ok' | 'not_paid' | 'too_many' | 'unfinished'>;
+  createShare(share: NewShare): Promise<'ok' | 'not_paid' | 'too_many' | 'too_many_projects' | 'unfinished'>;
   startUpdate(id: string, team: string, next: { name: string; screens: number; bytes: number; file: string }): Promise<'ok' | 'gone' | 'not_paid'>;
   findUpload(id: string, team: string): Promise<{ online: boolean; file: string | null; bytes: number | null } | null>;
   finishUpload(id: string, team: string, file: string): Promise<boolean>;
@@ -83,16 +83,21 @@ function readCode(value: unknown): string | undefined {
   return c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : undefined;
 }
 
-// 32 MB of memory and about a quarter of a second, of the 256 MB and 2 s that a function gets.
-const COST = { log2N: 15, r: 8, p: 3 };
-let line: Promise<unknown> = Promise.resolve();
-/** One at a time, because a few together would use up the memory. */
+// 32 MB of memory and under a tenth of a second. A worker gets 256 MB, and 2 s of processor time for its whole life, shared by all its requests.
+// OWASP's advice is p 3 for this much memory, but then nine passwords would use up a worker. Its other choices cost as much time.
+// Guessing on the site is held back by the caps. This cost only matters if the database leaks.
+const COST = { log2N: 15, r: 8, p: 1 };
+const MAX_WAITING = 8;
+let line: Promise<unknown> = Promise.resolve(), waiting = 0;
+/** One at a time, because a few together would use up the memory. A long line would end the worker and everybody in it, so it is kept short. */
 function slowHash(password: string, salt: Buffer, { log2N, r, p }: typeof COST): Promise<Buffer> {
   const run = () => new Promise<Buffer>((ok, no) => {
     // NFKC, because a Mac and a PC can write the same letter in two ways.
     scrypt(password.normalize('NFKC'), salt, 32, { N: 2 ** log2N, r, p, maxmem: 64 * 1024 * 1024 }, (e, key) => (e ? no(e) : ok(key)));
   });
-  const mine = line.then(run, run);
+  if (waiting >= MAX_WAITING) return Promise.reject(new Busy());
+  waiting++;
+  const mine = line.then(run).finally(() => { waiting--; });
   line = mine.catch(() => undefined);
   return mine;
 }
@@ -116,6 +121,7 @@ export function checkPass(pass: unknown, id: string, key: string, now: number): 
 /* ---------- Answers ---------- */
 
 class Refusal extends Error { constructor(readonly status: number, readonly code: string, message: string) { super(message); } }
+class Busy extends Refusal { constructor() { super(503, 'busy', 'The server is busy. Try again in a moment.'); } }
 const HEADERS = {
   'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
 };
@@ -124,7 +130,7 @@ const answer = (status: number, body: unknown) => new Response(JSON.stringify(bo
 
 const gone = () => new Refusal(404, 'gone', "This link doesn't exist, or it is no longer online.");
 const codeGone = () => new Refusal(404, 'code_gone', 'This code has expired or was already used. Start again from Storybook.');
-const notPaid = () => new Refusal(402, 'not_paid', "Links with a password are a paid extra, and this team doesn't have it yet.");
+const notPaid = (until?: string | null) => new Refusal(402, 'not_paid', until ? 'Your year of links with a password is over. Pay again to go on.' : "Links with a password are a paid extra, and this team doesn't have it yet.");
 const signedOut = () => new Refusal(401, 'signed_out', 'You are signed out. Sign in again.');
 const bad = (message: string) => new Refusal(400, 'bad_request', message);
 const wrong = (message: string) => new Refusal(401, 'wrong_password', message);
@@ -182,10 +188,12 @@ const ID = /^[\w-]{24}$/;
 const TOKEN = /^jc_[\w-]{43}$/;
 
 export function createServer({ db, files, auth, site, later, log, now = Date.now }: Parts) {
+  const iso = (t: string) => new Date(t).toISOString();
+  const untilOf = (p: Person) => (p.until ? iso(p.until) : null);
   const linkOf = (id: string) => `${site}/s/${id}`;
   const newFile = (id: string) => `${id}/${random(16)}.json.gz`;
   const bearer = (request: Request) => /^Bearer (\S{1,8192})$/i.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
-  const account = (p: Person) => ({ user: { name: p.name }, team: { name: p.teamName, paid: p.paid } });
+  const account = (p: Person) => ({ user: { name: p.name }, team: { name: p.teamName, paid: p.paid, until: untilOf(p) } });
 
   async function byToken(request: Request): Promise<Person> {
     const token = bearer(request);
@@ -248,7 +256,7 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
     async 'POST /connect/info'(request) {
       const me = await byUser(request), body = await readBody(request);
       const startedAt = await withCode(me, body, (hash) => db.findConnect(hash));
-      return { code: readCode(body.code), startedAt: new Date(startedAt).toISOString() };
+      return { code: readCode(body.code), startedAt: iso(startedAt) };
     },
 
     async 'POST /connect/approve'(request) {
@@ -268,7 +276,7 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
 
     async 'GET /me'(request) {
       const me = await byEither(request);
-      return { user: { name: me.name }, team: { id: me.team, name: me.teamName, paid: me.paid } };
+      return { user: { name: me.name }, team: { id: me.team, name: me.teamName, paid: me.paid, until: untilOf(me) } };
     },
 
     async 'POST /signout'(request) {
@@ -279,21 +287,22 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
 
     async 'GET /shares'(request) {
       const me = await byEither(request);
-      const iso = (t: string) => new Date(t).toISOString();
       return { shares: (await db.listShares(me.team)).map((s) => ({ ...s, url: linkOf(s.id), createdAt: iso(s.createdAt), updatedAt: iso(s.updatedAt) })) };
     },
 
     async 'POST /shares'(request) {
       const me = await byToken(request);
-      if (!me.paid) throw notPaid();
+      if (!me.paid) throw notPaid(me.until);
       const body = await readBody(request);
-      const name = readName(body), password = readPassword(body), sizes = readSizes(body), { slug } = body;
+      const name = readName(body), password = readPassword(body), sizes = readSizes(body), { slug, project } = body;
       if (typeof slug !== 'string' || slug.length > 80 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) throw bad("That isn't a journey id.");
+      if (typeof project !== 'string' || !/^[\w-]{16,40}$/.test(project)) throw bad("That isn't a project id.");
       await countUpload(me);
       const id = random(18), file = newFile(id);
-      const made = await db.createShare({ id, team: me.team, user: me.user, name, slug, passwordHash: await hashPassword(password), passKey: random(32), ...sizes, file });
+      const made = await db.createShare({ id, team: me.team, user: me.user, project, name, slug, passwordHash: await hashPassword(password), passKey: random(32), ...sizes, file });
       if (made === 'not_paid') throw notPaid();
       if (made === 'too_many') throw new Refusal(409, 'too_many_links', 'Your team has 100 links, which is the most. Delete one first.');
+      if (made === 'too_many_projects') throw new Refusal(409, 'too_many_projects', 'Your team has links from 10 projects, which is the most. Delete the links of one first.');
       if (made === 'unfinished') throw new Refusal(409, 'too_many_uploads', "Ten uploads of your team didn't finish. Wait a few hours, then try again.");
       sweepLater();
       return { id, url: linkOf(id), upload: { url: await files.uploadUrl(file) } };
@@ -301,7 +310,7 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
 
     async 'POST /shares/:id/update'(request, id) {
       const me = await byToken(request);
-      if (!me.paid) throw notPaid();
+      if (!me.paid) throw notPaid(me.until);
       const body = await readBody(request), file = newFile(id);
       const next = { name: readName(body), ...readSizes(body), file };
       await countUpload(me);
@@ -361,7 +370,13 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
         if (typeof password !== 'string' || !password) throw wrong('Type the password to open this link.');
         const attempt = await db.countTry(`view ${id}`, addressOf(request, id), VIEW_CAP);
         if (attempt === null) throw tooMany('Too many wrong passwords. Wait a while, then try again.');
-        if (password.length > MAX_PASSWORD || !(await checkPassword(password, share.passwordHash))) throw wrong("That isn't the password.");
+        let right = false;
+        try { right = password.length <= MAX_PASSWORD && await checkPassword(password, share.passwordHash); } catch (e) {
+          // Nothing was checked, so it says nothing about the password.
+          if (e instanceof Busy) await db.forgiveTry(attempt);
+          throw e;
+        }
+        if (!right) throw wrong("That isn't the password.");
         await db.forgiveTry(attempt);
       }
       const file = await files.downloadUrl(share.file, FILE_SECONDS);

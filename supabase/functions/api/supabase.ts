@@ -36,7 +36,7 @@ export function connect(url: string, key: string, fetcher: typeof fetch = fetch)
     forgiveTry: (id) => rpc('forgive_try', { p_id: id }),
     listShares: (team) => rpc('list_shares', { p_team: team }),
     createShare: (s) => rpc('create_share', {
-      p_id: s.id, p_team: s.team, p_user: s.user, p_name: s.name, p_slug: s.slug, p_password_hash: s.passwordHash, p_pass_key: s.passKey, p_screens: s.screens, p_bytes: s.bytes, p_file: s.file,
+      p_id: s.id, p_team: s.team, p_user: s.user, p_project: s.project, p_name: s.name, p_slug: s.slug, p_password_hash: s.passwordHash, p_pass_key: s.passKey, p_screens: s.screens, p_bytes: s.bytes, p_file: s.file,
     }),
     startUpdate: (id, team, n) => rpc('start_update', { p_id: id, p_team: team, p_name: n.name, p_screens: n.screens, p_bytes: n.bytes, p_file: n.file }),
     findUpload: (id, team) => rpc('find_upload', { p_id: id, p_team: team }),

@@ -10,7 +10,7 @@ import { LOCAL } from './where';
 /** A built Storybook has no dev server behind it, so journeys can be viewed and played but not changed. */
 const BUILT = (globalThis as any).CONFIG_TYPE === 'PRODUCTION';
 
-type Answer = { slug: string; journey: Journey | null; online?: string };
+type Answer = { slug: string; journey: Journey | null; online?: string; project?: string };
 type Asked = { done: (a: Answer) => void; failed: (message: string) => void; quiet?: boolean };
 
 const NAME = 'journey-canvas/name';
@@ -66,6 +66,10 @@ export function useJourneys(onError: (message: string) => void) {
       setSnap((s) => s && { ...s, online });
       settle(ask)?.done({ slug: '', journey: null, online });
     };
+    const onProject = ({ ask, project }: { ask?: string; project?: string }) => {
+      setSnap((s) => s && { ...s, project });
+      settle(ask)?.done({ slug: '', journey: null, project });
+    };
     const onFail = ({ ask, message }: { ask?: string; message: string }) => {
       const who = settle(ask);
       if (ask && !who) return; // Another window asked, and it is told there.
@@ -76,6 +80,7 @@ export function useJourneys(onError: (message: string) => void) {
     channel.on(EVENT.JOURNEY, onJourney);
     channel.on(EVENT.PRINTS, onPrints);
     channel.on(EVENT.ONLINE, onOnline);
+    channel.on(EVENT.PROJECT, onProject);
     channel.on(EVENT.ERROR, onFail);
     channel.emit(EVENT.LOAD);
     // The dev server can still be starting, so ask again a few times before giving up.
@@ -94,6 +99,7 @@ export function useJourneys(onError: (message: string) => void) {
       channel.off(EVENT.JOURNEY, onJourney);
       channel.off(EVENT.PRINTS, onPrints);
       channel.off(EVENT.ONLINE, onOnline);
+      channel.off(EVENT.PROJECT, onProject);
       channel.off(EVENT.ERROR, onFail);
     };
   }, []);
@@ -148,7 +154,7 @@ export function useJourneys(onError: (message: string) => void) {
   }, [send]);
 
   return {
-    ready: !!snap, problem, readOnly: BUILT, journeys, broken: snap?.broken ?? {}, prints: snap?.prints ?? {}, user: name || (LOCAL ? snap?.user ?? '' : ''), online: snap?.online,
+    ready: !!snap, problem, readOnly: BUILT, journeys, broken: snap?.broken ?? {}, prints: snap?.prints ?? {}, user: name || (LOCAL ? snap?.user ?? '' : ''), online: snap?.online, project: snap?.project,
     edit,
     /** For a colleague who opens this Storybook over the network: the git name on this computer isn't theirs. */
     sign: (text: string) => { const n = text.trim().slice(0, 120); setName(n); try { localStorage.setItem(NAME, n); } catch { /* private window */ } },
@@ -161,6 +167,8 @@ export function useJourneys(onError: (message: string) => void) {
     restore: (slug: string) => ask(EVENT.RESTORE, { slug }),
     approve: (slug: string, by: string) => ask(EVENT.APPROVE, { slug, by }),
     setOnline: (online: string) => ask(EVENT.SET_ONLINE, { online }, true),
+    /** The id of this project, made now if it has none. */
+    needProject: () => ask(EVENT.NEED_PROJECT, {}, true),
     withdraw: (slug: string, by: string) => ask(EVENT.WITHDRAW, { slug, by }),
   };
 }

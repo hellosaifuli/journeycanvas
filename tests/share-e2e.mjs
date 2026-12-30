@@ -6,7 +6,7 @@
  * Needs Playwright's Chromium: npx playwright install chromium
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +16,7 @@ import { chromium } from 'playwright';
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
 const app = resolve(arg('app') ?? fileURLToPath(new URL('../example', import.meta.url))), shots = arg('shots');
 const port = Number(arg('port') ?? 6318), base = `http://localhost:${port}`, api = `http://localhost:${port + 1}`;
-const journeyFile = join(app, '.storybook/journeys/order-a-snack.journey.json'), settings = join(app, '.storybook/journeys/settings.json'), had = existsSync(settings);
+const journeyFile = join(app, '.storybook/journeys/order-a-snack.journey.json'), settings = join(app, '.storybook/journeys/settings.json'), had = existsSync(settings) && readFileSync(settings, 'utf8');
 const kept = readFileSync(journeyFile, 'utf8');
 
 let failed = 0, passed = 0;
@@ -30,9 +30,9 @@ const expect = async (name, test, ms) => check(name, await soon(test, ms));
 /* ---------- The stand-in for the server ---------- */
 
 const TOKEN = 'jc_test-token-one', DEVICE = 'test-device';
-const fake = { calls: [], approved: false, paid: true, down: false, gone: false, slow: 0, shares: new Map(), files: new Map(), n: 0 };
+const fake = { calls: [], approved: false, paid: true, until: null, full: false, down: false, gone: false, slow: 0, shares: new Map(), files: new Map(), n: 0 };
 const count = (at) => fake.calls.filter((c) => c.at === at).length, last = (at) => fake.calls.findLast((c) => c.at === at);
-const account = () => ({ user: { name: 'Sam' }, team: { id: 't1', name: 'Snack team', paid: fake.paid } });
+const account = () => ({ user: { name: 'Sam' }, team: { id: 't1', name: 'Snack team', paid: fake.paid, until: fake.until } });
 const server = createServer(async (req, res) => {
   const chunks = [];
   for await (const c of req) chunks.push(c);
@@ -56,6 +56,8 @@ const server = createServer(async (req, res) => {
   const upload = (id) => ({ upload: { url: `${api}/files/${id}?sign=${++fake.n}` } }), now = new Date().toISOString();
   if (at === 'POST /api/shares') {
     if (!fake.paid) return no(402, 'not_paid', 'This is part of the Team plan.');
+    if (!/^[\w-]{16,40}$/.test(body.project)) return no(400, 'bad_request', 'That isn’t a project id.');
+    if (fake.full) return no(409, 'too_many_projects', 'Your team has links from 10 projects, which is the most.');
     const id = `link${++fake.n}`, { password, ...rest } = body;
     fake.shares.set(id, { id, url: `${api}/s/${id}`, ...rest, password, views: 0, createdAt: now, updatedAt: now });
     return answer({ id, url: `${api}/s/${id}`, ...upload(id) });
@@ -82,7 +84,7 @@ const errors = [], out = new Set(), own = new Set(), said = [], frames = [];
 await context.addInitScript((at) => { globalThis.JOURNEY_CANVAS_SERVICE = at; }, api);
 const page = await context.newPage();
 page.on('pageerror', (e) => errors.push(e.message));
-page.on('console', (m) => { said.push(m.text()); if (m.type() === 'error' && !/favicon|404|401|402|500/.test(m.text())) errors.push(m.text()); });
+page.on('console', (m) => { said.push(m.text()); if (m.type() === 'error' && !/favicon|404|401|402|409|500/.test(m.text())) errors.push(m.text()); });
 // What a story loads by itself, such as its fonts, is the project's own business.
 page.on('request', (r) => { if (/^https?:/.test(r.url()) && !r.url().startsWith(base)) (r.frame() === page.mainFrame() ? out : own).add(r.url()); });
 page.on('websocket', (w) => w.on('framesent', (f) => frames.push(String(f.payload))));
@@ -159,10 +161,15 @@ const flow = async () => {
   fake.paid = true;
 
   console.log('Making a link');
+  // Another project of the same team has a journey with the same slug.
+  fake.shares.set('theirs', { id: 'theirs', url: `${api}/s/theirs`, project: 'another-project-1', name: 'Order a snack', slug: 'order-a-snack', ready: true, views: 0, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' });
+  fake.until = '2099-01-01T00:00:00Z';
   await page.keyboard.press('Escape');
   await expect('Escape closes the box', async () => !await panel.count());
   await share();
-  await expect('a paid team gets the form', () => field().count());
+  await expect('a paid team gets the form, not the link of another project', async () => await field().count() && !await panel.getByText('/s/theirs').count());
+  check('and hears nothing about the plan', !/plan|2099/i.test(await panel.innerText()));
+  check('the project has no id yet', !JSON.parse(readFileSync(settings, 'utf8')).project);
   check('comments are left out unless asked', !await panel.getByRole('checkbox', { name: 'Include comments' }).isChecked());
   await shot('4-form');
   await field().fill('short');
@@ -189,7 +196,7 @@ const flow = async () => {
   check('and it says so', await status('The link is ready'));
   check('the keyboard is on Copy', await focused() === 'Copy the link with a password');
   await shot('8-made');
-  const [id] = fake.shares.keys(), url = `${api}/s/${id}`;
+  const id = [...fake.shares.keys()].find((k) => k !== 'theirs'), url = `${api}/s/${id}`;
   await press('Copy the link with a password');
   await expect('copy the link', async () => await clip() === url);
   check('and hear that', await status('Copied'));
@@ -198,13 +205,17 @@ const flow = async () => {
   const made = last('POST /api/shares'), file = () => JSON.parse(gunzipSync(fake.files.get(`/files/${id}`)));
   check('the server got what it needs', made.body.name === JSON.parse(kept).name && made.body.slug === 'order-a-snack' && made.body.password === password && made.body.screens > 0 && made.body.bytes === fake.files.get(`/files/${id}`).length);
   check('the file goes up as gzip, without the token', last(`PUT /files/${id}`).type === 'application/gzip' && !last(`PUT /files/${id}`).auth);
+  const project = JSON.parse(readFileSync(settings, 'utf8'));
+  check('the project got its id, beside the address', /^[\w-]{16,40}$/.test(project.project) && project.online === 'https://ui.example.com/' && Object.keys(project).length === 2);
+  check('and the server got the same one', made.body.project === project.project);
   check('no comments in it', !file().journey.comments.length);
   check('every screen in it', Object.keys(file().screens).length === made.body.screens);
 
   console.log('Later');
   await page.keyboard.press('Escape');
+  fake.shares.get(id).name = 'An older name';
   await share();
-  await expect('the same link shows again', () => panel.getByText(url.replace('http://', '')).count());
+  await expect('the same link shows again, also when the journey had another name', () => panel.getByText(url.replace('http://', '')).count());
   check('without the password', !await panel.getByText(password).count() && !await button('Copy link and password').count());
   await shot('9-shared');
   await press('Update');
@@ -214,6 +225,7 @@ const flow = async () => {
   await press('Update link');
   await expect('the same link gets new copies', () => count(`POST /api/shares/${id}/done`) === 2, 60_000);
   await expect('and it says so', () => status('The link is up to date'));
+  check('and stays the link of this journey', await button('New password').count());
   check('now with comments', file().journey.comments.length === JSON.parse(kept).comments.length);
   await press('New password');
   await expect('the keyboard is in the field', async () => await focused() === 'Password');
@@ -230,6 +242,7 @@ const flow = async () => {
   await press('Remove');
   await press('Remove');
   await expect('then it’s gone', async () => !fake.shares.has(id) && await field().count());
+  check('and comments are off again', !await panel.getByRole('checkbox', { name: 'Include comments' }).isChecked());
   await expect('the keyboard is in the field again', async () => await focused() === 'Password');
 
   console.log('When things go wrong');
@@ -239,26 +252,32 @@ const flow = async () => {
   await press('Cancel');
   await expect('cancel goes back, with the password still there', async () => await field().inputValue() === 'long-enough-1');
   await page.waitForTimeout(500);
-  check('and nothing was made', !fake.shares.size);
+  check('and nothing was made', fake.shares.size === 1);
   fake.slow = 60_000;
   await press('Create link');
   await expect('uploading', () => panel.getByText('Uploading').count(), 60_000);
   await press('Cancel');
-  await expect('a cancelled upload leaves no half link', () => !fake.shares.size);
+  await expect('a cancelled upload leaves no half link', () => fake.shares.size === 1);
   fake.slow = 0;
   fake.down = true;
   await press('Create link');
   await expect('the server’s own words show', () => panel.getByRole('alert').filter({ hasText: 'having a rest' }).count(), 60_000);
   await shot('13-server-down');
   fake.down = false;
+  fake.full = true;
+  await press('Create link');
+  await expect('too many projects says so', () => panel.getByRole('alert').filter({ hasText: '10 projects' }).count(), 60_000);
+  fake.full = false;
   await press('Create link');
   await expect('the next try works', () => button('Copy link and password').count(), 60_000);
   fake.paid = false;
+  fake.until = '2026-01-01T00:00:00Z';
   await page.keyboard.press('Escape');
   await share();
-  await expect('a link made before stays in reach when the plan ends', async () => await button('New password').count() && await button('Remove').count() && !await button('Update').count());
+  await expect('a link made before stays in reach when the plan ends', async () => await button('New password').count() && await button('Remove').count() && !await button('Update').count() && await panel.getByText('Team plan ended').count());
   await shot('14-plan-ended');
   fake.paid = true;
+  fake.until = '2099-01-01T00:00:00Z';
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1440, height: 420 });
   await share();
@@ -322,6 +341,7 @@ const flow = async () => {
   check('in the console', clean(said));
   check('in an address', clean([page.url(), ...out]));
   check('or in the project', clean([readFileSync(journeyFile, 'utf8'), readFileSync(settings, 'utf8')]) && readFileSync(journeyFile, 'utf8') === kept);
+  check('the other project’s link was never touched', fake.shares.has('theirs') && !fake.calls.some((c) => c.at.includes('theirs')));
   check('no cookies are sent', fake.calls.every((c) => !c.cookie));
 // The copies hold the fonts that the stories use, so those are fetched from the same places once more.
   const homes = new Set([...own].map((u) => new URL(u).host));
@@ -334,7 +354,7 @@ try { await flow(); } catch (e) {
   console.log('  STOPPED', e.message.split('\n').slice(0, 6).join('\n  '));
   await page.screenshot({ path: join(resolve(shots ?? '/tmp'), 'stopped.png') });
 } finally {
-  if (!had) rmSync(settings, { force: true });
+  if (had) writeFileSync(settings, had); else rmSync(settings, { force: true });
   await browser.close();
   stop();
 }

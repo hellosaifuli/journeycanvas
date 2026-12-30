@@ -2,10 +2,11 @@
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { Storybook } from './Storybook';
-import { api, change, read, watch } from './manager-api';
+import { addons, api, change, read, watch } from './manager-api';
 import type { Entry } from './manager-api';
 import { agents, everything, freePlace, journey, load, onChange, patch, pointer, sendPrints } from './server';
-import { ADDON, PAGE_URL } from 'addon/protocol';
+import { reset as resetLinks } from './client';
+import { ADDON, EVENT, PAGE_URL } from 'addon/protocol';
 
 type Journeys = Parameters<typeof load>[0];
 interface Start { journeys: Journeys; stories: [title: string, names: string[]][]; path: string }
@@ -40,8 +41,11 @@ function mount(host: HTMLElement, start: () => Start) {
     // Close leads to the story somebody came from, and that one may not be there at the start.
     try { sessionStorage.removeItem(`${ADDON}/from`); } catch { /* private window */ }
     const s = start(); change({ path: s.path, internal_index: { entries: entriesOf(s.stories) } });
+    resetLinks();
     load(s.journeys);
   };
+  // The one part of the dev server that only links with a password need. The page never has to ask for it.
+  addons.getChannel().on(EVENT.STATE, () => addons.getChannel().emit(EVENT.PROJECT, { project: 'sample-project-id' }));
   begin();
   draw();
   return {

@@ -2,19 +2,24 @@
  * Opens the pages for links with a password in a real browser: /s/<id>, /connect and /account.
  *
  *   npm --prefix share-src ci && npm --prefix share-src run build && node tests/pages.mjs
+ *   node tests/pages.mjs --no-storybook          without the frozen copy of the sample app, which needs its Storybook on port 6222
  *   node tests/pages.mjs --shots /some/folder      also takes pictures, 1440 and 390 wide
  *
  * CHROMIUM=/path/to/chrome uses that browser instead of Playwright's own.
  * The server here is tests/pages-server.mjs. Whatever goes to Supabase is answered by this file.
  */
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { makeBundle, startServer } from './pages-server.mjs';
 
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
-const shots = arg('shots'), port = 6121, base = `http://localhost:${port}`, SUPABASE = 'https://wobuklmwuoxwewnruevo.supabase.co';
+const shots = arg('shots'), port = 6221, base = `http://localhost:${port}`, SUPABASE = 'https://wobuklmwuoxwewnruevo.supabase.co';
 if (shots) mkdirSync(shots, { recursive: true });
 
 let failed = 0, passed = 0;
@@ -23,7 +28,8 @@ const soon = async (test, ms = 6000) => { for (const end = Date.now() + ms; Date
 const expect = async (name, test, ms) => check(name, await soon(test, ms));
 
 const bundle = makeBundle(), { world, close } = await startServer(port, bundle), browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
-const fresh = () => { Object.assign(world, { password: 'donuts for all', trouble: {}, tries: 0, approved: false, calls: [], paid: true, code: 'KMPT-4827' }); };
+const { packed } = world;
+const fresh = () => { Object.assign(world, { password: 'donuts for all', trouble: {}, tries: 0, approved: false, calls: [], paid: true, until: '2027-12-30T12:00:00.000Z', packed: packed, code: 'KMPT-4827' }); };
 
 /** A new tab in a new browser window. `auth` collects what it sends to Supabase, `out` whatever tried to go anywhere else. */
 async function tab(options = {}) {
@@ -59,7 +65,7 @@ const type = async (page, password) => { await page.fill('#password', password);
 {
   console.log('Headers');
   const get = async (path) => (await fetch(base + path)).headers;
-  for (const path of ['/s/abc123', '/s/app.js', '/connect', '/connect/connect.js', '/account']) {
+  for (const path of ['/s', '/s/', '/s/abc123', '/s/abc123/', '/s/app.js', '/connect', '/connect/', '/connect/connect.js', '/account']) {
     const h = await get(path);
     check(`${path} has the strict rules`, /default-src 'none'/.test(h.get('content-security-policy')) && !/script-src[^;]*unsafe/.test(h.get('content-security-policy')) && h.get('referrer-policy') === 'no-referrer' && /noindex/.test(h.get('x-robots-tag')) && h.get('x-content-type-options') === 'nosniff');
   }
@@ -122,6 +128,11 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
   world.password = 'a new one';
   await page.reload();
   await expect('asks again when the password has changed', async () => /once more/.test(await page.textContent('#note')));
+  await page.goto(`${base}/s/abc123/`);
+  await expect('a slash at the end is fine', () => page.locator('#password').isVisible());
+  world.password = 'donuts for all';
+  await type(page, 'donuts for all');
+  await expect('and opens too', () => page.locator('.jc-canvas').isVisible());
   check('no errors in the page', !seen.errors.length, seen.errors.join('\n'));
 
   for (const [name, set, title] of [
@@ -150,6 +161,50 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect('asks once more when the address of the file ran out', () => page.locator('.jc-canvas').isVisible());
   await page.context().close();
+}
+
+/* ---------- A real copy ---------- */
+if (!process.argv.includes('--no-storybook')) {
+  console.log('The sample app, frozen from its Storybook');
+  fresh();
+  const root = fileURLToPath(new URL('..', import.meta.url)), storybook = 'http://localhost:6222';
+  const code = (await build({ stdin: { contents: "export { makeBundle } from './src/share/freeze';", resolveDir: root, loader: 'ts' }, bundle: true, format: 'iife', globalName: 'JC', write: false, target: 'es2022' })).outputFiles[0].text;
+  const sb = spawn('npx', ['storybook', 'dev', '-p', '6222', '--ci', '--no-open', '--exact-port'], { cwd: join(root, 'example'), detached: true, stdio: 'ignore' });
+  let real;
+  try {
+    if (!await soon(async () => (await fetch(`${storybook}/index.json`)).ok, 90_000)) throw new Error('Storybook did not start.');
+    const stories = (await (await fetch(`${storybook}/index.json`)).json()).entries, maker = await browser.newPage();
+    await maker.goto(`${storybook}/iframe.html?id=screens-home--default&viewMode=story`);
+    await maker.addScriptTag({ content: code });
+    real = await maker.evaluate((wish) => JC.makeBundle(wish), { slug: 'order-a-snack', journey: bundle.journey, prints: {}, stories, comments: false, base: `${storybook}/` });
+    await maker.close();
+  } catch (e) { check('makes a copy', false, e.message); } finally { try { process.kill(-sb.pid); } catch { /* already gone */ } }
+  // Storybook is off from here on, so whatever shows comes out of the file.
+  if (real) for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } })) {
+    world.packed = gzipSync(JSON.stringify(real));
+    const { page, seen } = await tab(options), journey = bundle.journey, press = (label) => page.frameLocator('.jc-device iframe').locator('#storybook-root').getByRole('button', { name: label, exact: true }).or(page.frameLocator('.jc-device iframe').locator('#storybook-root').getByRole('link', { name: label, exact: true })).first();
+    await page.goto(`${base}/s/abc123`);
+    await type(page, 'donuts for all');
+    const cards = journey.screens.filter((s) => s.story).length;
+    if (size === '1440') await expect('every screen is on the canvas', async () => (await page.locator('.jc-live[data-state=shown]').count()) === cards);
+    else await expect('the canvas shows', () => page.locator('.jc-live[data-state=shown]').first().isVisible());
+    check('with its text and its pictures', await page.evaluate(async () => { const docs = [...document.querySelectorAll('.jc-live iframe')].map((f) => f.contentDocument); await Promise.all(docs.flatMap((d) => [...d.images]).map((i) => i.decode().catch(() => {}))); const all = docs.flatMap((d) => [...d.images]); return docs.every((d) => d.getElementById('storybook-root')?.innerText.trim()) && all.length > 0 && all.every((i) => i.naturalWidth > 1); }));
+    await picture(page, `real-canvas-${size}`);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    const path = ['home'];
+    for (const [to, label] of [['snack', 'Glazed donut'], ['cart', 'Add to cart'], ['delivery', 'Checkout'], ['payment', 'Continue'], ['placed', 'Pay now']]) {
+      if (path.length === 1) await picture(page, `real-play-${size}`);
+      try { await press(label).click({ timeout: 6000 }); } catch (e) { check(`${path.at(-1)} has a button “${label}”`, false, e.message.split('\n')[0]); break; }
+      if (!await soon(() => page.url().endsWith(`#/play/${to}`))) { check(`“${label}” leads to ${to}`, false, page.url()); break; }
+      path.push(to);
+    }
+    check('its own buttons lead from the first screen to the last', path.at(-1) === 'placed', path.join(' > '));
+    await expect('where the path ends', () => page.getByText('This path ends here.').first().isVisible());
+    await picture(page, `real-end-${size}`);
+    check('nothing asked for from outside, and no errors', !seen.out.length && !seen.errors.length, [...seen.out, ...seen.errors].join(' '));
+    await page.context().close();
+  }
+  fresh();
 }
 
 /* ---------- Connecting ---------- */
@@ -197,7 +252,7 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
   await page.goto(`${base}/account`);
   await page.getByRole('button', { name: 'Sign in with Google' }).click();
   await expect('lists the links', async () => (await page.locator('.row').count()) === 5);
-  check('with the team and its plan', await page.getByText('Snack Shop').isVisible() && await page.getByText('Team plan is active').isVisible());
+  check('with the team and its plan', await page.getByText('Snack Shop').isVisible() && await page.getByText('Team plan until 30 Dec 2027').isVisible());
   check('nothing scrolls sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await picture(page, `account-${size}`);
   await page.getByRole('button', { name: 'Change the password of Order a snack' }).click();
@@ -220,10 +275,14 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
   await expect('deletes', async () => (await page.locator('.row').count()) === 4);
   // An hour later the sign-in has run out, and a new one is asked for quietly.
   await page.evaluate(() => { const k = 'journey-canvas/session', s = JSON.parse(sessionStorage.getItem(k)); sessionStorage.setItem(k, JSON.stringify({ ...s, access: 'old', until: 0 })); });
-  world.paid = false; world.shares = [];
+  Object.assign(world, { paid: false, until: '2026-12-01T12:00:00.000Z' });
   await page.reload();
-  await expect('renews the sign-in, and shows an account without links', () => page.getByText('No links yet.').isVisible());
-  check('and without the plan', await page.getByText('Team plan isn’t active').isVisible());
+  await expect('renews the sign-in, and says when the year is over', () => page.getByText('Team plan ended 1 Dec 2026. Your links are offline.').isVisible());
+  await picture(page, `account-ended-${size}`);
+  world.until = null; world.shares = [];
+  await page.reload();
+  await expect('shows an account without links', () => page.getByText('No links yet.').isVisible());
+  check('that never paid', await page.getByText('Free plan').isVisible());
   await picture(page, `account-empty-${size}`);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect('signs out', async () => /Sign in/.test(await h1(page)) && seen.auth.some(([, p]) => p === '/auth/v1/logout?scope=local'));
