@@ -302,15 +302,110 @@ const parts = {
     await expect('pressing that box in Play follows it', () => page.url().endsWith('/play/cart'));
     await (await played(page, 'cart')).getByRole('button', { name: 'Pay now' }).click();
     await expect('so does a button in a drawer', () => page.url().endsWith('/play/login'));
-    const file_ = journey();
-    file_.links.find((l) => l.id === 'table-cart').label = 'Order 1043';
-    writeFileSync(file, JSON.stringify(file_));
+    writeFileSync(file, JSON.stringify(START));
     await page.goto(`${base}/?path=/journeys/late-snack/play/table`);
     await (await played(page, 'table')).getByText('Order 1044').click();
     await page.waitForTimeout(300);
     check('another row doesn’t lead anywhere', page.url().endsWith('/play/table'));
     await (await played(page, 'table')).getByText('Donut').first().click();
     await expect('a row leads on, wherever it is pressed', () => page.url().endsWith('/play/cart'));
+    await page.context().close();
+  },
+
+  async play() {
+    if (built) return;
+    console.log('Playing');
+    writeFileSync(file, JSON.stringify(START));
+    let page = await open('/journeys/late-snack/play/orders');
+    const press = async (id, name) => (await played(page, id)).getByRole('button', { name, exact: true }).click(), at = (id) => () => page.url().endsWith(`/play/${id}`);
+    const said = page.locator('.jc-said');
+    /** How much of the current name shows, from 0 to 1. */
+    const shows = () => page.locator('.jc-trail').evaluate((el) => { const a = el.getBoundingClientRect(), b = el.querySelector('[aria-current]').getBoundingClientRect(); return (Math.min(a.right, b.right) - Math.max(a.left, b.left)) / b.width; });
+    const seen = [];
+    await page.setViewportSize({ width: 1024, height: 768 });
+    for (const [id, name, to] of [['orders', 'Order 3', 'inner'], ['inner', 'Order 12', 'table'], ['table', 'Order 1043', 'cart'], ['cart', 'Pay now', 'login']]) {
+      if (id === 'table') await (await played(page, id)).getByText(name).click(); else await press(id, name);
+      await expect(`“${name}” leads on`, at(to));
+      seen.push(await shows());
+    }
+    check('the name of the screen you are on is always whole', seen.every((s) => s > .99), seen);
+    const names = page.locator('.jc-trail li:not([data-cut])');
+    check('and older ones give way whole', await names.count() < 5 && await names.first().evaluate((li) => li.offsetLeft >= 0), await names.allTextContents());
+    await shot(page, 'play-trail');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('.jc-trail button', { hasText: 'wide table' }).click();
+    await expect('pressing an earlier one goes back there', async () => at('table')() && await page.locator('.jc-trail li').count() === 3);
+
+    await page.goto(`${base}/?path=/journeys/late-snack/play/login`);
+    await press('login', 'Sign in');
+    const pick = page.getByRole('dialog', { name: 'Sign in leads to' });
+    await expect('one button that leads to two screens asks which', async () => await pick.getByRole('button').count() === 2 && at('login')());
+    await shot(page, 'play-two-ways');
+    await pick.getByRole('button').nth(1).click();
+    await expect('and goes where you say', at('orders'));
+
+    for (const reducedMotion of ['no-preference', 'reduce']) {
+      await page.emulateMedia({ reducedMotion });
+      await page.goto(`${base}/?path=/journeys/late-snack/play/login`);
+      await press('login', 'Send');
+      await expect(`a button without a connection says so (${reducedMotion})`, async () => await said.innerText() === 'Send isn’t connected' && await said.evaluate((el) => !!el.closest('[role=status]') && getComputedStyle(el).opacity > .9));
+      if (reducedMotion === 'reduce') await shot(page, 'play-said');
+      await expect('and only for a moment', async () => !await said.count());
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto(`${base}/?path=/journeys/late-snack/play/cart`);
+    await press('cart', 'Close');
+    await page.waitForTimeout(500);
+    check('one that does something by itself doesn’t', !await said.count());
+
+    await page.goto(`${base}/?path=/journeys/late-snack/play/orders`);
+    await (await played(page, 'orders')).getByRole('heading').click();
+    await page.keyboard.press('ArrowRight');
+    await expect('the arrow keys work after a press in the screen', at('inner'));
+    await (await played(page, 'inner')).getByText('All orders').click();
+    await page.keyboard.press('ArrowLeft');
+    await expect('back as well', at('orders'));
+    await (await played(page, 'orders')).getByRole('heading').click();
+    await page.keyboard.press('1');
+    await expect('and the number keys', at('inner'));
+    await page.goto(`${base}/?path=/journeys/late-snack/play/login`);
+    const email = (await played(page, 'login')).getByLabel('Email');
+    await email.click();
+    await page.keyboard.type('c1 2');
+    check('but not while you type in a field', await email.inputValue() === 'c1 2' && at('login')());
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('2');
+    await expect('Escape leaves the field', at('orders'));
+    await page.goto(`${base}/?path=/journeys/late-snack/play/cart`);
+    const drawer = (await played(page, 'cart')).getByRole('dialog');
+    await drawer.click({ position: { x: 200, y: 60 } });
+    await page.keyboard.press('Escape');
+    await expect('Escape first closes the drawer that is open', async () => at('cart')() && !await drawer.count());
+    await page.keyboard.press('c');
+    await expect('C picks a spot for a comment', () => page.locator('.jc-play-pinner').count());
+    await page.keyboard.press('Escape');
+    await expect('Escape ends that', async () => !await page.locator('.jc-play-pinner').count() && at('cart')());
+    await page.keyboard.press('Escape');
+    await expect('and then stops playing', () => !page.url().includes('/play'));
+
+    await page.goto(`${base}/?path=/journeys/late-snack/play/orders`);
+    await played(page, 'orders');
+    await page.waitForTimeout(500);
+    // A frame of the film is empty when no screen with a drawn story covers the middle of the stage.
+    await page.evaluate(() => {
+      window.film = [];
+      const look = () => {
+        window.film.push([...document.querySelectorAll('.jc-stage iframe')].some((f) => { let see = 1; for (let el = f; el && el.className !== 'jc-stage'; el = el.parentElement) see *= getComputedStyle(el).opacity; return see > .95 && !!f.contentDocument?.getElementById('storybook-root')?.childElementCount; }));
+        if (window.film.length < 2000) requestAnimationFrame(look);
+      };
+      look();
+    });
+    await press('orders', 'Order 3');
+    await played(page, 'inner');
+    await page.waitForTimeout(700);
+    const film = await page.evaluate(() => window.film.splice(0));
+    check('no empty card between two screens', film.length > 20 && film.every(Boolean), film.filter((f) => !f).length);
+    check('and only one screen stays', await page.locator('.jc-stage iframe').count() === 1);
     await page.context().close();
   },
 };

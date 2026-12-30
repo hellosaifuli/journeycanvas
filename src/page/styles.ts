@@ -356,15 +356,26 @@ main:has(>.jc){flex:1;min-height:0}
 .jc-play-top{display:grid;grid-template-columns:1fr minmax(0,auto) 1fr;align-items:center;gap:4px;padding:8px 10px 0}
 .jc-play-top>:first-child{justify-self:start}
 .jc-play-top>:last-child{display:flex;justify-self:end}
-.jc-trail{display:flex;justify-content:center;min-width:0;list-style:none;overflow:hidden;color:var(--soft);white-space:nowrap}
+.jc-trail{position:relative;display:flex;justify-content:flex-end;max-width:100%;min-width:0;list-style:none;overflow:hidden;color:var(--soft);white-space:nowrap}
+.jc-trail li{flex:none}
+.jc-trail [data-cut]{visibility:hidden}
+.jc-trail button{padding:0;border:0;border-radius:3px;background:none;color:inherit}
+.jc-trail button:hover{color:var(--ink)}
 .jc-trail li+li::before{content:"";display:inline-block;width:16px;height:2px;margin:0 9px;vertical-align:middle;border-radius:1px;background:var(--red)}
-.jc-trail [aria-current]{color:var(--ink);font-weight:700}
+.jc-trail [aria-current]{max-width:100%;overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-weight:700}
 .jc-stage{position:relative;flex:1;min-height:0;margin:14px 20px;display:grid;place-items:center;overflow:hidden;overflow:clip;overflow-clip-margin:40px}
-.jc-device{position:relative;border-radius:12px;background:#fff;box-shadow:0 0 0 1px var(--edge),0 24px 48px -24px var(--shade);animation:jc-next .32s cubic-bezier(.2,.8,.2,1)}
-.jc-device[data-size=phone]{border-radius:22px}
+:is(.jc-device,.jc-device-was){grid-area:1/1;position:relative;border-radius:12px;background:var(--surface);box-shadow:0 0 0 1px var(--edge),0 24px 48px -24px var(--shade);animation:jc-next .32s cubic-bezier(.2,.8,.2,1)}
+:is(.jc-device,.jc-device-was)[data-size=phone]{border-radius:22px}
+/* The next screen waits out of sight until it is drawn, and then comes in over the last one. */
+.jc-device[data-wait]{opacity:0;pointer-events:none;animation:none}
+.jc-device-was{pointer-events:none;animation:none}
+.jc-device-was[data-over]{animation:jc-over .12s .2s both}
+@keyframes jc-over{to{opacity:0}}
 @keyframes jc-next{from{opacity:0;translate:36px 0}}
-.jc-device iframe{position:absolute;top:0;left:0;border:0;transform-origin:0 0;border-radius:inherit;opacity:0;transition:opacity .15s}
-.jc-device iframe[data-shown]{opacity:1}
+:is(.jc-device,.jc-device-was) iframe{position:absolute;top:0;left:0;border:0;transform-origin:0 0;border-radius:inherit;background:#fff;opacity:0}
+:is(.jc-device,.jc-device-was) iframe[data-shown]{opacity:1}
+.jc-said{position:absolute;left:50%;bottom:12px;z-index:2;max-width:calc(100% - 24px);padding:8px 14px;border-radius:9px;background:var(--black);color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;transform:translateX(-50%);animation:jc-in .16s ease-out}
+.jc[data-dark] .jc-said{box-shadow:0 0 0 1px var(--edge)}
 .jc-play-missing{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;border-radius:inherit;border:2px dashed color-mix(in srgb,var(--red) 65%,transparent);background:var(--surface);text-align:center}
 .jc-play-missing h2{font-size:22px;line-height:1.2}
 .jc-play-missing p{max-width:34ch;color:var(--soft)}
@@ -379,7 +390,7 @@ main:has(>.jc){flex:1;min-height:0}
 .jc-exits[data-nudge=a] .jc-exit{animation:jc-nudge-a .4s}
 .jc-exits[data-nudge=b] .jc-exit{animation:jc-nudge-b .4s}
 /* On a phone many ways on would leave no room for the screen. Half a row that shows says that there are more. */
-@container (max-width:520px){.jc-exits{align-content:start;max-height:122px;padding-top:6px;margin-top:-6px;overflow-y:auto}}
+@container (max-width:520px){.jc-play-top .jc-btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-exits{align-content:start;max-height:122px;padding-top:6px;margin-top:-6px;overflow-y:auto}}
 @keyframes jc-nudge-a{40%{translate:0 -6px}}
 @keyframes jc-nudge-b{40%{translate:0 -6px}}
 

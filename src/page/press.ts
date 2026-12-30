@@ -80,18 +80,24 @@ export function pressable(doc: Document): string[] {
  * What somebody pressed: the names it goes by, and the connections with one of those names. A control inside a row counts for itself, and not for the row.
  * Nothing when it isn't something to press.
  */
-export function pressed<L extends { label?: string }>(target: Element, links: L[]): { name: string; links: L[] } | undefined {
+export function pressed<L extends { label?: string }>(target: Element, links: L[]): { el: Element; name: string; links: L[] } | undefined {
   const fits = (names: string[]) => { const all = new Set(names.map(plain)); return links.filter((l) => l.label && all.has(plain(l.label))); };
   const control = target.closest(CONTROLS);
-  if (control) { const names = namesOf(control, true); return { name: names[0] ?? '', links: fits(names) }; }
+  if (control) { const names = namesOf(control, true); return { el: control, name: names[0] ?? '', links: fits(names) }; }
   if (target.closest(FIELDS)) return;
-  let first: string | undefined;
+  let first: { el: Element; name: string; links: L[] } | undefined;
   for (let el: Element | null = target; el && el !== el.ownerDocument.body; el = el.parentElement) {
     const box = isBox(el);
     if (!box && !el.matches(ROWS)) continue;
     const names = namesOf(el, false), found = fits(names);
-    if (found.length) return { name: names[0], links: found };
-    if (box && points(el)) first ??= names[0] ?? '';
+    if (found.length) return { el, name: names[0], links: found };
+    if (box && points(el)) first ??= { el, name: names[0] ?? '', links: [] };
   }
-  return first === undefined ? undefined : { name: first, links: [] };
+  return first;
+}
+
+/** The dialog or menu that lies open over the page, if there is one. */
+export function openOver(doc: Document): Element | undefined {
+  const root = doc.getElementById('storybook-root'), menus = [...doc.querySelectorAll('[role=menu], [role=listbox]')].filter((el) => root && !root.contains(el));
+  return [...doc.querySelectorAll(DIALOGS), ...menus, ...doc.querySelectorAll('[aria-haspopup][aria-expanded=true], [role=combobox][aria-expanded=true]')].filter((el) => el.checkVisibility?.({ visibilityProperty: true }) ?? true).at(-1);
 }
