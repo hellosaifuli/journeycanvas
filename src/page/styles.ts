@@ -168,7 +168,9 @@ export const styles = /* css */ `
 .jc-share .jc-pop-title{padding:0!important;font-size:14px}
 .jc-share .jc-field{font-weight:400}
 .jc-share .jc-btn-solid{height:34px}
-.jc-soon{display:flex;align-items:center;justify-content:space-between;padding-top:2px!important}
+.jc-soon{display:flex;align-items:center;gap:8px;color:var(--soft)}
+.jc-soon .jc-tag{margin-left:auto;background:var(--tint2);color:inherit}
+.jc-more .jc-soon{min-height:30px;padding:4px}
 .jc-chips{display:flex;flex-wrap:wrap;gap:5px;padding:4px 4px 6px}
 .jc-chips>span{width:100%;color:var(--soft);font-size:12px}
 .jc-chip{max-width:100%;height:26px;padding:0 9px;border:0;border-radius:13px;background:var(--tint);font-size:12px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

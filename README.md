@@ -19,7 +19,9 @@ A Storybook addon that connects your coded screens into user journeys. See the w
 | **AI agents** | Claude Code, Codex, VS Code Copilot and others, several at once. They draft journeys, find gaps and work through comments. They get no tool for approving. |
 | **Your files** | Journeys are small files in your repo, so they go through pull requests. No account, and the addon sends nothing anywhere. |
 
-All of it is free. Planned for later: review links for people who can't open your Storybook, with a password in the paid Team plan.
+All of it is free.
+
+**Coming soon:** links for clients who can't open your Storybook. A paid [Team plan](https://journeycanvas.hellosaiful.com/#pricing) will add a password to them, and version history. Neither works yet.
 
 ## Install
 
@@ -93,6 +95,10 @@ Open the ⋯ menu beside the journey's name, choose **AI agents**, and copy the 
 - **What makes an approval out of date.** The addon follows the imports from the story file: relative paths, and aliases in `tsconfig.json`. It doesn't see aliases that are only in the Vite config, `import.meta.glob`, or code in `node_modules` and other packages of a monorepo. Every story in one file shares one check, so changing the file marks them all.
 - **Cards are live.** A journey with 40 screens loads 40 small Storybook frames. They load four at a time, and only when you scroll near them.
 - **Whole screens work best.** If your Storybook has only small parts such as buttons and inputs, write a story for each page first, or plan the pages on the canvas.
+
+## What changed
+
+Every version is in the [list of changes](https://github.com/hellosaifuli/journeycanvas/blob/main/CHANGELOG.md). If something doesn't work, [open an issue](https://github.com/hellosaifuli/journeycanvas/issues).
 
 ## Work on the addon
 

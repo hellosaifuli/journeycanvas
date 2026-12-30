@@ -293,6 +293,7 @@ const live = async () => {
   await page.evaluate(() => navigator.clipboard.writeText(''));
   await press('Copy link');
   await expect('copy it again without changing the address', async () => (await page.evaluate(() => navigator.clipboard.readText())).startsWith('https://ui.example.com/'));
+  await expect('the client link only says it is coming', async () => /Coming soon/.test(await page.locator('.jc-share .jc-soon').innerText()) && !await page.locator('.jc-soon button, .jc-soon a, .jc-soon input').count());
   await page.waitForTimeout(5200); // A late complaint about the server would show up as an error in the page.
   await page.keyboard.press('Escape');
 
@@ -328,6 +329,7 @@ const live = async () => {
   console.log('The “…” menu');
   await press('More for this journey');
   await shot('8-more');
+  await expect('version history only says it is coming', async () => /Version history\s*Coming soon/.test(await page.locator('.jc-more .jc-soon').innerText()) && !await page.locator('.jc-soon button, .jc-soon a').count());
   await press('AI agents');
   await expect('open the AI agents from it', async () => await page.getByRole('complementary', { name: 'AI agents' }).count() === 1 && await page.getByRole('combobox', { name: 'Your agent' }).count() === 1 && !await page.locator('.jc-menu').count());
   await press('Close ai agents');

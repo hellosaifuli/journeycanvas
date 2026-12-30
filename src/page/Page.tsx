@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
-import { AddIcon, AlertIcon, ArrowLeftIcon, ChevronSmallDownIcon, CloseIcon, CommentIcon, EllipsisIcon, GridIcon, LightningIcon, PassedIcon, PlayIcon, ShareIcon, TrashIcon, UndoIcon, WandIcon, ZoomIcon, ZoomOutIcon } from './icons';
+import { AddIcon, AlertIcon, ArrowLeftIcon, ChevronSmallDownIcon, CloseIcon, CommentIcon, EllipsisIcon, GridIcon, LightningIcon, PassedIcon, PlayIcon, ShareIcon, TimeIcon, TrashIcon, UndoIcon, WandIcon, ZoomIcon, ZoomOutIcon } from './icons';
 import { SIZES, approvalStatus, arrange, findGaps, isSlug, screenName } from '../journey';
 import type { Size, Story } from '../journey';
 import { PAGE_URL } from '../protocol';
@@ -225,6 +225,7 @@ export function Page() {
             <div className="jc-more">
               {!playing && <button type="button" data-row className="jc-row" disabled={journey.screens.length < 2} onClick={() => { setMenu(null); edit(arrange(journey)); setTimeout(() => canvas.current?.fit(), 40); }}><GridIcon size={13} /> Tidy up the canvas</button>}
               <button type="button" data-row className="jc-row" onClick={() => { setMenu(null); open('agents'); }}><LightningIcon size={13} /> AI agents</button>
+              <p className="jc-soon"><TimeIcon size={13} /> Version history <span className="jc-tag">Coming soon</span></p>
               <button type="button" data-row className="jc-row jc-row-danger" onClick={remove}><TrashIcon size={13} /> Delete this journey</button>
             </div>
           </Popover>

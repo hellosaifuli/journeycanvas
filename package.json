@@ -1,6 +1,6 @@
 {
   "name": "storybook-addon-journey-canvas",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Connect your Storybook screens into user journeys, see which screens are missing, then comment and approve.",
   "author": {
     "name": "Saiful",
@@ -44,6 +44,7 @@
   "files": [
     "dist",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "engines": {
