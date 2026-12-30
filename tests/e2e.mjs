@@ -352,7 +352,7 @@ const live = async () => {
   await page.evaluate(() => navigator.clipboard.writeText(''));
   await press('Copy link');
   await expect('copy it again without changing the address', async () => (await page.evaluate(() => navigator.clipboard.readText())).startsWith('https://ui.example.com/'));
-  await expect('a link with a password starts with signing in', () => page.locator('.jc-share .jc-hosted').getByRole('button', { name: 'Sign in', exact: true }).isVisible());
+  await expect('the client link only says it is coming', async () => /Coming soon/.test(await page.locator('.jc-share .jc-soon').innerText()) && !await page.locator('.jc-soon button, .jc-soon a, .jc-soon input').count());
   await page.waitForTimeout(5200); // A late complaint about the server would show up as an error in the page.
   await page.keyboard.press('Escape');
 

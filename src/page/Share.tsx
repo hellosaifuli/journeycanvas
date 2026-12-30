@@ -4,6 +4,7 @@ import type { FormEvent, KeyboardEvent } from 'react';
 import { LinkIcon } from './icons';
 import type { Journey, Prints, Stories } from '../journey';
 import { PAGE_URL } from '../protocol';
+import { isOpen } from '../share/api';
 import type { Account, SharedLink } from '../share/api';
 import { MIN_PASSWORD } from '../share/bundle';
 import * as client from '../share/client';
@@ -44,7 +45,8 @@ export function Share({ slug, journey, prints, stories, rest, online = '', proje
       {wrong && <p className="jc-warn" role="alert">{wrong}</p>}
       <Button kind="solid" icon={<LinkIcon size={12} />} disabled={ask && !text.trim()} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</Button>
       <b className="jc-sr" role="status">{copied ? 'Copied' : ''}</b>
-      {ask && <Hosted slug={slug} journey={journey} prints={prints} stories={stories} project={project} onProject={onProject} onHold={(on) => { held.current = on; }} />}
+      {ask && !isOpen() && <p className="jc-soon">Client link with a password <span>Coming soon</span></p>}
+      {ask && isOpen() && <Hosted slug={slug} journey={journey} prints={prints} stories={stories} project={project} onProject={onProject} onHold={(on) => { held.current = on; }} />}
     </Popover>
   );
 }
