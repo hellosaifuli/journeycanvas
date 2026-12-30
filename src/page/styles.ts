@@ -2,13 +2,17 @@
 export const styles = /* css */ `
 .jc{--canary:#ffdf5c;--black:#1b1a17;--ok:#1a7f45;--warn:#8f5b00;--tint:color-mix(in srgb,var(--ink) 7%,transparent);--tint2:color-mix(in srgb,var(--ink) 12%,transparent);--focus:0 0 0 2px var(--surface),0 0 0 4px var(--red);
   position:absolute;inset:0;display:flex;flex-direction:column;background:var(--surface);color:var(--ink);font:400 13px/1.45 var(--font);-webkit-font-smoothing:antialiased;container-type:inline-size}
+.jc:focus{outline:0}
+/* Storybook gives a page the last cell of its grid, and with the sidebar hidden that cell has no width. */
+main:first-child:has(>.jc){grid-area:1/1/-1/-1}
 .jc[data-dark]{--ok:#6fd598;--warn:#ffc862}
 .jc *,.jc *::before{box-sizing:border-box}
 .jc :is(h1,h2,h3,p,ul,ol,fieldset){margin:0;padding:0;border:0}
 .jc :is(button,input,select,textarea){font:inherit;color:inherit;letter-spacing:inherit}
 .jc :is(button,select):not(:disabled){cursor:pointer}
 .jc :focus{outline:0}
-.jc :focus-visible{box-shadow:var(--focus)}
+/* The outline only shows with the high contrast colours of Windows, which leave shadows out. */
+.jc :focus-visible{outline:2px solid transparent;box-shadow:var(--focus)}
 .jc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
 /* Buttons */
@@ -17,7 +21,7 @@ export const styles = /* css */ `
 .jc-btn-icon{width:30px;padding:0}
 .jc-btn:hover:not(:disabled){background:var(--tint)}
 .jc-btn:is([aria-pressed=true],[aria-haspopup][aria-expanded=true]){background:var(--tint2)}
-.jc-btn:disabled,.jc-btn[aria-disabled=true]{opacity:.4}
+.jc-btn:disabled,.jc-btn[aria-disabled=true]>*{opacity:.4}
 .jc-btn[aria-disabled=true]{background:none!important;cursor:default!important}
 .jc-btn-line{background:var(--tint)}
 .jc-btn-line:hover:not(:disabled){background:var(--tint2)}
@@ -55,7 +59,8 @@ export const styles = /* css */ `
 
 /* Canvas */
 .jc-canvas{position:absolute;inset:0;overflow:hidden;overflow:clip;background-color:var(--app);background-image:radial-gradient(circle at 1px 1px,var(--dot) 1px,transparent 1.2px);cursor:grab;touch-action:none;user-select:none}
-.jc-canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--red)}
+.jc-canvas:focus-visible{box-shadow:none}
+.jc-canvas[data-ring]:focus-visible{box-shadow:inset 0 0 0 2px var(--red)}
 .jc-canvas[data-drag=pan]{cursor:grabbing}
 .jc-hand{position:absolute;inset:0;cursor:grab}
 .jc-canvas[data-drag=pan] .jc-hand{cursor:grabbing}
@@ -136,7 +141,7 @@ export const styles = /* css */ `
 
 /* Floating things */
 .jc-tools,.jc-bar,.jc-pop,.jc-tip{background:var(--surface);box-shadow:0 0 0 1px var(--edge),0 12px 28px -10px var(--shade)}
-.jc-tools{position:absolute;left:50%;bottom:14px;display:flex;align-items:center;gap:1px;padding:4px;border-radius:10px;transform:translateX(-50%)}
+.jc-tools{position:absolute;z-index:1;left:50%;bottom:14px;display:flex;align-items:center;gap:1px;padding:4px;border-radius:10px;transform:translateX(-50%)}
 .jc-tools hr{width:1px;height:18px;margin:0 5px;border:0;background:var(--edge)}
 .jc-tools output{min-width:42px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
 .jc-tools .jc-btn{font-weight:400!important}
@@ -150,7 +155,8 @@ export const styles = /* css */ `
 .jc-select option{background:var(--surface);color:var(--ink)}
 .jc-select svg{position:absolute;right:9px;pointer-events:none}
 .jc-tip{position:absolute;left:50%;top:14px;display:flex;align-items:center;gap:8px;padding:4px 5px 4px 14px!important;border-radius:10px;transform:translateX(-50%);white-space:nowrap}
-.jc-pop{position:absolute;z-index:20;width:264px;padding:8px;border-radius:12px;cursor:default;user-select:auto;animation:jc-in .14s ease-out}
+.jc-pop,.jc-pop:focus-visible{box-shadow:0 0 0 1px var(--edge),0 12px 28px -10px var(--shade)}
+.jc-pop{position:absolute;z-index:20;width:264px;max-height:calc(100% - 16px);overflow:auto;padding:8px;border-radius:12px;cursor:default;user-select:auto;animation:jc-in .14s ease-out}
 @keyframes jc-in{from{opacity:0;translate:0 4px}}
 .jc-pop-title{padding:3px 8px 6px!important;font-weight:600}
 .jc-pop-list{max-height:320px;overflow:auto;margin:-3px;padding:3px!important}
@@ -195,6 +201,9 @@ export const styles = /* css */ `
 .jc-connect{font:600 26px/1.3 var(--mono);letter-spacing:.06em;text-align:center;user-select:all}
 .jc-bar-fill{height:4px;border-radius:2px;background:var(--tint2);overflow:hidden}
 .jc-bar-fill i{display:block;height:100%;border-radius:2px;background:var(--ink);transition:width .2s}
+.jc-soon{display:flex;align-items:center;gap:8px;color:var(--soft)}
+.jc-soon span{margin-left:auto;font-size:12px}
+.jc-more .jc-soon{min-height:30px;padding:4px}
 .jc-chips{display:flex;flex-wrap:wrap;gap:5px;padding:4px 4px 6px}
 .jc-chips>span{width:100%;color:var(--soft);font-size:12px}
 .jc-chip{max-width:100%;height:26px;padding:0 9px;border:0;border-radius:13px;background:var(--tint);font-size:12px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -232,6 +241,8 @@ export const styles = /* css */ `
 .jc-leaf em svg{color:var(--ok)}
 
 /* Side panel */
+.jc :is(.jc-panel,.jc-pop):focus-visible{outline:0}
+.jc-panel:focus-visible{box-shadow:none}
 .jc-panel{display:flex;flex-direction:column;width:320px;flex:none;border-left:1px solid var(--edge);background:var(--surface);animation:jc-slide .2s cubic-bezier(.2,.8,.2,1)}
 @keyframes jc-slide{from{opacity:0;translate:16px 0}}
 .jc-panel>header{display:flex;align-items:center;justify-content:space-between;padding:9px 9px 5px 16px}
@@ -255,7 +266,7 @@ export const styles = /* css */ `
 .jc-field :is(input,select){height:34px;padding:0 10px;border:0;border-radius:7px;background:var(--tint);font-weight:400}
 .jc-field select{padding-inline:6px}
 .jc-field :is(input,select):focus-visible{box-shadow:inset 0 0 0 2px var(--ink)}
-.jc ::placeholder{color:var(--soft);opacity:.8}
+.jc ::placeholder{color:var(--soft);opacity:1}
 .jc-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 
 .jc-thread{position:relative;display:grid;gap:3px;padding-left:30px;overflow-wrap:anywhere;cursor:pointer}
@@ -269,7 +280,8 @@ export const styles = /* css */ `
 .jc-quiet .jc-btn{color:var(--soft)!important;font-weight:400!important}
 .jc-quiet .jc-btn:hover{color:var(--ink)!important}
 .jc-who{display:flex;align-items:center;gap:6px;min-width:0}
-.jc-who span{color:var(--soft);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jc-who b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jc-who span{flex:0 9 auto;color:var(--soft);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jc-who time{margin-left:auto;color:var(--soft);font-size:12px;flex:none}
 .jc-ai{padding:0 5px;border-radius:4px;background:var(--tint2);font-size:10.5px;font-style:normal;font-weight:600;line-height:16px}
 .jc-busy{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600}
@@ -280,6 +292,7 @@ export const styles = /* css */ `
 .jc-approval[data-old]{display:block}
 .jc-changes{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px!important;color:var(--soft)}
 .jc-changes .jc-chip{color:var(--ink)}
+.jc-approval p{min-width:0;overflow-wrap:anywhere}
 .jc-ok{display:flex;align-items:center;gap:7px;color:var(--ok);font-weight:600}
 .jc-warn{color:var(--warn);font-weight:600}
 .jc-code{padding:10px 12px;border-radius:9px;background:var(--tint)}
@@ -287,7 +300,7 @@ export const styles = /* css */ `
 @container (max-width:680px){.jc-panel{position:absolute;inset:0 0 0 auto;z-index:15;width:min(340px,100%);box-shadow:-16px 0 32px -16px var(--shade)}}
 
 .jc-item{display:flex;align-items:center;gap:10px;line-height:1.3}
-.jc-item p{flex:1;min-width:0}
+.jc-item p{flex:1;min-width:0;overflow-wrap:anywhere}
 .jc-item small{display:block;color:var(--soft);font-size:12px}
 .jc-tile{--c:#c9290a;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--c);color:#fff;flex:none}
 .jc-tile[data-kind=alone]{--c:#006deb}

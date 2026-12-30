@@ -180,8 +180,9 @@ export function useStories(): { stories: Stories; loaded: boolean } {
   const entries = state.internal_index?.entries as Record<string, any> | undefined;
   return useMemo(() => ({
     loaded: !!entries,
-    stories: Object.fromEntries(Object.values(entries ?? {})
+    // Without a prototype, so that a story called "constructor" that is gone isn't found on every object.
+    stories: Object.assign(Object.create(null) as Stories, Object.fromEntries(Object.values(entries ?? {})
       .filter((e) => e.type === 'story' && e.subtype !== 'test')
-      .map(({ id, title, name, importPath }) => [id, { id, title, name, importPath }])),
+      .map(({ id, title, name, importPath }) => [id, { id, title, name, importPath }]))),
   }), [entries]);
 }

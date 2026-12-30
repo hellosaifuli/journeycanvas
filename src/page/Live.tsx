@@ -40,7 +40,7 @@ export function Live({ screen, story, name, width, height, scale }: { screen: st
   useEffect(() => () => { free.current(); frames.delete(screen); }, [screen]);
 
   return (
-    <div ref={ref} className="jc-live" data-state={state}>
+    <div ref={ref} className="jc-live" data-state={state} aria-hidden="true">
       {(state === 'loading' || state === 'shown') && (
         <iframe
           // Tells Storybook that this frame is only a picture of a story, so it doesn't listen to it.

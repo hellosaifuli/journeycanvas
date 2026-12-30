@@ -22,6 +22,8 @@ export function useStoryDrag(onDrop: (story: Story, e: PointerEvent) => void) {
       setGhost({ story, x: m.clientX, y: m.clientY });
     };
     const end = (m: PointerEvent) => {
+      // Storybook makes one of its own after half a second on a row, for its own dragging.
+      if (m.type === 'pointercancel' && !m.isTrusted) return;
       window.removeEventListener('pointermove', move, true);
       window.removeEventListener('pointerup', end, true);
       window.removeEventListener('pointercancel', end, true);

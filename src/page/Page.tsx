@@ -1,13 +1,13 @@
 /** The Journeys page: the bar on top, the canvas or play mode, and one side panel at a time. */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties, FocusEvent, KeyboardEvent, MouseEvent } from 'react';
 import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
-import { AddIcon, AlertIcon, ArrowLeftIcon, ChevronSmallDownIcon, CloseIcon, CommentIcon, EllipsisIcon, GridIcon, LightningIcon, PassedIcon, PlayIcon, ShareIcon, TrashIcon, UndoIcon, WandIcon, ZoomIcon, ZoomOutIcon } from './icons';
+import { AddIcon, AlertIcon, ArrowLeftIcon, ChevronSmallDownIcon, CloseIcon, CommentIcon, EllipsisIcon, GridIcon, LightningIcon, PassedIcon, PlayIcon, ShareIcon, TimeIcon, TrashIcon, UndoIcon, WandIcon, ZoomIcon, ZoomOutIcon } from './icons';
 import { SIZES, approvalStatus, arrange, findGaps, isSlug, screenName } from '../journey';
-import type { Size, Story } from '../journey';
+import type { Comment, Size, Story } from '../journey';
 import { PAGE_URL } from '../protocol';
 import { AddScreens } from './AddScreens';
-import { Button, Popover, many, typing } from './bits';
+import { Button, Popover, keyboard, many, stillTyping, typing } from './bits';
 import { Canvas } from './Canvas';
 import type { CanvasHandle, Pin, Selection } from './Canvas';
 import { Agents, Approval, Comments, Fix, Panel, isReview } from './Panels';
@@ -44,7 +44,7 @@ export function Page() {
   const [menu, setMenu] = useState<'journeys' | 'more' | 'new' | 'share' | null>(null);
   const [zoom, setZoom] = useState({ at: 1, all: true });
   const others = useOthers(playing ? undefined : slug, data.user, readOnly);
-  const menuAt = useRef(8), canvas = useRef<CanvasHandle>(null), body = useRef<HTMLDivElement>(null);
+  const menuAt = useRef(8), canvas = useRef<CanvasHandle>(null), body = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null);
 
   useEffect(() => { setSelection(null); setCommenting(false); setPin(undefined); setActiveComment(undefined); setReplacing(undefined); }, [slug]);
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(undefined), toast.action ? 9000 : 6000); return () => clearTimeout(t); } }, [toast]);
@@ -58,6 +58,20 @@ export function Page() {
     if (left.length !== selection.screens.length) setSelection(left.length ? { screens: left } : null);
   }, [journey]);
 
+  // Some buttons take themselves away, such as Resolve and Approve. Then the keys go on in the same part of the page.
+  const last = useRef<{ el: Element; part: string }>(undefined), pressed = useRef('');
+  const focused = (e: FocusEvent) => { const part = ['.jc-pop', '.jc-panel', '.jc-play', '.jc-toast', '.jc-tip', '.jc-canvas'].find((p) => e.target.closest(p)); last.current = part && part !== '.jc-pop' ? { el: e.target, part } : undefined; };
+  const usable = (el: Element) => el.isConnected && !el.matches(':disabled');
+  const blurred = (e: FocusEvent) => { if (usable(e.target)) last.current = undefined; };
+  useLayoutEffect(() => {
+    const was = last.current;
+    if (!was || document.activeElement !== document.body || usable(was.el)) return;
+    // Somebody else can resolve the comment you are answering. What you go on typing then isn't meant as shortcuts.
+    if (typing({ target: was.el }) && pressed.current.length === 1) keyboard.lost = Date.now();
+    const to = was.part === '.jc-panel' ? [was.part] : was.part === '.jc-play' && !playing ? ['.jc-btn-play'] : ['.jc-play', '.jc-canvas', '.jc-panel'];
+    to.map((part) => page.current?.querySelector<HTMLElement>(part)).find(Boolean)?.focus({ preventScroll: true });
+  });
+
   const gaps = useMemo(() => (journey && loaded ? findGaps(journey, stories) : []), [journey, stories, loaded]);
   // States without a story are only a suggestion, so they don't count.
   const certain = gaps.filter((g) => g.kind !== 'states').length;
@@ -65,6 +79,9 @@ export function Page() {
   const unresolved = journey?.comments.filter((c) => !c.done).length ?? 0;
   const edit = (patch: Parameters<typeof data.edit>[1], options?: { undoable?: boolean }) => slug && data.edit(slug, patch, options);
   const show = (screen: string) => (playing ? go(slug!, `/play/${screen}`) : canvas.current?.show(screen));
+  /** In a narrow window the panel lies over the canvas, so it makes room for what it points at. */
+  const makeRoom = () => { if (body.current && body.current.clientWidth <= 680) setPanel(null); };
+  const showBehind = (screen: string) => { makeRoom(); show(screen); };
   const open = (name: PanelName | null) => { setReplacing(undefined); setPin(undefined); setPanel(name); };
 
   const pickStory = (screen: string) => { setReplacing(screen); setPanel('add'); };
@@ -84,6 +101,11 @@ export function Page() {
   const startPin = (p: Pin) => { setPin(p); setActiveComment(undefined); setCommenting(false); setPanel('comments'); };
   const pressComment = (id: string) => { setActiveComment(id); setPin(undefined); setPanel('comments'); };
 
+  const deleteComment = (c: Comment) => {
+    edit({ comments: { [c.id]: null } }, { undoable: false });
+    setToast({ text: 'The comment was deleted.', action: { label: 'Bring it back', run: () => { edit({ comments: { [c.id]: c } }, { undoable: false }); setToast(undefined); } } });
+  };
+
   const create = async (name: string, size: Size) => { const made = await data.create(name, size); setMenu(null); go(made.slug); setPanel('add'); };
   const remove = async () => {
     if (!slug || !journey) return;
@@ -95,6 +117,8 @@ export function Page() {
   };
 
   const key = (e: KeyboardEvent) => {
+    pressed.current = e.key;
+    if (stillTyping(e)) return;
     if (typing(e) || !slug || playing) return;
     const used = () => { e.preventDefault(); e.stopPropagation(); };
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !readOnly) { used(); if (e.shiftKey) data.redo(slug); else data.undo(slug); return; }
@@ -143,7 +167,7 @@ export function Page() {
   );
 
   return (
-    <div className="jc" style={vars} data-dark={dark || undefined} onKeyDown={key}>
+    <div className="jc" ref={page} tabIndex={-1} style={vars} data-dark={dark || undefined} onKeyDown={key} onFocus={focused} onBlur={blurred}>
       <style>{styles}</style>
       {bar}
       <div className="jc-body" ref={body}>
@@ -164,19 +188,6 @@ export function Page() {
                   />
                 ) : (
                   <>
-                    <Canvas
-                      key={slug} ref={canvas} slug={slug!} journey={journey} stories={stories} storiesLoaded={loaded} readOnly={readOnly} selection={selection} commenting={commenting} activeComment={activeComment} draftPin={pin}
-                      onSelect={setSelection} onEdit={edit} onPin={startPin} onComment={pressComment} onOpenStory={(id) => api.selectStory(id)} onPickStory={pickStory} onView={setZoom} onPoint={others.point}
-                    >
-                      <Pointers others={others} slug={slug!} journey={journey} />
-                    </Canvas>
-                    {!journey.screens.length && (
-                      <div className="jc-start">
-                        <b>Add the first screen</b>
-                        {readOnly ? <p>This journey is empty.</p> : <><p>Drag a story here from the sidebar, or pick one from the list.</p><Button kind="solid" onClick={() => open('add')}>Add screens</Button></>}
-                      </div>
-                    )}
-                    {commenting && <p className="jc-tip">Press the spot you want to comment on <Button onClick={() => setCommenting(false)}>Cancel</Button></p>}
                     <div className="jc-tools" role="toolbar" aria-label="Canvas tools">
                       {!readOnly && (
                         <>
@@ -193,6 +204,19 @@ export function Page() {
                       <Button icon={<ZoomIcon size={13} />} aria-label="Zoom in" title="Zoom in (+)" onClick={() => canvas.current?.zoom(1)} />
                       <Button className="jc-whole" title={zoom.all ? 'See the screens at their real size (1)' : 'Show every screen (0)'} disabled={!journey.screens.length} onClick={() => (zoom.all ? canvas.current?.real() : canvas.current?.fit())}>{zoom.all ? 'Real size' : 'Show all'}</Button>
                     </div>
+                    <Canvas
+                      key={slug} ref={canvas} slug={slug!} journey={journey} stories={stories} storiesLoaded={loaded} readOnly={readOnly} selection={selection} commenting={commenting} activeComment={activeComment} draftPin={pin}
+                      onSelect={setSelection} onEdit={edit} onPin={startPin} onComment={pressComment} onOpenStory={(id) => api.selectStory(id)} onPickStory={pickStory} onView={setZoom} onPoint={others.point}
+                    >
+                      <Pointers others={others} slug={slug!} journey={journey} />
+                    </Canvas>
+                    {!journey.screens.length && (
+                      <div className="jc-start">
+                        <b>Add the first screen</b>
+                        {readOnly ? <p>This journey is empty.</p> : <><p>Drag a story here from the sidebar, or pick one from the list.</p><Button kind="solid" onClick={() => open('add')}>Add screens</Button></>}
+                      </div>
+                    )}
+                    {commenting && <p className="jc-tip">Press the spot you want to comment on <Button onClick={() => setCommenting(false)}>Cancel</Button></p>}
                   </>
                 )}
         </main>
@@ -202,9 +226,9 @@ export function Page() {
             {panel === 'agents' ? <Agents />
               : !journey ? null
                 : panel === 'add' ? <AddScreens stories={stories} journey={journey} replacing={replacing && journey.screens.some((s) => s.id === replacing) ? screenName(journey.screens.find((s) => s.id === replacing)!, stories) : undefined} onAdd={addStory} onDrag={drag.start} onMissing={() => canvas.current?.addMissing()} />
-                  : panel === 'fix' ? <Fix gaps={gaps} journey={journey} stories={stories} readOnly={readOnly} onEdit={edit} onShow={show} onPickStory={pickStory} />
-                    : panel === 'comments' ? <Comments journey={journey} stories={stories} user={data.user} onName={data.sign} readOnly={readOnly} active={activeComment} draftPin={pin} onActive={setActiveComment} onEdit={(p) => edit(p, { undoable: false })} onPosted={(id) => { setPin(undefined); setActiveComment(id); }} onCancel={() => setPin(undefined)} onStart={() => setCommenting(true)} onShow={show} />
-                      : <Approval journey={journey} stories={stories} prints={data.prints} gaps={gaps} user={data.user} onName={data.sign} readOnly={readOnly} onApprove={() => data.approve(slug!, data.user).then(() => setToast({ text: 'Approved. Commit the journey file to share it.' }))} onWithdraw={(by) => { void data.withdraw(slug!, by).catch(() => {}); }} onShow={show} />}
+                  : panel === 'fix' ? <Fix gaps={gaps} journey={journey} stories={stories} readOnly={readOnly} onEdit={edit} onShow={showBehind} onAdded={show} onPickStory={pickStory} />
+                    : panel === 'comments' ? <Comments journey={journey} stories={stories} user={data.user} onName={data.sign} readOnly={readOnly} active={activeComment} draftPin={pin} onActive={setActiveComment} onEdit={(p) => edit(p, { undoable: false })} onDelete={deleteComment} onPosted={(id) => { setPin(undefined); setActiveComment(id); }} onCancel={() => setPin(undefined)} onStart={() => { makeRoom(); setCommenting(true); }} onShow={show} />
+                      : <Approval journey={journey} stories={stories} prints={data.prints} gaps={gaps} user={data.user} onName={data.sign} readOnly={readOnly} onApprove={() => data.approve(slug!, data.user).then(() => setToast({ text: 'Approved. Commit the journey file to share it.' }))} onWithdraw={(by) => { void data.withdraw(slug!, by).catch(() => {}); }} onShow={showBehind} />}
           </Panel>
         )}
 
@@ -225,12 +249,13 @@ export function Page() {
             <div className="jc-more">
               {!playing && <button type="button" data-row className="jc-row" disabled={journey.screens.length < 2} onClick={() => { setMenu(null); edit(arrange(journey)); setTimeout(() => canvas.current?.fit(), 40); }}><GridIcon size={13} /> Tidy up the canvas</button>}
               <button type="button" data-row className="jc-row" onClick={() => { setMenu(null); open('agents'); }}><LightningIcon size={13} /> AI agents</button>
+              <p className="jc-soon"><TimeIcon size={13} /> Version history <span>Coming soon</span></p>
               <button type="button" data-row className="jc-row jc-row-danger" onClick={remove}><TrashIcon size={13} /> Delete this journey</button>
             </div>
           </Popover>
         )}
         {menu === 'share' && journey && <Share key={slug} slug={slug!} journey={journey} prints={data.prints} stories={stories} rest={playing ? `/play${step ? `/${step}` : ''}` : ''} online={data.online} project={data.project} readOnly={readOnly} onOnline={data.setOnline} onProject={data.needProject} onClose={() => setMenu(null)} />}
-        {toast && <div className="jc-toast" role="status" data-bad={toast.bad || undefined}>{toast.text}{toast.action && <button type="button" onClick={toast.action.run}>{toast.action.label}</button>}<button type="button" aria-label="Close message" onClick={() => setToast(undefined)}><CloseIcon size={9} /></button></div>}
+        <div role="status">{toast && <div className="jc-toast" data-bad={toast.bad || undefined}>{toast.text}{toast.action && <button type="button" onClick={toast.action.run}>{toast.action.label}</button>}<button type="button" aria-label="Close message" onClick={() => setToast(undefined)}><CloseIcon size={9} /></button></div>}</div>
         {drag.ghost && <Ghost {...drag.ghost} />}
       </div>
     </div>
@@ -243,7 +268,17 @@ const Ghost = ({ story, x, y }: { story: Story; x: number; y: number }) => <div 
 
 function Rename({ name, onName }: { name: string; onName: (name: string) => void }) {
   const [text, setText] = useState(name);
-  const save = () => { if (text.trim() && text.trim() !== name) onName(text.trim()); };
+  /** What this box last knew the name to be. Somebody else can change it in the meantime, and then only a name typed here replaces theirs. */
+  const known = useRef(name);
+  const save = () => { const now = text.trim(); if (now && now !== known.current) { known.current = now; onName(now); } };
+  // A press beside the menu closes it before the box can say that it was left. Escape means never mind.
+  const latest = useRef(save);
+  latest.current = save;
+  useEffect(() => {
+    const drop = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') latest.current = () => {}; };
+    window.addEventListener('keydown', drop, true);
+    return () => { window.removeEventListener('keydown', drop, true); latest.current(); };
+  }, []);
   return <label className="jc-field"><span>Name</span><input data-first value={text} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} /></label>;
 }
 

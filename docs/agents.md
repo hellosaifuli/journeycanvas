@@ -11,7 +11,7 @@ It works with Claude Code, Cursor, VS Code Copilot, Codex, Gemini CLI, Antigravi
 
 ## Set it up
 
-Do this once per project. All of these setups live in a file inside your project, so you can commit it and your team gets it too. (Some templates tell git to ignore the `.vscode` folder. Then add the line `!.vscode/mcp.json` to `.gitignore`.) If the file already exists, add the `journey-canvas` part next to what is there.
+Do this once per project. All of these setups live in a file inside your project, so you can commit it and your team gets it too. If the file already exists, add the `journey-canvas` part next to what is there.
 
 ### Claude Code
 
@@ -43,11 +43,11 @@ Open **Customize** in the sidebar and check that journey-canvas is switched on.
 
 ### VS Code (Copilot)
 
-Save this as `.vscode/mcp.json`:
+Save this as `.mcp.json` in your project folder. It's the same file that Claude Code uses, so if you set that up already, you're done.
 
 ```json
 {
-  "servers": {
+  "mcpServers": {
     "journey-canvas": {
       "type": "stdio",
       "command": "npx",
@@ -57,7 +57,7 @@ Save this as `.vscode/mcp.json`:
 }
 ```
 
-VS Code may ask if you trust the server before it starts.
+VS Code may ask if you trust the server before it starts. An older setup in `.vscode/mcp.json` belongs to a part of VS Code that goes away in February 2027.
 
 ### Codex CLI
 
@@ -119,7 +119,7 @@ It can't:
 - **Resolve a comment without saying what it changed.** The note shows up as a reply, so you can check it.
 - **Remove a screen that has open comments.**
 
-Everything an agent writes is signed with the name of its app, such as "Claude Code", and marked as written by an agent.
+Every reply an agent writes is signed with the name of its app, such as "Claude Code", and marked as written by an agent.
 
 ## Several agents at once
 
@@ -137,4 +137,4 @@ Two agents can edit the same journey. Each edit changes only the parts it is abo
 
 ## Where these setups come from
 
-Checked on 29 December 2026 against each app's own docs: [Claude Code](https://code.claude.com/docs/en/mcp), [Cursor, now Grok Build](https://docs.grok.com/build/agents-window/mcp), [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration), [Codex](https://learn.chatgpt.com/docs/extend/mcp), [Gemini CLI](https://geminicli.com/docs/tools/mcp-server), [Antigravity CLI](https://www.antigravity.google/docs/cli/mcp), [Devin Desktop](https://docs.devin.ai/cli/extensibility/mcp/configuration).
+Checked on 30 December 2026 against each app's own docs: [Claude Code](https://code.claude.com/docs/en/mcp), [Cursor, now Grok Build](https://docs.grok.com/build/agents-window/mcp), [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration), [Codex](https://learn.chatgpt.com/docs/extend/mcp), [Gemini CLI](https://geminicli.com/docs/tools/mcp-server), [Antigravity CLI](https://www.antigravity.google/docs/cli/mcp), [Devin Desktop](https://docs.devin.ai/cli/extensibility/mcp/configuration).

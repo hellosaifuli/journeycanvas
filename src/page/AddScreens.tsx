@@ -51,9 +51,9 @@ export function AddScreens({ stories, journey, replacing, onAdd, onDrag, onMissi
             }
             const added = used.has(story.id), alone = branch && story.name !== branch.name && !/^(default|primary|basic)$/i.test(story.name);
             return (
-              <li key={story.id}><button {...look} className="jc-leaf" data-kind={branch ? 'component' : 'story'} data-leaf title={replacing ? undefined : added ? 'Already in this journey. Press to add it again.' : 'Press to add it, or drag it onto the canvas'} onClick={() => onAdd(story.id)} onPointerDown={(e) => { if (!replacing) onDrag(story, e); }}>
+              <li key={story.id}><button {...look} className="jc-leaf" data-kind={branch ? 'component' : 'story'} data-leaf aria-label={`${branch?.name ?? story.title.split('/').pop()}, ${story.name}${added ? ', added' : ''}`} title={replacing ? undefined : added ? 'Already in this journey. Press to add it again.' : 'Press to add it, or drag it onto the canvas'} onClick={() => onAdd(story.id)} onPointerDown={(e) => { if (!replacing) onDrag(story, e); }}>
                 {branch ? <ComponentIcon size={14} className="jc-kind" /> : <BookmarkHollowIcon size={14} className="jc-kind" />}<span>{branch?.name ?? story.name}{alone && <small>{story.name}</small>}</span>
-                {added && <em><CheckIcon size={11} /><b className="jc-sr">Added</b></em>}
+                {added && <em><CheckIcon size={11} /></em>}
               </button></li>
             );
           })}
