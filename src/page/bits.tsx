@@ -54,13 +54,13 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', () => { keyboard.used = keyboard.last = false; }, true);
 }
 
-/** Calls back on Escape and on a press outside. The button that opened it closes it by itself. */
-export function useDismiss(close: () => void) {
+/** Calls back on Escape and on a press outside. The button that opened it closes it by itself, and a press on what it is about (`its`) keeps it open. */
+export function useDismiss(close: () => void, its?: string) {
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(close);
   latest.current = close;
   useEffect(() => {
-    const press = (e: PointerEvent) => { const t = e.target as Element; if (!ref.current?.contains(t) && !t.closest?.('[aria-haspopup][aria-expanded=true]')) latest.current(); };
+    const press = (e: PointerEvent) => { const t = e.target as Element; if (!ref.current?.contains(t) && !t.closest?.(`[aria-haspopup][aria-expanded=true]${its ? `,${its}` : ''}`)) latest.current(); };
     const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); latest.current(); } };
     document.addEventListener('pointerdown', press, true);
     document.addEventListener('keydown', key, true);
@@ -86,13 +86,20 @@ export const arrows = (e: KeyboardEvent<HTMLElement>) => {
   all[(at + (e.key === 'ArrowDown' ? 1 : at < 0 ? 0 : -1) + all.length) % all.length].focus();
 };
 
-/** A floating box that stays inside its parent. */
-export function Popover({ x, y, above, label, className = '', focus = true, onClose, children }: { x: number; y: number; /** `y` is where it ends, not where it begins. */ above?: boolean; label: string; className?: string; focus?: boolean; onClose: () => void; children: ReactNode }) {
-  const ref = useDismiss(onClose);
+/** A floating box that stays inside its parent, also when it grows. */
+export function Popover({ x, y, above, over, foot = 8, its, label, className = '', focus = true, onClose, children }: { x: number; y: number; /** `y` is where it ends, not where it begins. */ above?: boolean; /** Where it ends when there is no room below `y`. */ over?: number; /** What stays free at the bottom. */ foot?: number; its?: string; label: string; className?: string; focus?: boolean; onClose: () => void; children: ReactNode }) {
+  const ref = useDismiss(onClose, its);
   const [at, setAt] = useState({ x, y });
   useLayoutEffect(() => {
     const el = ref.current!, room = el.offsetParent as HTMLElement;
-    setAt({ x: Math.max(8, Math.min(x, room.clientWidth - el.offsetWidth - 8)), y: Math.max(8, Math.min(above ? y - el.offsetHeight : y, room.clientHeight - el.offsetHeight - 8)) });
+    const place = () => {
+      const high = el.offsetHeight, low = room.clientHeight - high - foot, top = above ? y - high : over !== undefined && y > low && over - high >= 8 ? over - high : y;
+      setAt({ x: Math.max(8, Math.min(x, room.clientWidth - el.offsetWidth - 8)), y: Math.max(8, Math.min(top, low)) });
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    return () => watch.disconnect();
   }, [x, y]);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;

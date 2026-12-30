@@ -78,6 +78,8 @@ main:has(>.jc){flex:1;min-height:0}
 .jc-hand{position:absolute;inset:0;cursor:grab}
 .jc-canvas[data-drag=pan] .jc-hand{cursor:grabbing}
 .jc-canvas:is([data-drag=line],[data-tool=connect]),.jc-canvas:is([data-drag=line],[data-tool=connect]) :not(input,textarea){cursor:crosshair!important}
+/* A press with a line in your hand is about the screen under it, and not about what lies on that. */
+.jc-canvas[data-drag=line] :is(.jc-label,.jc-line-hit,.jc-port,.jc-end,.jc-pin),.jc-canvas:is([data-drag=line],[data-tool=connect]) .jc-missing :is(input,textarea){pointer-events:none}
 .jc-world{position:absolute;top:0;left:0;transform-origin:0 0}
 .jc-canvas[data-glide]:not([data-drag]) .jc-world{transition:transform .28s cubic-bezier(.2,.8,.2,1)}
 .jc-lines{position:absolute;top:0;left:0;width:1px;height:1px;overflow:visible}
@@ -117,6 +119,13 @@ main:has(>.jc){flex:1;min-height:0}
 .jc-canvas[data-far] .jc-label[data-empty]{width:17px;padding:0}
 .jc-canvas[data-tiny] .jc-label:not([data-on],:focus-visible){opacity:0}
 .jc-label:focus-visible{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--ink)}
+.jc-label[data-on]:not(:focus-visible){box-shadow:0 0 0 2px var(--ground),0 0 0 3.5px var(--c)}
+/* The end of the chosen line, to lead it somewhere else */
+.jc-end{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;padding:0;border:0;border-radius:50%;background:none;transform:scale(calc(1/var(--k)));cursor:grab!important}
+.jc-end::before{content:"";position:absolute;inset:9px;border-radius:50%;background:var(--surface);box-shadow:0 0 0 2.5px var(--c);transition:inset .12s}
+.jc-end:is(:hover,:focus-visible)::before,.jc-canvas[data-drag=line] .jc-end::before{inset:7px}
+.jc-end:focus-visible{box-shadow:none}
+.jc-end:focus-visible::before{box-shadow:0 0 0 2.5px var(--c),0 0 0 4.5px var(--ground),0 0 0 6.5px var(--pick)}
 
 .jc-card{position:absolute;top:0;left:0;cursor:default}
 .jc-canvas[data-drag=cards] .jc-card[data-on]{z-index:2}
@@ -220,6 +229,14 @@ a.jc-row{color:inherit;text-decoration:none}
 .jc-pop,.jc-pop:focus-visible{box-shadow:0 0 0 1px var(--edge),0 12px 28px -10px var(--shade)}
 .jc-pop{position:absolute;z-index:20;width:264px;max-height:calc(100% - 16px);overflow:auto;padding:8px;border-radius:12px;cursor:default;user-select:auto;animation:jc-in .14s ease-out}
 @keyframes jc-in{from{opacity:0;translate:0 4px}}
+.jc-away{visibility:hidden}
+.jc-pop.jc-note{width:272px;padding:6px;border-radius:14px}
+.jc-note .jc-write{display:flex;align-items:flex-end;gap:4px}
+.jc-note .jc-write textarea{flex:1;min-width:0;min-height:32px;max-height:180px;padding:6px 8px;background:none}
+.jc-note .jc-write textarea:focus-visible{box-shadow:none}
+.jc-note .jc-field{margin:4px 4px 6px}
+.jc-btn.jc-send{width:28px;height:28px;margin:2px;border-radius:50%;background:var(--pickfill);color:#fff!important}
+.jc-btn.jc-send:disabled{background:var(--tint2);color:var(--soft)!important}
 .jc-pop-title{padding:3px 8px 6px!important;font-weight:600}
 .jc-pop-list{max-height:320px;overflow:auto;margin:-3px;padding:3px!important}
 .jc-pop>.jc-field,.jc-pop>.jc-btn{margin:4px}

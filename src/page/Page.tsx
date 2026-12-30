@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { CSSProperties, FocusEvent, KeyboardEvent, MouseEvent } from 'react';
 import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { AddIcon, AlertIcon, ArrowLeftIcon, ChevronSmallDownIcon, CloseIcon, EditIcon, EllipsisIcon, GridIcon, LightningIcon, PassedIcon, PlayIcon, ShareIcon, SidebarAltIcon, StopIcon, TimeIcon, TrashIcon, UndoIcon, WandIcon } from './icons';
-import { approvalStatus, arrange, findGaps, inRows, screenName, undoPatch } from '../journey';
+import { approvalStatus, arrange, findGaps, inRows, resize, screenName, undoPatch } from '../journey';
 import type { Comment, Patch, Size, Story } from '../journey';
 import { PAGE_URL } from '../protocol';
 import { AddScreens } from './AddScreens';
@@ -11,7 +11,7 @@ import { Button, Popover, keyText, keyboard, many, stillTyping, typing, useKeys 
 import { Canvas } from './Canvas';
 import type { CanvasHandle, Pin, Selection } from './Canvas';
 import { Inspector } from './Inspector';
-import { Agents, Approval, Comments, Fix, Panel, isCertain, isReview } from './Panels';
+import { Agents, Approval, Comments, Fix, NewComment, Panel, isCertain, isReview } from './Panels';
 import type { PanelName, Review } from './Panels';
 import { Pointers, useOthers } from './Others';
 import { NotHere, Unsaved, unreadText } from './Notices';
@@ -57,7 +57,8 @@ export function Page() {
   /** The panel for what is chosen. It stands beside the canvas when there is room, and lies over it when somebody asks for it in a narrow window. */
   const [aside, setAside] = useState(() => { try { return localStorage.getItem(ASIDE) !== 'off'; } catch { return true; } }), [wide, setWide] = useState(true), [over, setOver] = useState(false);
   const [keys, setKeys] = useState(false), [hint, setHint] = useState(false), [naming, setNaming] = useState(0);
-  const [pin, setPin] = useState<Pin>();
+  /** The spot for a new comment, and whether it is written right there or in the panel. */
+  const [pin, setPin] = useState<Pin>(), [there, setThere] = useState(false);
   const [activeComment, setActiveComment] = useState<string>();
   const [replacing, setReplacing] = useState<string>();
   const [menu, setMenu] = useState<'journeys' | 'more' | 'new' | 'share' | null>(null);
@@ -181,7 +182,12 @@ export function Page() {
   const drag = useStoryDrag((story, e) => { if (overCanvas(e)) canvas.current?.add(story.id, e); });
   useSidebarDrag(!!journey && !playing && !readOnly, stories, drag.start, (id) => api.selectStory(id));
 
-  const startPin = (p: Pin) => { setPin(p); setActiveComment(undefined); setCommenting(false); setPanel('comments'); };
+  const startPin = (p: Pin) => {
+    // On a phone the keyboard would cover a box beside the pin, so there it is written at the top of the panel, as in Play.
+    const small = playing || body.current!.clientWidth <= 680;
+    setPin(p); setThere(!small); setActiveComment(undefined); setCommenting(false);
+    if (small) setPanel('comments');
+  };
   const pressComment = (id: string) => { setActiveComment(id); setPin(undefined); setPanel('comments'); };
 
   const deleteComment = (c: Comment) => {
@@ -306,7 +312,8 @@ export function Page() {
                     />
                     <Canvas
                       key={slug} ref={canvas} slug={slug!} journey={journey} stories={stories} storiesLoaded={loaded} readOnly={readOnly} selection={selection} tool={tool} hint={hint} activeComment={activeComment} draftPin={pin}
-                      onTool={setTool} onAdd={() => open('add')} onPlay={play} onSelect={setSelection} onEdit={editCanvas} onNudge={(patch) => edit(patch, { join: true })} onPin={startPin} onComment={pressComment} onOpenStory={(id) => api.selectStory(id)} onPickStory={pickStory} onView={setZoom} onPoint={others.point}
+                      onTool={setTool} onAdd={() => open('add')} onPlay={play} onSelect={setSelection} onEdit={editCanvas} onNudge={(patch) => edit(patch, { join: true })} onPin={startPin} onUnpin={() => setPin(undefined)} onComment={pressComment} onOpenStory={(id) => api.selectStory(id)} onPickStory={pickStory} onView={setZoom} onPoint={others.point}
+                      write={pin && there && <NewComment slug={slug!} pin={pin} user={data.user} onName={data.sign} onEdit={(p) => edit(p, { undoable: false })} onPosted={(id) => { setPin(undefined); if (panel === 'comments') setActiveComment(id); start.did('comment'); }} />}
                     >
                       <Pointers others={others} slug={slug!} journey={journey} />
                     </Canvas>
@@ -317,7 +324,7 @@ export function Page() {
                       </div>
                     )}
                     {commenting && <p className="jc-tip">Press the spot you want to comment on <Button onClick={() => setCommenting(false)}>Cancel</Button></p>}
-                    {(tool === 'connect' || hint) && <p className="jc-tip">{tool === 'connect' ? 'Drag from one screen to the next' : 'Drag the blue dot to the next screen'} <Button onClick={() => { setTool('move'); setHint(false); }}>{tool === 'connect' ? 'Cancel' : 'Got it'}</Button></p>}
+                    {(tool === 'connect' || hint) && <p className="jc-tip">{tool === 'connect' ? 'Press a screen, then the next one' : 'Drag the blue dot to the next screen'} <Button onClick={() => { setTool('move'); setHint(false); }}>{tool === 'connect' ? 'Cancel' : 'Got it'}</Button></p>}
                     {start.open && !(inspect && wide) && <div className="jc-corner"><GetStarted start={start} small onStep={takeStep} /></div>}
                     <Help readOnly={readOnly} start={start.open} onStart={start.again} keys={keys} onKeys={setKeys} />
                   </>
@@ -327,7 +334,7 @@ export function Page() {
         {inspect && (
           <Inspector
             journey={journey!} stories={stories} readOnly={readOnly} selection={selection} naming={naming} onClose={wide ? undefined : () => setOver(false)}
-            onEdit={edit} onSize={(size) => { edit({ size }); setTimeout(() => canvas.current?.fit(), 40); }} onAdd={() => open('add')} onShow={(id) => { makeRoom(); canvas.current?.show(id); }}
+            onEdit={edit} onSize={(size) => { edit(resize(journey!, size)); setTimeout(() => canvas.current?.fit(), 40); }} onAdd={() => open('add')} onShow={(id) => { makeRoom(); canvas.current?.show(id); }}
             onLink={(id) => { makeRoom(); canvas.current?.line(id); }} onConnect={(id) => { makeRoom(); canvas.current?.connect(id); }} onPick={pickStory} onOpenStory={(id) => api.selectStory(id)}
             onComment={pressComment} onCommentOn={() => { makeRoom(); setTool('comment'); }} onDuplicate={() => canvas.current?.duplicate()} onRemove={() => canvas.current?.remove()}
           >{start.open && wide && <GetStarted start={start} onStep={takeStep} />}</Inspector>
@@ -338,7 +345,7 @@ export function Page() {
               : !journey ? null
                 : panel === 'add' ? <AddScreens stories={stories} journey={journey} replacing={replacing && journey.screens.some((s) => s.id === replacing) ? screenName(journey.screens.find((s) => s.id === replacing)!, stories) : undefined} onAdd={addStory} onDrag={drag.start} onMissing={() => canvas.current?.addMissing()} />
                   : panel === 'fix' ? <Fix unread={unread} gaps={gaps} journey={journey} stories={stories} readOnly={readOnly} onEdit={edit} onShow={showBehind} onAdded={show} onPickStory={pickStory} />
-                    : panel === 'comments' ? <Comments slug={slug!} journey={journey} stories={stories} user={data.user} onName={data.sign} readOnly={readOnly} active={activeComment} draftPin={pin} onActive={setActiveComment} onEdit={(p) => edit(p, { undoable: false })} onDelete={deleteComment} onPosted={(id) => { setPin(undefined); setActiveComment(id); start.did('comment'); }} onCancel={() => setPin(undefined)} onStart={() => { makeRoom(); setCommenting(true); }} onShow={show} />
+                    : panel === 'comments' ? <Comments slug={slug!} journey={journey} stories={stories} user={data.user} onName={data.sign} readOnly={readOnly} active={activeComment} draftPin={there ? undefined : pin} onActive={setActiveComment} onEdit={(p) => edit(p, { undoable: false })} onDelete={deleteComment} onPosted={(id) => { setPin(undefined); setActiveComment(id); start.did('comment'); }} onCancel={() => setPin(undefined)} onStart={() => { makeRoom(); setCommenting(true); }} onShow={show} />
                       : <Approval unread={unread} journey={journey} stories={stories} prints={data.prints} gaps={gaps} user={data.user} onName={data.sign} readOnly={readOnly} onApprove={() => data.approve(slug!, data.user).then(() => setToast({ text: `Approved. Commit ${slug}.journey.json to share it.` }))} onWithdraw={(by) => { void data.withdraw(slug!, by).catch(() => {}); }} onShow={showBehind} />}
           </Panel>
         )}

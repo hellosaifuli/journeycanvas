@@ -59,7 +59,7 @@ export function rounded(points: Point[], radius = 16): string {
   return `${d}L${end.x} ${end.y}`;
 }
 
-export interface Route { link: Link; d: string; end: Point; down: boolean; label: Point; room: number }
+export interface Route { link: Link; d: string; end: Point; /** Which way the tip points: 0 to the right, 90 down, -90 up. */ turn: 0 | 90 | -90; label: Point; room: number }
 
 /** How far to zoom in on a card before its screen has its real size. */
 export const realZoom = (size: Size) => SIZES[size].width / SIZES[size].card.width;
@@ -72,38 +72,76 @@ export const NAME = 30;
 /** The same room when names are drawn bigger or smaller than the cards, as in the stylesheet. */
 export const nameRoom = (k: number) => 4 + Math.ceil((26 * Math.max(Math.min(1, 1 / k), Math.min(4, 0.95 / k))) / 2) * 2;
 
-function route(a: Box, b: Box, shift: number, name: number): Omit<Route, 'link'> {
-  const from = { x: a.x + a.width, y: a.y + a.height / 2 };
-  const to = { x: b.x, y: b.y + b.height / 2 + shift };
-  const gap = to.x - from.x;
-  if (gap >= 44) {
-    const turn = from.x + Math.min(34, gap / 2);
+/** How a line runs: on to the right, down or up to a screen in another row, or back to one beside it that leaves no room to go on. */
+const wayOf = (a: Box, b: Box) => (b.x - a.x - a.width >= 44 ? 'on' : b.y - a.y - a.height > 14 ? 'down' : a.y - b.y - b.height > 14 ? 'up' : 'back');
+
+/** `shift` keeps the lines that come in on the same side apart, and `aside` keeps the ones that come in at the bottom beside the ones that leave there. */
+function route(a: Box, b: Box, shift: number, name: number, aside: number): Omit<Route, 'link'> {
+  const from = { x: a.x + a.width, y: a.y + a.height / 2 }, way = wayOf(a, b);
+  if (way === 'on') {
+    const to = { x: b.x, y: b.y + b.height / 2 + shift }, turn = from.x + Math.min(34, (to.x - from.x) / 2);
     const straight = Math.abs(from.y - to.y) < 1;
     const left = straight ? from.x : turn;
-    return { d: rounded([from, { x: turn, y: from.y }, { x: turn, y: to.y }, to]), end: to, down: false, label: { x: (left + to.x) / 2, y: to.y }, room: to.x - left - 24 };
+    return { d: rounded([from, { x: turn, y: from.y }, { x: turn, y: to.y }, to]), end: to, turn: 0, label: { x: (left + to.x) / 2, y: to.y }, room: to.x - left - 24 };
   }
-  // The next screen sits right below: go straight down into it.
-  const bottom = a.y + a.height, top = Math.max(b.y - name, bottom + 14), over = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
-  if (b.y - NAME - bottom > 24 && over > 30) {
-    const x = a.x + a.width / 2, x2 = b.x + b.width / 2, y = (bottom + top) / 2;
-    return { d: rounded([{ x, y: bottom }, { x, y }, { x: x2, y }, { x: x2, y: top }]), end: { x: x2, y: top }, down: true, label: { x: x2, y }, room: 160 };
+  // The others go through the room between the rows and come in at the top or the bottom, so they never run behind the screen they lead to.
+  const bottom = a.y + a.height, center = a.x + a.width / 2, middle = b.x + b.width / 2;
+  if (way === 'down') {
+    const top = Math.max(b.y - name, bottom + 14), y = (bottom + top) / 2 + (Math.sign(center - middle) * shift * Math.min(14, top - bottom)) / 80;
+    // A small step sideways would look like a mistake.
+    const x2 = middle + shift, x = Math.abs(center - x2) < 30 ? x2 : center;
+    return { d: rounded([{ x, y: bottom }, { x, y }, { x: x2, y }, { x: x2, y: top }]), end: { x: x2, y: top }, turn: 90, label: { x: (x + x2) / 2, y }, room: 160 };
   }
-  // Going back: loop under both cards.
-  const under = Math.max(a.y + a.height, b.y + b.height) + 34 + Math.abs(shift);
-  const points = [from, { x: from.x + 26, y: from.y }, { x: from.x + 26, y: under }, { x: to.x - 26, y: under }, { x: to.x - 26, y: to.y }, to];
-  return { d: rounded(points), end: to, down: false, label: { x: (from.x + to.x) / 2, y: under }, room: 200 };
+  const end = { x: middle + shift + aside, y: b.y + b.height };
+  if (way === 'up') {
+    const x = from.x + 26, y = end.y + Math.max((a.y - name - end.y) / 2, Math.min(20, (a.y - end.y) / 2)) - shift / 5;
+    return { d: rounded([from, { x, y: from.y }, { x, y }, { x: end.x, y }, end]), end, turn: -90, label: { x: (x + end.x) / 2, y }, room: 160 };
+  }
+  const under = Math.max(bottom, end.y) + Math.max(14, 34 - shift / 2);
+  return { d: rounded([{ x: center, y: bottom }, { x: center, y: under }, { x: end.x, y: under }, end]), end, turn: -90, label: { x: (center + end.x) / 2, y: under }, room: 200 };
 }
 
 export function routes(j: Journey, name = NAME): Route[] {
-  const boxes = new Map(j.screens.map((s) => [s.id, boxOf(j, s)]));
-  const into = new Map<string, Link[]>();
-  for (const l of j.links) into.set(l.to, [...(into.get(l.to) ?? []), l]);
-  // Lines into the same screen arrive side by side, ordered by where they come from, so they never cover each other.
-  for (const list of into.values()) list.sort((a, b) => boxes.get(a.from)!.y - boxes.get(b.from)!.y || boxes.get(a.from)!.x - boxes.get(b.from)!.x);
+  const boxes = new Map(j.screens.map((s) => [s.id, boxOf(j, s)])), box = (id: string) => boxes.get(id)!;
+  const way = new Map(j.links.map((l) => [l, wayOf(box(l.from), box(l.to))])), into = new Map<string, Link[]>(), side = (l: Link) => `${l.to} ${{ on: 'left', down: 'top', up: 'bottom', back: 'bottom' }[way.get(l)!]}`;
+  for (const l of j.links) into.set(side(l), [...(into.get(side(l)) ?? []), l]);
+  // Lines that come in on the same side of a screen arrive side by side, ordered by where they come from, so they never cover each other. Of the ones that go back, the longest is the outer one.
+  const place = (l: Link) => { const { x, y } = box(l.from), w = way.get(l); return w === 'on' ? [y, x] : w === 'back' ? [1e9 - x, y] : [x, y]; };
+  for (const list of into.values()) list.sort((l, m) => { const a = place(l), b = place(m); return a[0] - b[0] || a[1] - b[1]; });
+  const leaves = new Set(j.links.filter((l) => /down|back/.test(way.get(l)!)).map((l) => l.from));
   return j.links.map((link) => {
-    const list = into.get(link.to)!;
-    return { link, ...route(boxes.get(link.from)!, boxes.get(link.to)!, (list.indexOf(link) - (list.length - 1) / 2) * 34, name) };
+    const list = into.get(side(link))!;
+    return { link, ...route(box(link.from), box(link.to), (list.indexOf(link) - (list.length - 1) / 2) * 34, name, leaves.has(link.to) ? (list.length + 1) * 17 : 0) };
   });
+}
+
+/**
+ * Where a new screen goes when the line from another one is let go on the empty canvas: with the side where the line comes in at the pointer, or as near
+ * to that as leaves room for the line and its label, for the other screens, and for every name. Without a line its left side is at the pointer.
+ */
+export function dropSpot(j: Journey, at: Point, from?: Screen, name = NAME): Point {
+  const card = SIZES[j.size].card, a = from && boxOf(j, from), room = Math.max(name, NAME);
+  const right = !a || at.x > a.x + a.width + 90, beside = !!a && at.y >= a.y && at.y <= a.y + a.height;
+  const x = right || (beside && at.x > a.x + a.width / 2) ? at.x : beside ? at.x - card.width : at.x - card.width / 2;
+  const y = right || beside ? at.y - card.height / 2 : at.y > a!.y ? at.y + room : at.y - card.height;
+  // Around every screen there is a place where the corner of the new one can't be.
+  const taken = j.screens.map((s) => {
+    const b = boxOf(j, s), its = s.id === from?.id, over = room + (its ? 60 : 14);
+    return { left: b.x - card.width - (its ? 60 : 20), right: b.x + b.width + (its ? 90 : 20), top: b.y - card.height - over, bottom: b.y + b.height + over };
+  });
+  const free = (x: number, y: number) => !taken.some((t) => x > t.left && x < t.right && y > t.top && y < t.bottom);
+  let spot = { x, y }, near = free(x, y) ? 0 : Infinity;
+  for (const px of [x, ...taken.flatMap((t) => [t.left, t.right])]) for (const py of [y, ...taken.flatMap((t) => [t.top, t.bottom])]) {
+    const far = Math.hypot(px - x, py - y);
+    if (far < near && free(px, py)) { spot = { x: px, y: py }; near = far; }
+  }
+  return { x: Math.round(spot.x), y: Math.round(spot.y) };
+}
+
+/** How far some cards have to go down so that no name lies on the screen above it. What was put on another screen on purpose stays there, and so does what has no room below it. */
+export function forNames(boxes: Box[], others: Box[], name = NAME): number {
+  const above = boxes.flatMap((b) => others.filter((o) => !touching(b, o) && touching({ ...b, y: b.y - name, height: name }, o)).map((o) => o.y + o.height + name - b.y)), by = Math.ceil(Math.max(0, ...above));
+  return boxes.some((b) => others.some((o) => !touching(b, o) && touching({ ...b, y: b.y + by }, o))) ? 0 : by;
 }
 
 /** The view that shows every card, or just the given ones. */
