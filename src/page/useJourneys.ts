@@ -5,6 +5,7 @@ import { applyPatch, isEmptyPatch, newId, replay, stepOf } from '../journey';
 import type { Journey, Patch, Prints, Size, Step, Stories } from '../journey';
 import { EVENT, STATIC_FILE } from '../protocol';
 import type { JourneyMessage, Snapshot } from '../protocol';
+import { overlay, save, sendAgain, unsaved, watch } from './unsaved';
 import { LOCAL } from './where';
 
 /** A built Storybook has no dev server behind it, so journeys can be viewed and played but not changed. */
@@ -14,6 +15,9 @@ type Answer = { slug: string; journey: Journey | null; online?: string; project?
 type Asked = { done: (a: Answer) => void; failed: (message: string) => void; quiet?: boolean };
 
 const NAME = 'journey-canvas/name';
+/** What the page knew. Once Storybook has stopped, nobody can tell it again. */
+let last: Snapshot | undefined;
+const STOPPED = 'Storybook has stopped. Start it again, then reload this page.';
 
 /** Storybook 10 turns date text into Date objects on the way here. This turns them back. */
 const plain = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -24,11 +28,12 @@ let past: Record<string, Past> = {};
 export const forgetSteps = () => { past = {}; };
 
 export function useJourneys(onError: (message: string) => void) {
-  const [snap, setSnap] = useState<Snapshot>();
+  const [snap, setSnap] = useState(() => (unsaved().open ? undefined : last));
+  useEffect(() => { last = snap ?? last; }, [snap]);
   const [problem, setProblem] = useState<string>();
   const [name, setName] = useState(() => { try { return (!LOCAL && localStorage.getItem(NAME)) || ''; } catch { return ''; } });
   /** Edits that the server hasn't confirmed. They are shown at once and laid over whatever it sends. */
-  const [waiting, setWaiting] = useState<{ ask: string; slug: string; patch: Patch }[]>([]);
+  const [waiting, setWaiting] = useState(unsaved), [slow, setSlow] = useState(false);
   const [steps, setSteps] = useState(past);
   const remember = useCallback((slug: string, mine: Past) => setSteps((past = { ...past, [slug]: mine })), []);
   const asked = useRef(new Map<string, Asked>());
@@ -42,17 +47,21 @@ export function useJourneys(onError: (message: string) => void) {
         .then(setSnap, () => setProblem('This Storybook was built without its journeys. Build it again with the Journey Canvas addon switched on.'));
       return;
     }
-    const channel = addons.getChannel();
+    const channel = addons.getChannel(), unwatch = watch(setWaiting, (message) => say.current(message));
     const settle = (ask?: string) => {
       if (!ask) return undefined;
-      setWaiting((w) => (w.some((p) => p.ask === ask) ? w.filter((p) => p.ask !== ask) : w));
       const who = asked.current.get(ask);
       asked.current.delete(ask);
       return who;
     };
-    const onState = (s: Snapshot) => { setSnap(plain(s)); setProblem(undefined); };
+    const again = (journeys: Record<string, Journey>, broken: Record<string, string>, only?: string) => {
+      const lost = sendAgain(journeys, broken, only);
+      if (lost) say.current(`${lost === 1 ? 'One change' : `${lost} changes`} from before couldn’t be saved, because ${lost === 1 ? 'its screen is' : 'their screens are'} gone.`);
+    };
+    const onState = (raw: Snapshot) => { const s = plain(raw); setSnap(s); setProblem(undefined); again(s.journeys, s.broken); };
     const onJourney = (raw: JourneyMessage) => {
       const m = plain(raw);
+      if (m.journey) again({ [m.slug]: m.journey }, {}, m.slug);
       setSnap((s) => {
         if (!s) return s;
         const journeys = { ...s.journeys }, broken = { ...s.broken };
@@ -87,16 +96,18 @@ export function useJourneys(onError: (message: string) => void) {
     channel.emit(EVENT.LOAD);
     // The dev server can still be starting, so ask again a few times before giving up.
     let tries = 0;
-    const again = setInterval(() => {
+    const knock = setInterval(() => {
       setSnap((s) => {
-        if (s || ++tries > 12) clearInterval(again);
+        if (s || ++tries > 12) clearInterval(knock);
+        else if (!unsaved().open) setProblem(STOPPED);
         else if (tries === 12) setProblem('The addon’s dev server part isn’t answering. Stop Storybook and start it again.');
         else channel.emit(EVENT.LOAD);
         return s;
       });
     }, 1500);
     return () => {
-      clearInterval(again);
+      clearInterval(knock);
+      unwatch();
       channel.off(EVENT.STATE, onState);
       channel.off(EVENT.JOURNEY, onJourney);
       channel.off(EVENT.PRINTS, onPrints);
@@ -107,33 +118,24 @@ export function useJourneys(onError: (message: string) => void) {
   }, []);
 
   // Edits show at once, so say it when they don't reach the disk.
-  const stuck = waiting.length > 0;
+  const stuck = waiting.edits.length > 0;
   useEffect(() => {
-    if (!stuck) return;
-    const t = setTimeout(() => say.current('Your last changes aren’t saved. Check that Storybook is still running in the terminal.'), 8000);
+    if (!stuck) return setSlow(false);
+    const t = setTimeout(() => setSlow(true), 5000);
     return () => clearTimeout(t);
   }, [stuck]);
+  useEffect(() => { if (!waiting.open) for (const [id, who] of asked.current) { asked.current.delete(id); if (!who.quiet) say.current(STOPPED); who.failed(STOPPED); } }, [waiting.open]);
 
   const ask = useCallback((event: string, payload: object, quiet = false) => new Promise<Answer>((done, failed) => {
+    if (!unsaved().open) { if (!quiet) say.current(STOPPED); return failed(STOPPED); }
     const id = newId() + newId();
     asked.current.set(id, { done, failed, quiet });
     addons.getChannel().emit(event, { ask: id, ...payload });
   }), []);
 
-  const journeys = useMemo(() => {
-    if (!snap || !waiting.length) return snap?.journeys ?? {};
-    const all = { ...snap.journeys };
-    for (const { slug, patch } of waiting) if (all[slug]) try { all[slug] = applyPatch(all[slug], patch); } catch { /* the server will answer with the reason */ }
-    return all;
-  }, [snap, waiting]);
+  const journeys = useMemo(() => overlay(snap?.journeys ?? {}, waiting), [snap, waiting]);
   const latest = useRef(journeys);
   latest.current = journeys;
-
-  const send = useCallback((slug: string, patch: Patch) => {
-    const id = newId() + newId();
-    setWaiting((w) => [...w, { ask: id, slug, patch }]);
-    addons.getChannel().emit(EVENT.PATCH, { ask: id, slug, patch });
-  }, []);
 
   /** Changes a journey now, tells the server, and remembers how to undo it. */
   const edit = useCallback((slug: string, patch: Patch, { undoable = true } = {}) => {
@@ -142,9 +144,9 @@ export function useJourneys(onError: (message: string) => void) {
     const step = stepOf(before, patch);
     if (isEmptyPatch(step.was)) return;
     latest.current = { ...latest.current, [slug]: applyPatch(before, patch) };
-    send(slug, patch);
+    save(slug, step, patch);
     if (undoable) remember(slug, { back: [...(past[slug]?.back ?? []).slice(-99), step], forward: [] });
-  }, [send]);
+  }, []);
 
   /** Goes one step back or forward, past the steps that have nothing left to change. Says which screens stay, or that nothing could be done. */
   const travel = useCallback((slug: string, way: 'back' | 'forward'): { kept: string[]; stuck: boolean } | undefined => {
@@ -154,13 +156,16 @@ export function useJourneys(onError: (message: string) => void) {
       remember(slug, way === 'back' ? { back: rest, forward: [...mine.forward, step] } : { back: [...mine.back, step], forward: rest });
       const stuck = isEmptyPatch(patch);
       if (stuck && !lost && !kept.length) continue;
-      if (!stuck) { latest.current = { ...latest.current, [slug]: applyPatch(before, patch) }; send(slug, patch); }
+      if (!stuck) { latest.current = { ...latest.current, [slug]: applyPatch(before, patch) }; save(slug, stepOf(before, patch), patch); }
       return { kept, stuck };
     }
-  }, [send]);
+  }, []);
 
   return {
-    ready: !!snap, problem, readOnly: BUILT, journeys, broken: snap?.broken ?? {}, prints: snap?.prints ?? {}, user: name || (LOCAL ? snap?.user ?? '' : ''), online: snap?.online, project: snap?.project,
+    ready: !!snap, problem,
+    /** Why the last edits aren't saved yet, once that takes longer than it should. */
+    unsaved: !stuck ? undefined : !waiting.open ? (waiting.back ? 'back' as const : 'stopped' as const) : slow ? 'slow' as const : undefined,
+    readOnly: BUILT, journeys, broken: snap?.broken ?? {}, prints: snap?.prints ?? {}, user: name || (LOCAL ? snap?.user ?? '' : ''), online: snap?.online, project: snap?.project,
     edit,
     /** For a colleague who opens this Storybook over the network: the git name on this computer isn't theirs. */
     sign: (text: string) => { const n = text.trim().slice(0, 120); setName(n); try { localStorage.setItem(NAME, n); } catch { /* private window */ } },

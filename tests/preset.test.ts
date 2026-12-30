@@ -118,6 +118,16 @@ describe('messages', () => {
     await (await start()).ask(EVENT.PATCH, { slug: 'order', patch: { comments: { c: comment } } });
     expect(loadJourney(dir, 'order').comments[0]).toMatchObject({ at, done: { at }, replies: [{ at }] });
   });
+  it('saves an edit that is sent twice only once, because a reloaded page sends it again', async () => {
+    createJourney(dir, 'Order', 'phone');
+    const page = await start(), send = () => page.channel.emit(EVENT.PATCH, { ask: 'one', slug: 'order', patch: { name: 'Mine' } });
+    send();
+    await page.ask(EVENT.PATCH, { slug: 'order', patch: { name: 'Theirs' } });
+    send();
+    await sleep(20);
+    expect(page.journeys().map((m) => [m.ask, m.journey?.name])).toEqual([['one', 'Mine'], ['ask-0', 'Theirs'], ['one', 'Theirs']]);
+  });
+
   it('explains what went wrong, with the id of the question', async () => {
     put('.storybook/journeys/bad.journey.json', '{');
     const page = await start();

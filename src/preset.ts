@@ -12,7 +12,7 @@ import { isSlug, makeApproval, printJourney } from './journey';
 import type { Journey, Patch, Prints, Size, Stories } from './journey';
 import { ADDON, AGENT_NOTES, EVENT, SERVER_NOTE, STATIC_FILE } from './protocol';
 import type { JourneyMessage, Pointer, Snapshot } from './protocol';
-import { changeJourney, createJourney, ensureProject, journeysDir, listJourneys, patchJourney, readAgentNotes, readOnline, readProject, readServerNote, removeJourney, removeServerNote, restoreJourney, trace, writeOnline, writeServerNote } from './store';
+import { changeJourney, createJourney, ensureProject, journeysDir, listJourneys, loadJourney, patchJourney, readAgentNotes, readOnline, readProject, readServerNote, removeJourney, removeServerNote, restoreJourney, trace, writeOnline, writeServerNote } from './store';
 
 interface Channel {
   on(event: string, listener: (message?: any) => void): unknown;
@@ -225,8 +225,12 @@ function serve(channel: Channel, options: Options) {
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
     if (typeof p?.id === 'string') channel.emit(EVENT.POINTERS, { id: p.id.slice(0, 40), name: cleanName(p.name), slug: isSlug(p.slug) ? p.slug : undefined, at: p.at && { x: num(p.at.x), y: num(p.at.y) }, hello: p.hello === true, gone: p.gone === true } satisfies Pointer);
   });
+  /** A page that was reloaded before its answer came sends the edit once more. */
+  const saved = new Set<string>();
   on(EVENT.PATCH, ({ ask, slug, patch }) => {
-    tell(slug, patchJourney(dir, slug, patch), ask);
+    tell(slug, ask && saved.has(ask) ? loadJourney(dir, slug) : patchJourney(dir, slug, patch), ask);
+    if (ask) saved.add(ask);
+    if (saved.size > 1000) saved.delete(saved.values().next().value!);
     if (patch.screens) checkCode();
   });
   on(EVENT.CREATE, ({ ask, name, size }) => {

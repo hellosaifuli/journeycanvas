@@ -13,6 +13,7 @@ import type { CanvasHandle, Pin, Selection } from './Canvas';
 import { Agents, Approval, Comments, Fix, Panel, isReview } from './Panels';
 import type { PanelName, Review } from './Panels';
 import { Pointers, useOthers } from './Others';
+import { Unsaved } from './Notices';
 import { Play } from './Play';
 import { Share } from './Share';
 import { lastStory } from './entry';
@@ -156,6 +157,7 @@ export function Page() {
           </button>
         ) : <b className="jc-title">Journeys</b>}
         {journey && !readOnly && <Button icon={<EllipsisIcon size={13} />} aria-label="More for this journey" title="Name, size, tidy up and AI agents" aria-haspopup="dialog" aria-expanded={menu === 'more'} onClick={openMenu('more')} />}
+        <Unsaved why={data.unsaved} />
         {readOnly && <span className="jc-tag" title="This Storybook is built. Open Storybook on your computer to make changes.">View only</span>}
       </div>
       {journey && (

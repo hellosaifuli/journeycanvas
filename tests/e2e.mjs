@@ -36,7 +36,7 @@ const expect = async (name, test, ms) => check(name, await soon(test, ms));
 /* ---------- Storybook ---------- */
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
-let stop;
+let stop, run;
 if (built) {
   const root = join(app, 'storybook-static');
   if (!existsSync(root)) throw new Error(`Build it first: npm --prefix ${app} run build-storybook`);
@@ -46,10 +46,14 @@ if (built) {
   }).listen(port);
   stop = () => server.close();
 } else {
-  const sb = spawn('npx', ['storybook', 'dev', '-p', String(port), '--ci', '--no-open', '--exact-port'], { cwd: app, detached: true, stdio: 'ignore' });
-  stop = () => { try { process.kill(-sb.pid); } catch { /* already gone */ } };
+  run = () => {
+    const sb = spawn('npx', ['storybook', 'dev', '-p', String(port), '--ci', '--no-open', '--exact-port'], { cwd: app, detached: true, stdio: 'ignore' });
+    stop = () => { try { process.kill(-sb.pid); } catch { /* already gone */ } };
+  };
+  run();
 }
-if (!await soon(async () => (await fetch(`${base}/index.json`)).ok, 60_000)) { stop(); throw new Error('Storybook did not start.'); }
+const up = () => soon(async () => (await fetch(`${base}/index.json`)).status < 600, 60_000);
+if (!await up()) { stop(); throw new Error('Storybook did not start.'); }
 
 /* ---------- The browser ---------- */
 
@@ -522,6 +526,41 @@ const keeping = async () => {
   await expect('undo is still there after that', () => button('Undo').getAttribute('aria-disabled').then((off) => off === 'false'));
   await press('Undo');
   await expect('and works', () => at('cart').y === 0);
+
+  console.log('Storybook stops');
+  const calm = errors.length, asks = [], ask = (d) => { asks.push(d.type()); void d.dismiss(); }, warning = page.locator('.jc-unsaved b');
+  start();
+  await go();
+  page.on('dialog', ask);
+  stop();
+  await soon(async () => !await fetch(base).then(() => true, () => false));
+  await page.waitForTimeout(500);
+  check('nothing is said while there is nothing to save', !await warning.count());
+  await page.locator('[data-screen=plan]').focus();
+  await page.keyboard.press('ArrowDown');
+  await page.locator('[data-screen=cart]').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect('a change made now shows, with a short warning', async () => await warning.innerText() === 'Not saved yet' && await page.locator('.jc-unsaved small').innerText() === 'Storybook has stopped');
+  check('and isn’t in the file', at('plan').y === 0);
+  await shot('11-not-saved');
+  await page.locator('.jc-bar').getByRole('button', { name: 'Open story' }).click();
+  await press('Journeys');
+  await expect('it is still there after looking at a story', async () => await warning.count() === 1 && (await middle('[data-screen=plan] .jc-name')).y > (await middle('[data-screen=cart] .jc-name')).y + 5);
+  await page.close({ runBeforeUnload: true });
+  await expect('closing the tab asks first', () => asks.length === 1);
+  write((j) => { j.screens = j.screens.filter((s) => s.id !== 'cart'); j.links = []; j.screens[0].note = 'Written meanwhile'; });
+  run();
+  await up();
+  // Storybook 11 reloads the page by itself, Storybook 10 leaves that to the person.
+  await expect('it is saved once Storybook runs again and the page was reloaded', async () => { const reload = button('Reload to save'); if (await reload.count()) await reload.click({ timeout: 500 }); return at('plan').y === 10; }, 30_000);
+  check('the reload didn’t ask', asks.length === 1);
+  check('next to what a teammate wrote meanwhile', at('plan').note === 'Written meanwhile');
+  await expect('a change to a screen that is gone is dropped, and it says so', () => toast('couldn’t be saved'));
+  check('without bringing the screen back', journey(mine).screens.length === 1);
+  await expect('the warning goes', async () => !await warning.count());
+  check('and nothing is left to send', await page.evaluate(() => Object.keys(sessionStorage).every((k) => !k.includes('unsaved'))));
+  page.off('dialog', ask);
+  errors.splice(calm); // A page without its server says so in the console.
 };
 
 const viewOnly = async () => {
