@@ -50,11 +50,13 @@ main:first-child:has(>.jc){grid-area:1/1/-1/-1}
 .jc-switch svg{flex:none;opacity:.6}
 .jc-switch:hover,.jc-switch[aria-expanded=true]{background:var(--tint)}
 .jc-title{padding:0 9px;font-size:14px}
-.jc-unsaved,.jc-unsaved span{display:flex;align-items:center;gap:7px;min-width:0;white-space:nowrap}
-.jc-unsaved span{margin-left:8px;color:var(--warn)}
-.jc-unsaved svg{flex:none}
+.jc-unsaved,.jc-unsaved>span{display:flex;align-items:center;gap:7px;min-width:0;white-space:nowrap}
+.jc-unsaved>span{margin-left:8px;color:var(--warn)}
+.jc-unsaved svg,.jc-unsaved button{flex:none}
 .jc-unsaved small{overflow:hidden;color:var(--soft);font-size:12px;text-overflow:ellipsis}
-@container (max-width:680px){.jc-unsaved small{display:none}}
+.jc-unsaved i{font-style:normal}
+@container (max-width:680px){.jc-unsaved,.jc-unsaved>span{flex:none}.jc-unsaved small,.jc-unsaved>span:not(:last-child) b{display:none}}
+@container (max-width:440px){.jc-unsaved i,.jc-unsaved>span:not(:last-child){display:none}.jc-unsaved b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 @container (max-width:520px){.jc-top :is(.jc-btn-play,.jc-share-open) .jc-btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-top .jc-share-open{width:30px;padding:0}.jc-share-open svg{display:block}.jc-top .jc-btn-play{margin-left:2px;padding:0 10px}.jc-top-side,.jc-top-side:last-child{gap:0}}
 @container (max-width:400px){.jc-review[data-status=old] svg{display:none}}
 

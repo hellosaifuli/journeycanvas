@@ -10,7 +10,7 @@ const WHY = { stopped: 'Storybook has stopped', slow: 'Storybook isn’t answeri
 export const Unsaved = ({ why }: { why: Journeys['unsaved'] }) => (
   <div className="jc-unsaved" role="status">
     {why && <span title="Your changes stay in this tab, and are saved when Storybook runs again."><AlertIcon size={12} /><b>Not saved yet</b><small>{WHY[why]}</small></span>}
-    {why === 'back' && <Button kind="line" onClick={() => location.reload()}>Reload to save</Button>}
+    {why === 'back' && <Button kind="line" aria-label="Reload to save" title="Reload to save" onClick={() => location.reload()}>Reload<i> to save</i></Button>}
   </div>
 );
 
