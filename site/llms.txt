@@ -1,0 +1,23 @@
+# Journey Canvas for Storybook
+
+> A free, MIT licensed Storybook addon for prototyping with your own design system. It connects your coded screens into user journeys, so you can play the path, spot what's missing and approve the journey.
+
+- Package: `storybook-addon-journey-canvas`
+- Install: `npx storybook add storybook-addon-journey-canvas`
+- Needs: React, Storybook 10.6 or 11, and Node 20.19 or later. Tested with Vite.
+- Works best when Storybook has stories for whole screens, not only small parts.
+- Ready today: canvas, play, missing screens and states, comments, approval, sharing a link to your own online Storybook, and AI agents over MCP.
+- Planned, not available yet: review links for clients and a paid Team plan.
+- AI agents have no tool for approving. People approve.
+- It is not Adobe's "Journey canvas" in Customer Journey Analytics.
+
+## Docs
+
+- [README](https://raw.githubusercontent.com/hellosaifuli/journeycanvas/main/README.md): install, first journey, keyboard shortcuts, sharing and limits
+- [Connect an AI agent](https://raw.githubusercontent.com/hellosaifuli/journeycanvas/main/docs/agents.md): MCP setup for each app
+
+## Links
+
+- [Website and live demo](https://journeycanvas.hellosaiful.com/)
+- [npm](https://www.npmjs.com/package/storybook-addon-journey-canvas)
+- [Source code](https://github.com/hellosaifuli/journeycanvas)
