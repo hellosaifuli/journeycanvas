@@ -1,5 +1,20 @@
 # Changes
 
+## 0.3.2
+
+- Journeys and Play show up in a window as narrow as a phone. In Storybook 10 the page was blank there.
+- Undo takes back only your own change. A note, comment or line that a teammate added since stays. Undo also still works after you opened a story and came back.
+- Changes you make while Storybook is stopped are kept and saved when it runs again.
+- Screens follow the theme, language and other settings that you choose in Storybook's toolbar, and a copied link carries them.
+- A comment stays on what it is about when the page is scrolled. Half-written comments and replies are kept, line breaks show, and web addresses can be pressed.
+- An approval also notices the size of the screens and the styles for all stories in `.storybook/preview`. Approvals from before this version still hold.
+- When a story file has an error, Missing and Approval say that they can't be checked and which file it is.
+- A link to a journey that isn't there says so instead of opening another one.
+- When you connect two screens, the buttons in a drawer, dialog or table are offered too.
+- A story that focuses itself no longer takes the keyboard away from you.
+- Play: the name of the current screen always shows, you can press an earlier one, and it asks which way when one button leads to two screens. The keys also work after you pressed something on the screen.
+- What's missing suggests the story for the right screen size, and knows more names for loading, empty and error states.
+
 ## 0.3.1
 
 - A simpler toolbar: Review, Share and Play. What's missing, comments and approval are tabs in one panel.
