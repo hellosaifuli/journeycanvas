@@ -5,6 +5,7 @@ import { ArrowLeftIcon, CloseIcon, CommentIcon } from './icons';
 import { SIZES, exitsOf, screenName, sizeOf, startOf } from '../journey';
 import type { Journey, Link, Stories } from '../journey';
 import { Button, typing, useKeys } from './bits';
+import { calm } from './calm';
 import { colorsOf } from './look';
 import { cleanText, storyUrl, tappable, textOf } from './Live';
 import type { Pin } from './Canvas';
@@ -87,6 +88,8 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
   const scale = Math.min(1, room.width / size.width || 1, room.height / size.height || 1);
   const src = useMemo(() => (screen?.story ? storyUrl(screen.story) : ''), [screen?.story]);
   const gone = !!screen?.story && !stories[screen.story];
+  // A screen that focuses itself when it opens doesn't take the keys away. Somebody who presses in it does get the keyboard there.
+  useEffect(() => (frame.current ? calm(frame.current, () => {}) : undefined), [screen?.id, gone]);
 
   const key = (e: KeyboardEvent) => {
     if (typing(e)) return;

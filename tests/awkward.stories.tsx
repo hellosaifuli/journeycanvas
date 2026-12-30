@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { userEvent, within } from 'storybook/test';
 
 export default { title: 'Awkward' };
 
@@ -26,6 +27,22 @@ export const FocusAtOnce = () => <Grabby after={0} />;
 export const FocusSoon = () => <Grabby after={300} />;
 export const FocusLate = () => <Grabby after={1200} />;
 export const FocusAgain = () => <Grabby after={50} every={120} />;
+/** The browser itself focuses what is in a dialog. */
+export const FocusDialog = () => {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const t = setTimeout(() => box.current?.showModal(), 600); return () => clearTimeout(t); }, []);
+  return <Page title="Search"><dialog ref={box}><input aria-label="Snack" /></dialog></Page>;
+};
+/** Fills itself in, so its picture needs a story that can type. */
+export const TypedIn = {
+  render: () => { const [left, setLeft] = useState(false); return <Page title="Pay"><input aria-label="Card" onBlur={() => setLeft(true)} /><input aria-label="Name" /><p>{left ? 'Card left' : ''}</p></Page>; },
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const user = userEvent.setup({ delay: 25 }), on = within(canvasElement);
+    await user.type(on.getByLabelText('Card'), '4242 4242 4242');
+    await user.tab();
+    await user.keyboard('Sam Baker');
+  },
+};
 
 /** The page itself scrolls. */
 export const LongPage = () => <Page title="Orders">{rows(40)}</Page>;

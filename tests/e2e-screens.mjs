@@ -35,7 +35,7 @@ const START = {
   version: 1, name: 'Late snack', size: 'phone',
   screens: [
     at('orders', 'long-page', 0), at('inner', 'long-list', 350), at('table', 'wide-table', 700), at('cart', 'open-drawer', 1050), at('login', 'two-ways', 1400), at('done', 'plain', 1750),
-    at('zero', 'focus-at-once', 0, 550), at('soon', 'focus-soon', 350, 550), at('late', 'focus-late', 700, 550), at('always', 'focus-again', 1050, 550),
+    at('zero', 'focus-at-once', 0, 550), at('soon', 'focus-soon', 350, 550), at('late', 'focus-late', 700, 550), at('always', 'focus-again', 1050, 550), at('dialog', 'focus-dialog', 1400, 550), at('typed', 'typed-in', 1750, 550),
   ],
   links: [
     link('orders', 'inner', 'Order 3'), link('inner', 'table', 'Order 12'), link('table', 'cart', 'Order 1043'), link('cart', 'login', 'Pay now'), link('login', 'done', 'Sign in'), { ...link('login', 'orders', 'Sign in') },
@@ -101,6 +101,67 @@ const parts = {
       if (name === 'Review') await page.getByRole('button', { name: 'Close review' }).click();
       if (close) await page.keyboard.press(close);
     }
+    await page.context().close();
+  },
+
+  async focus() {
+    if (built) return;
+    console.log('Stories that focus themselves');
+    const text = 'the quick brown fox jumps over the lazy dog, twice. ', inside = (page, id, act) => page.locator(`[data-screen=${id}] iframe`).evaluate(act);
+    let page = await open('/journeys/late-snack');
+    await page.locator('.jc-canvas').waitFor();
+    for (let i = 0; i < 50; i++) { await page.keyboard.press('='); await page.waitForTimeout(60); }
+    check('the keys stay on the canvas while the cards load', await page.locator('.jc-tools output').innerText() === '200%');
+    await page.keyboard.press('0');
+    await page.keyboard.press('c');
+    await expect('also at the end', () => page.locator('.jc-tip').count());
+    await expect('a story that types still fills itself in', () => inside(page, 'typed', (f) => [...f.contentDocument.querySelectorAll('input')].map((i) => i.value).join() === '4242 4242 4242,Sam Baker' && f.contentDocument.body.innerText.includes('Card left')));
+    await page.context().close();
+
+    page = await open('/journeys/late-snack');
+    await page.locator('.jc-canvas').waitFor();
+    await page.keyboard.press('c');
+    const b = await box(page, '[data-screen=done] .jc-face');
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await page.locator('.jc-write textarea:focus').waitFor();
+    await page.evaluate(() => { window.lefts = 0; document.querySelector('.jc-write textarea').addEventListener('blur', () => { window.lefts++; }); });
+    await page.keyboard.type(text.repeat(2), { delay: 25 });
+    check('a comment keeps every letter while the cards load', await page.locator('.jc-write textarea').inputValue() === text.repeat(2), await page.locator('.jc-write textarea').inputValue());
+    check('and only the browser’s own dialog could touch the box', await page.evaluate(() => window.lefts) <= 1, await page.evaluate(() => window.lefts));
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Close review' }).click();
+    await page.getByRole('button', { name: 'Add screens' }).first().click();
+    const search = page.getByRole('searchbox', { name: 'Find a story' });
+    for (const name of ['Focus again', 'Focus dialog', 'Open drawer', 'Focus soon']) {
+      await search.fill(name);
+      await page.locator('.jc-leaf', { hasText: name }).last().click();
+      await search.fill('');
+      await search.focus();
+      await page.keyboard.type(text, { delay: 25 });
+      check(`so does a search after adding “${name}”`, await search.inputValue() === text, await search.inputValue());
+    }
+    await page.context().close();
+
+    for (const id of ['zero', 'soon', 'late', 'always', 'dialog', 'cart']) {
+      page = await open(`/journeys/late-snack/play/${id}`);
+      await played(page);
+      await page.waitForTimeout(id === 'late' ? 1500 : 800);
+      await page.keyboard.press('Escape');
+      await expect(`the keys work in Play on “${id}”`, () => !page.url().includes('/play'));
+      await page.context().close();
+    }
+    page = await open('/journeys/late-snack/play/soon');
+    await (await played(page)).getByLabel('Snack').click();
+    await page.keyboard.type('Cupcake 1');
+    check('but whoever presses in a screen types there', await (await played(page)).getByLabel('Snack').inputValue() === 'Cupcake 1');
+    await page.context().close();
+    page = await open('/journeys/late-snack/play/cart');
+    await played(page);
+    await page.waitForTimeout(400);
+    for (let i = 0; i < 12 && await page.evaluate(() => document.activeElement?.tagName !== 'IFRAME'); i++) await page.keyboard.press('Tab');
+    await page.waitForTimeout(100);
+    await page.keyboard.press('Tab');
+    check('and Tab leads into the drawer that is open there', await (await played(page)).locator(':focus').getAttribute('aria-label') === 'Close');
     await page.context().close();
   },
 };

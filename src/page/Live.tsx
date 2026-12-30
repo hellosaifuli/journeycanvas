@@ -1,5 +1,6 @@
 /** A real story, running in its own frame and scaled to fit a card. */
 import { useEffect, useRef, useState } from 'react';
+import { calm } from './calm';
 
 export const storyUrl = (id: string) => `iframe.html?id=${encodeURIComponent(id)}&viewMode=story`;
 
@@ -38,10 +39,13 @@ export function Live({ screen, story, name, width, height, scale }: { screen: st
     return () => { const at = queue.indexOf(start); if (at >= 0) queue.splice(at, 1); };
   }, [state]);
   useEffect(() => () => { free.current(); frames.delete(screen); }, [screen]);
+  // A card is a picture, so its story never gets the keyboard.
+  const drawn = state === 'loading' || state === 'shown';
+  useEffect(() => (drawn ? calm(frames.get(screen)!) : undefined), [drawn, screen]);
 
   return (
     <div ref={ref} className="jc-live" data-state={state} aria-hidden="true">
-      {(state === 'loading' || state === 'shown') && (
+      {drawn && (
         <iframe
           // Tells Storybook that this frame is only a picture of a story, so it doesn't listen to it.
           {...{ 'data-is-storybook-thumbnail': 'true' }}
