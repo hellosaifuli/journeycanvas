@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- A look at the next version of the addon, full size. Not linked from anywhere, and it goes away when that version is out. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Journey Canvas preview</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+<style>:root{--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}*{box-sizing:border-box}body{margin:0;overflow:hidden}.host{height:100dvh}</style>
+<div class="host" id="sb"><noscript>This page needs JavaScript.</noscript></div>
+<script src="addon.js"></script>
+<script>
+{
+const STORIES = [['Screens/Explore', ['Default', 'Loading']], ['Screens/Search', ['Default']], ['Screens/Event', ['Default']], ['Screens/Sold out', ['Default']], ['Screens/Tickets', ['Default', 'Empty']],
+  ['Components/Banner', ['Default', 'Sold out']], ['Components/Button', ['Primary', 'Disabled']], ['Components/Event card', ['Default', 'Loading']], ['Components/Quantity', ['Default']]];
+const sample = { version: 1, name: 'Buy a ticket', size: 'phone', approvals: [],
+  screens: [{ id: 'explore', x: 0, y: 0, story: 'screens-explore--default' }, { id: 'search', x: 380, y: 0, story: 'screens-search--default' }, { id: 'event', x: 760, y: 0, story: 'screens-event--default' }, { id: 'tickets', x: 1140, y: 0, story: 'screens-tickets--default' }, { id: 'soldout', x: 1140, y: 533, missing: 'Sold out' }],
+  links: [{ id: 'a', from: 'explore', to: 'search', label: 'Search' }, { id: 'b', from: 'search', to: 'event', label: 'Jazz Night' }, { id: 'c', from: 'event', to: 'tickets', label: 'Purchase Ticket' }, { id: 'd', from: 'event', to: 'soldout' }],
+  comments: [{ id: 'c1', screen: 'event', x: .72, y: .82, text: 'What happens if it’s sold out?', by: 'Tom', at: new Date(Date.now() - 36e5).toISOString() }] };
+/* try.html starts empty, the way a new user finds it. try.html?sample has a journey in it */
+const full = location.search.includes('sample');
+JCAddon.mount(document.getElementById('sb'), () => ({ path: full ? '/journeys/buy-a-ticket' : '/story/screens-explore--default', stories: STORIES, journeys: full ? { 'buy-a-ticket': sample } : {} }));
+}
+</script>
+</html>

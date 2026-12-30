@@ -434,7 +434,7 @@ a.jc-row{color:inherit;text-decoration:none}
 .jc-blank .jc-new{margin:12px 0;padding:18px;border-radius:12px;background:var(--surface);box-shadow:0 0 0 1px var(--edge)}
 .jc-pop .jc-new{padding:6px}
 .jc-sizes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.jc-sizes legend{margin-bottom:5px;font-weight:600}
+.jc-sizes legend{padding:0;margin-bottom:5px;font-weight:600}
 .jc-sizes input{position:absolute;opacity:0}
 .jc-sizes span{display:grid;place-items:center;height:32px;border-radius:7px;background:var(--tint);cursor:pointer}
 .jc-sizes :checked+span{box-shadow:inset 0 0 0 2px var(--ink);font-weight:600}
@@ -445,7 +445,7 @@ a.jc-row{color:inherit;text-decoration:none}
 .jc-welcome>div:first-child{display:flex;flex-direction:column;gap:10px;width:min(340px,100%)}
 .jc-welcome .jc-new{width:100%}
 .jc-found{min-width:0}
-.jc-found legend{margin-bottom:5px;font-weight:600}
+.jc-found legend{padding:0;margin-bottom:5px;font-weight:600}
 .jc-found .jc-search{margin-bottom:4px}
 .jc-found>div{max-height:176px;margin:0 -8px;overflow:auto}
 .jc-found div label{display:flex;align-items:center;gap:9px;min-height:28px;padding:0 8px;border-radius:6px;cursor:pointer}
