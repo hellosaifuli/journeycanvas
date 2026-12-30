@@ -338,6 +338,7 @@ main:first-child:has(>.jc){grid-area:1/1/-1/-1}
 .jc-start b{font-size:18px}
 .jc-start p{color:var(--soft)}
 .jc-new{display:flex;flex-direction:column;gap:12px;width:min(300px,100%);text-align:left}
+.jc-else{width:min(300px,100%);max-height:320px;margin-top:12px;padding:6px;border-radius:12px;background:var(--surface);box-shadow:0 0 0 1px var(--edge);overflow:auto}
 .jc-blank .jc-new{margin:12px 0;padding:18px;border-radius:12px;background:var(--surface);box-shadow:0 0 0 1px var(--edge)}
 .jc-pop .jc-new{padding:6px}
 .jc-sizes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}

@@ -9,7 +9,7 @@
  * Needs Playwright's Chromium: npx playwright install chromium
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -479,7 +479,7 @@ const live = async () => {
   await expect('bring it back', () => existsSync(file('return-an-order')));
   await expect('the keys work after that', () => page.evaluate(() => !!document.activeElement.closest('.jc')));
   await page.goto(`${base}/?path=/journeys/constructor`);
-  await expect('an address without a journey opens the first one', () => page.locator('.jc-switch').count());
+  await expect('an address with an odd name opens no journey', () => page.locator('.jc-blank h1', { hasText: 'isn’t in this Storybook' }).count());
 };
 
 /** What has to stay: other people's work, your own when Storybook stops, and what a page says when it can't be sure. */
@@ -605,6 +605,31 @@ const keeping = async () => {
   await expect('the size of one screen, by its name', async () => await changes.innerText() === 'Cart');
   write((j) => { const { by, at, screens, links } = j.approvals[0]; j.approvals = [{ by, at, screens, links }]; });
   await expect('but an older approval, which has no sizes in it, still holds', current);
+
+  console.log('A journey that isn’t there');
+  const title = page.locator('.jc-blank h1'), switcher = page.locator('.jc-switch b');
+  await go('checkout-new');
+  await expect('a link to it says so, and opens no other one', async () => await title.innerText() === 'This journey isn’t in this Storybook' && !await page.locator('[data-screen]').count());
+  await shot('14-not-here');
+  await page.locator('.jc-else .jc-row', { hasText: 'Keep this' }).click();
+  await expect('the others are one press away', async () => page.url().endsWith(`/journeys/${mine}`) && await page.locator('[data-screen]').count() === 2);
+  rmSync(file(mine));
+  await expect('somebody deletes the journey that is open', async () => await title.innerText() === '“Keep this” isn’t here any more');
+  start();
+  await expect('and it opens again when it is back', () => page.locator('[data-screen]').count().then((n) => n === 2));
+  await go('');
+  await expect('an address without a name opens the first one', () => switcher.innerText().then((t) => t === 'Keep this'));
+  const others = readdirSync(join(app, '.storybook/journeys')).filter((f) => f.endsWith('.journey.json') && !f.startsWith(mine));
+  for (const f of others) renameSync(join(app, '.storybook/journeys', f), join(app, '.storybook/journeys', `${f}.away`));
+  try {
+    writeFileSync(file(mine), '<<<<<<< HEAD\n{}');
+    await expect('also when its file is broken and it is the only one', async () => await title.innerText() === 'This journey can’t be opened' && await page.locator('.jc-blank').innerText().then((t) => t.includes('keep-this.journey.json') && t.includes('merge conflict')));
+    await page.locator('.jc-switch').click();
+    await expect('the list of journeys has it', () => page.locator('.jc-pop .jc-row', { hasText: 'can’t be opened' }).count());
+    await page.keyboard.press('Escape');
+    await shot('14-only-broken');
+  } finally { for (const f of others) renameSync(join(app, '.storybook/journeys', `${f}.away`), join(app, '.storybook/journeys', f)); }
+  start();
 };
 
 const viewOnly = async () => {

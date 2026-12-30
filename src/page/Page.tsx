@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { CSSProperties, FocusEvent, KeyboardEvent, MouseEvent } from 'react';
 import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { AddIcon, AlertIcon, ArrowLeftIcon, ChevronSmallDownIcon, CloseIcon, CommentIcon, EllipsisIcon, GridIcon, LightningIcon, PassedIcon, PlayIcon, ShareIcon, TimeIcon, TrashIcon, UndoIcon, WandIcon, ZoomIcon, ZoomOutIcon } from './icons';
-import { SIZES, approvalStatus, arrange, findGaps, isSlug, screenName } from '../journey';
+import { SIZES, approvalStatus, arrange, findGaps, screenName } from '../journey';
 import type { Comment, Size, Story } from '../journey';
 import { PAGE_URL } from '../protocol';
 import { AddScreens } from './AddScreens';
@@ -13,7 +13,7 @@ import type { CanvasHandle, Pin, Selection } from './Canvas';
 import { Agents, Approval, Comments, Fix, Panel, isReview } from './Panels';
 import type { PanelName, Review } from './Panels';
 import { Pointers, useOthers } from './Others';
-import { Unsaved, unreadText } from './Notices';
+import { NotHere, Unsaved, unreadText } from './Notices';
 import { Play } from './Play';
 import { Share } from './Share';
 import { lastStory } from './entry';
@@ -31,10 +31,14 @@ export function Page() {
   // The address says which journey is open: /journeys/order-a-snack, or /journeys/order-a-snack/play/cart.
   const [asked, mode, step] = String(path ?? '').slice(PAGE_URL.length).split('/').map((p) => { try { return decodeURIComponent(p); } catch { return ''; } });
   const slugs = Object.keys(journeys).sort((a, b) => journeys[a].name.localeCompare(journeys[b].name));
-  const slug = isSlug(asked) && (journeys[asked] || data.broken[asked]) ? asked : slugs[0];
-  const journey = slug ? journeys[slug] : undefined;
+  const here = (s: string) => Object.hasOwn(journeys, s) || Object.hasOwn(data.broken, s), names = useRef(new Map<string, string>()), deleting = useRef<string>(undefined);
+  // Only an address without a name opens the first journey. Another journey than the one you asked for would be mistaken for it.
+  const slug = here(asked) ? asked : !asked || asked === deleting.current ? slugs[0] ?? Object.keys(data.broken)[0] : undefined, lost = !!asked && !slug && data.ready;
+  const journey = slug && Object.hasOwn(journeys, slug) ? journeys[slug] : undefined;
+  if (journey) names.current.set(slug!, journey.name);
+  useEffect(() => { if (!asked) deleting.current = undefined; }, [asked]);
   const playing = mode === 'play' && !!journey?.screens.length;
-  const go = useCallback((to: string, rest = '', replace = false) => api.navigate(`${PAGE_URL}${to}${rest}`, { replace }), []);
+  const go = useCallback((to: string, rest = '', replace = false) => api.navigate(`${PAGE_URL}${encodeURIComponent(to)}${rest}`, { replace }), []);
 
   const [panel, setPanel] = useState<PanelName | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
@@ -118,7 +122,8 @@ export function Page() {
     if (!slug || !journey) return;
     const name = journey.name;
     setMenu(null);
-    await data.remove(slug);
+    deleting.current = slug;
+    try { await data.remove(slug); } catch { deleting.current = undefined; return; }
     go('');
     setToast({ text: `“${name}” was deleted.`, action: { label: 'Bring it back', run: () => { void data.restore(slug).then(() => go(slug)); setToast(undefined); } } });
   };
@@ -151,9 +156,9 @@ export function Page() {
     <header className="jc-top">
       <div className="jc-top-side">
         {!playing && <Button icon={<ArrowLeftIcon size={13} />} aria-label="Back to your stories" title="Back to your stories" onClick={() => api.navigate(lastStory())} />}
-        {slug ? (
+        {slug || lost ? (
           <button type="button" className="jc-switch" aria-haspopup="dialog" aria-expanded={menu === 'journeys'} onClick={openMenu('journeys')}>
-            <b>{journey?.name ?? slug}</b><ChevronSmallDownIcon size={10} />
+            <b>{journey?.name ?? slug ?? 'Journeys'}</b><ChevronSmallDownIcon size={10} />
           </button>
         ) : <b className="jc-title">Journeys</b>}
         {journey && !readOnly && <Button icon={<EllipsisIcon size={13} />} aria-label="More for this journey" title="Name, size, tidy up and AI agents" aria-haspopup="dialog" aria-expanded={menu === 'more'} onClick={openMenu('more')} />}
@@ -183,6 +188,7 @@ export function Page() {
           {data.problem ? <Blank title="Journeys can’t load"><p>{data.problem}</p></Blank>
             : !data.ready ? <Blank title=""><p>Loading your journeys</p></Blank>
               : slug && data.broken[slug] ? <Blank title="This journey can’t be opened"><p><code>{slug}.journey.json</code></p><p>{data.broken[slug]}</p><p>Fix the file and it opens here by itself.</p></Blank>
+                : lost ? <NotHere asked={asked} name={names.current.get(asked)} journeys={journeys} slugs={slugs} onOpen={go} readOnly={readOnly} />
                 : !journey ? (readOnly ? <Blank title="No journeys yet"><p>Open Storybook on your computer to make the first one.</p></Blank> : (
                   <Blank title="Connect your screens into a journey">
                     <p>Pick the stories that are whole screens, draw lines between them, and see what’s missing.</p>
@@ -244,7 +250,7 @@ export function Page() {
           <Popover x={menuAt.current} y={4} label="Journeys" onClose={() => setMenu(null)} className="jc-menu">
             <div className="jc-pop-list">
               {slugs.map((s) => <button key={s} type="button" data-row data-first={s === slug || undefined} className="jc-row" aria-current={s === slug || undefined} onClick={() => { setMenu(null); go(s); }}><span>{journeys[s].name}</span><em>{many(journeys[s].screens.length, 'screen')}</em></button>)}
-              {Object.keys(data.broken).map((s) => <button key={s} type="button" data-row className="jc-row" onClick={() => { setMenu(null); go(s); }}><span>{s}</span><em>can’t be opened</em></button>)}
+              {Object.keys(data.broken).map((s) => <button key={s} type="button" data-row data-first={s === slug || undefined} className="jc-row" aria-current={s === slug || undefined} onClick={() => { setMenu(null); go(s); }}><span>{s}</span><em>can’t be opened</em></button>)}
             </div>
             {!readOnly && <button type="button" data-row className="jc-row jc-row-add" onClick={() => setMenu('new')}><AddIcon size={12} /> New journey</button>}
           </Popover>
