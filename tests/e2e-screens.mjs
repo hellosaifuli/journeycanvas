@@ -201,6 +201,72 @@ const parts = {
     await expect('it is still chosen in Storybook afterwards', async () => page.url().includes(chosen) && await paint(page.frameLocator('#storybook-preview-iframe')) === dark);
     await page.context().close();
   },
+
+  async scroll() {
+    if (built) return;
+    console.log('Comments on a scrolled page');
+    const near = (a, b, by = 3) => Math.abs(a - b) <= by, pin = (page, more = '') => page.locator(`.jc-pin${more}`).first();
+    /** The point of a pin, which is its bottom left corner, and the middle of a button in the screen. */
+    const tip = async (page, more) => { const b = await pin(page, more).boundingBox(); return { x: b.x, y: b.y + b.height }; };
+    const middle = async (at) => { const b = await at.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+    const down = async (page, by) => { const b = await box(page, '.jc-device'); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.wheel(0, by); await page.waitForTimeout(250); };
+    for (const [id, name] of [['orders', 'a page that scrolls'], ['inner', 'a list that scrolls in a page']]) {
+      const page = await open(`/journeys/late-snack/play/${id}`), order = (n) => page.frameLocator('.jc-device iframe').getByRole('button', { name: `Order ${n}`, exact: true });
+      await played(page, id);
+      await page.getByRole('button', { name: 'Comment', exact: true }).click();
+      await down(page, 900);
+      const at = await middle(order(18));
+      check(`${name}: the wheel still scrolls it while you pick a spot`, at.y > 0 && at.y < 900, at);
+      await page.mouse.click(at.x, at.y);
+      await page.locator('.jc-write textarea').fill('Wrong price');
+      check('the press only places the comment', page.url().endsWith(`/play/${id}`) && !await page.locator('.jc-exits[data-nudge]').count());
+      await expect('and the pin is where it was pressed', async () => { const now = await middle(order(18)); return near((await tip(page)).y, now.y) && near((await tip(page)).x, now.x); });
+      await page.getByRole('button', { name: 'Comment', exact: true }).last().click();
+      await expect('the file says how far the page was scrolled', () => { const c = journey().comments.at(-1); return c?.screen === id && c.scroll > 500 && c.y > 0 && c.y < 1; });
+      const stood = (await middle(order(18))).y;
+      await down(page, 300);
+      const moved = await middle(order(18));
+      check('the pin goes along when the page scrolls', stood - moved.y > 100 && near((await tip(page)).y, moved.y), [moved, await tip(page)]);
+      await down(page, -3000);
+      const b = await box(page, '.jc-device');
+      check('and waits at the edge when its place is out of sight', near((await tip(page, '[data-off=down]')).y, b.y + b.height), await tip(page));
+      await shot(page, `scroll-play-${id}`);
+      await pin(page).click();
+      await expect('pressing it scrolls to the place', async () => near((await tip(page)).y, (await middle(order(18))).y) && !await page.locator('.jc-pin[data-off]').count());
+
+      await page.goto(`${base}/?path=/journeys/late-snack`);
+      const card = page.locator(`[data-screen=${id}]`), face = card.locator('.jc-face');
+      await card.locator('.jc-live[data-state=shown]').waitFor();
+      const edge = async (e) => { const f = await face.boundingBox(); return near((await tip(page, e)).y, f.y + f.height); };
+      await expect('on the canvas it is at the bottom of the card, with a sign', () => edge('[data-off=down]'));
+      await shot(page, `scroll-canvas-${id}`);
+      await card.locator('.jc-pin').click();
+      const row = async () => { const f = await face.boundingBox(), r = await card.locator('iframe').evaluate((el) => { const r = [...el.contentDocument.querySelectorAll('button')].find((e) => e.textContent === 'Order 18').getBoundingClientRect(); return (r.top + r.height / 2) / el.contentWindow.innerHeight; }); return f.y + r * f.height; };
+      await expect('opening it scrolls the picture there', async () => !await card.locator('.jc-pin[data-off]').count() && near((await tip(page)).y, await row()));
+      await shot(page, `scroll-canvas-${id}-open`);
+      await page.getByRole('button', { name: 'Resolve', exact: true }).click();
+      await expect('and afterwards the picture is as it was', () => card.locator('iframe').evaluate((el) => [...el.contentDocument.querySelectorAll('*')].every((e) => !e.scrollTop)));
+      await page.context().close();
+    }
+    const page = await open('/journeys/late-snack/play/inner');
+    await played(page, 'inner');
+    await down(page, 900);
+    await page.getByRole('button', { name: 'Comment', exact: true }).click();
+    const bar = await box(page, '.jc-device');
+    await page.mouse.click(bar.x + bar.width / 2, bar.y + 12);
+    await page.locator('.jc-write textarea').fill('Shorter');
+    await page.getByRole('button', { name: 'Comment', exact: true }).last().click();
+    await expect('a bar that stays put has no scroll', () => { const c = journey().comments.at(-1); return c.text === 'Shorter' && !('scroll' in c); });
+    await page.goto(`${base}/?path=/journeys/late-snack/play/login`);
+    await played(page, 'login');
+    await page.getByRole('button', { name: 'Comment', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect('the keyboard can still place one', () => page.locator('.jc-pin-new').count());
+    await page.context().close();
+  },
 };
 
 try {

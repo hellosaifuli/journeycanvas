@@ -10,6 +10,8 @@ import { calm } from './calm';
 import { globalsOf } from './entry';
 import { colorsOf } from './look';
 import { cleanText, storyUrl, tappable, textOf } from './Live';
+import { Pins, tellPins } from './Pins';
+import { pressFor, scrollAt } from './scroll';
 import type { Pin } from './Canvas';
 
 interface Props {
@@ -54,8 +56,9 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
   const name = (id: string) => { const s = j.screens.find((o) => o.id === id); return s ? screenName(s, stories) : ''; };
 
   /* Pressing a real button moves on when its text is on one of the lines. */
-  const latest = useRef({ exits, go });
-  latest.current = { exits, go };
+  const pin = (x: number, y: number) => onPin({ screen: screen!.id, x, y, scroll: scrollAt(frame.current?.contentDocument, x, y) });
+  const latest = useRef({ exits, go, commenting, pin });
+  latest.current = { exits, go, commenting, pin };
   const wired = useRef<Document>(undefined);
   const wire = () => {
     setLoaded(screen?.id ?? '');
@@ -63,6 +66,8 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
     try { doc = frame.current?.contentDocument; } catch { /* another address: only the buttons below work */ }
     if (!doc || wired.current === doc) return;
     wired.current = doc;
+    tellPins(frame.current);
+    pressFor(doc, () => (latest.current.commenting ? latest.current.pin : undefined));
     doc.addEventListener('click', (e) => {
       const el = tappable(e.target);
       if (!el) return;
@@ -91,7 +96,16 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
   const globals = globalsOf(useStorybookApi()), src = screen?.story ? storyUrl(screen.story, globals) : '';
   const gone = !!screen?.story && !stories[screen.story];
   // A screen that focuses itself when it opens doesn't take the keys away. Somebody who presses in it does get the keyboard there.
-  useEffect(() => (frame.current ? calm(frame.current, () => {}) : undefined), [screen?.id, gone]);
+  useEffect(() => (frame.current ? calm(frame.current, () => !latest.current.commenting) : undefined), [screen?.id, gone]);
+  // While somebody picks a spot the page under it can still be scrolled, so the presses are caught in the page itself.
+  const open = loaded === screen?.id && !!wired.current && wired.current === frame.current?.contentDocument;
+  useEffect(() => {
+    if (!commenting || !open) return;
+    const look = wired.current!.createElement('style');
+    look.textContent = '*,::before,::after{cursor:copy!important}';
+    wired.current!.head.append(look);
+    return () => look.remove();
+  }, [commenting, open]);
 
   const key = (e: KeyboardEvent) => {
     if (typing(e)) return;
@@ -116,7 +130,7 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
         </div>
       </div>
       <div className="jc-stage" ref={stage}>
-        <div className="jc-device" key={screen.id} data-size={sizeOf(j, screen)} style={{ width: size.width * scale, height: size.height * scale }}>
+        <div className="jc-device" key={screen.id} data-play={screen.id} data-size={sizeOf(j, screen)} style={{ width: size.width * scale, height: size.height * scale }}>
           {screen.missing || gone ? (
             <div className="jc-play-missing">
               <span className="jc-tag">{gone ? 'Its story is gone' : 'Not built yet'}</span>
@@ -124,16 +138,15 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
               {screen.note && <p>{screen.note}</p>}
             </div>
           ) : (
-            <iframe ref={frame} {...{ 'data-is-storybook-thumbnail': 'true' }} src={src} title={name(screen.id)} data-shown={loaded === screen.id || undefined} style={{ width: size.width, height: size.height, transform: `scale(${scale})` }} onLoad={wire} />
+            <iframe ref={frame} {...{ 'data-is-storybook-thumbnail': 'true' }} src={src} title={name(screen.id)} tabIndex={commenting ? -1 : undefined} data-shown={loaded === screen.id || undefined} style={{ width: size.width, height: size.height, transform: `scale(${scale})` }} onLoad={wire} />
           )}
           {commenting && (
             <button
-              type="button" className="jc-play-pinner" aria-label="Put a comment on this screen"
-              onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); onPin(e.detail ? { screen: screen.id, x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height } : { screen: screen.id, x: 0.5, y: 0.5 }); }}
+              type="button" className="jc-play-pinner" data-through={open || undefined} aria-label="Put a comment on this screen"
+              onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); if (e.detail) pin((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); else pin(0.5, 0.5); }}
             />
           )}
-          {j.comments.map((c, i) => c.screen === screen.id && !c.done && <button key={c.id} type="button" className="jc-pin" data-on={c.id === activeComment || undefined} style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%` }} aria-label={`Comment by ${c.by}: ${c.text}`} title={`${c.by}: ${c.text}`} onClick={() => onComment(c.id)}>{i + 1}</button>)}
-          {draftPin?.screen === screen.id && <span className="jc-pin jc-pin-new" style={{ left: `${draftPin.x * 100}%`, top: `${draftPin.y * 100}%` }} />}
+          <Pins journey={j} screen={screen} active={activeComment} draft={draftPin?.screen === screen.id ? draftPin : undefined} onComment={onComment} />
         </div>
       </div>
       <div className="jc-exits" data-nudge={miss ? miss % 2 ? 'a' : 'b' : undefined}>

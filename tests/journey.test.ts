@@ -84,6 +84,11 @@ describe('reading and writing a file', () => {
     expect(j.screens).toEqual([{ id: 'a', x: 2, y: 0, story: 's', skip: ['error'] }]);
     expect(j.comments[0]).toMatchObject({ x: 1, y: 0, by: 'Someone' });
   });
+  it('keeps how far the page was scrolled under a comment, and leaves it out at the top', () => {
+    const at = (scroll?: unknown) => { const j = readJourney({ screens: [screen('a')], links: [], comments: [{ ...comment('c', 'a'), scroll } as any] }); return readJourney(JSON.parse(printJourney(j))).comments[0]; };
+    expect(at(620.4).scroll).toBe(620);
+    for (const none of [undefined, 0, -5, 'far', null]) expect(at(none)).not.toHaveProperty('scroll');
+  });
   it('drops links and comments without a screen, and links from a screen to itself', () => {
     const j = readJourney({ screens: [screen('a'), screen('b')], links: [link('a', 'b'), link('a', 'x'), link('a', 'a')], comments: [comment('1', 'a'), comment('2', 'x')] });
     expect(j.links.map((l) => l.id)).toEqual(['a-b']);

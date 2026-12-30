@@ -241,6 +241,12 @@ test('lists screens, whole screens first', async () => {
   expect((await call('list_screens', { search: 'nothing like it' })).data).toEqual({ total: 0, screens: [] });
 });
 
+test('says how far the page was scrolled under a comment', async () => {
+  const slug = seed(comment('c1', { scroll: 620 }));
+  const { call } = await agent();
+  expect((await call('get_journey', { journey: slug })).data.open_comments[0].pin).toBe('50% from the left, 25% from the top, with the page scrolled down 620 px');
+});
+
 test('reads a journey, and says in words whether it is approved', async () => {
   const slug = seed(comment('c1'), comment('c2', { done: { by: 'Mia', at: '2026-12-01T11:00:00.000Z' } }));
   const { call } = await agent();

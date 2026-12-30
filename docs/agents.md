@@ -111,6 +111,7 @@ It can:
 
 - draft new journeys, and edit the ones that are there
 - find screens and states that are missing
+- see where on the screen a comment points, also when the page was scrolled down
 - take a comment, reply to it, and resolve it with a note about what changed
 
 It can't:

@@ -43,7 +43,7 @@ function pretend(win: Win): () => void {
 }
 
 /** The frames that may not have the keyboard now, and what lets them. */
-const held = new Map<Element, (() => void) | undefined>();
+const held = new Map<Element, (() => unknown) | undefined>();
 
 /** Frames whose document is still on its way. Storybook needs far longer to draw a story than the few milliseconds between two looks. */
 const coming = new Map<HTMLIFrameElement, { not?: Document; until: number; act: (win: Win) => void }>();
@@ -57,9 +57,9 @@ const look = () => {
 };
 
 /**
- * Holds a frame back from the keyboard, until the answer is called. With `enter`, somebody can press in it or come in with Tab, and from then on it is theirs.
+ * Holds a frame back from the keyboard, until the answer is called. With `enter`, somebody can press in it or come in with Tab, and from then on it is theirs, unless `enter` answers false.
  */
-export function calm(frame: HTMLIFrameElement, enter?: () => void): () => void {
+export function calm(frame: HTMLIFrameElement, enter?: () => unknown): () => void {
   let stopped = false;
   const wait = (not?: Document) => {
     if (stopped) return;
@@ -71,7 +71,7 @@ export function calm(frame: HTMLIFrameElement, enter?: () => void): () => void {
     // Vite loads the page in a frame again after some changes to the code.
     win.addEventListener('pagehide', () => { if (held.has(frame)) wait(win.document); });
     if (!enter) return;
-    const let_ = () => { if (!held.delete(frame)) return; end(); enter(); };
+    const let_ = () => { if (!held.has(frame) || enter() === false) return; held.delete(frame); end(); };
     held.set(frame, let_);
     win.addEventListener('pointerdown', let_, true);
   };

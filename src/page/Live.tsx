@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStorybookApi } from 'storybook/manager-api';
 import { calm } from './calm';
 import { globalsOf } from './entry';
+import { tellPins } from './Pins';
 
 export const storyUrl = (id: string, globals = '') => `iframe.html?id=${encodeURIComponent(id)}&viewMode=story${globals && `&globals=${encodeURIComponent(globals)}`}`;
 
@@ -64,7 +65,7 @@ function Picture({ screen, story, name, width, height, scale, globals }: LivePro
           src={storyUrl(story, globals)}
           tabIndex={-1}
           style={{ width, height, transform: `scale(${scale})` }}
-          onLoad={() => { free.current(); setState('shown'); }}
+          onLoad={(e) => { free.current(); setState('shown'); tellPins(e.currentTarget); }}
         />
       )}
     </div>

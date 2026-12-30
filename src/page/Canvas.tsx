@@ -2,16 +2,18 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { AddIcon, ChevronSmallDownIcon, OpenInNewTabIcon, TrashIcon } from './icons';
-import { SIZES, cardOf, freeSpot, holderOf, newId, screenName, sizeOf, stateOf } from '../journey';
-import type { Comment, Journey, Link, Patch, Screen, Size, Stories } from '../journey';
+import { SIZES, cardOf, freeSpot, newId, screenName, sizeOf, stateOf } from '../journey';
+import type { Journey, Link, Patch, Screen, Size, Stories } from '../journey';
 import { Button, Popover, keyboard, typing, useKeys } from './bits';
-import { Live, buttonsOn } from './Live';
+import { Live, buttonsOn, frames } from './Live';
+import { Pins } from './Pins';
+import { scrollAt } from './scroll';
 import { colorsOf, iconOf } from './look';
 import { NAME, STOPS, boxOf, clamp, fitView, inside, nameRoom, realZoom, rounded, routes } from './geometry';
 import type { Box, Point, View } from './geometry';
 
 export type Selection = { screens: string[] } | { link: string } | null;
-export interface Pin { screen: string; x: number; y: number }
+export interface Pin { screen: string; x: number; y: number; scroll?: number }
 
 interface Props {
   slug: string;
@@ -320,7 +322,8 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
 
   const pinAt = (e: ReactPointerEvent | React.MouseEvent, s: Screen) => {
     const b = boxOf(j, s), p = toWorld(e.clientX, e.clientY);
-    onPin({ screen: s.id, x: clamp((p.x - b.x) / b.width, 0, 1), y: clamp((p.y - b.y) / b.height, 0, 1) });
+    const x = clamp((p.x - b.x) / b.width, 0, 1), y = clamp((p.y - b.y) / b.height, 0, 1);
+    onPin({ screen: s.id, x, y, scroll: scrollAt(frames.get(s.id)?.contentDocument, x, y) });
   };
 
   /* ---------- Keyboard ---------- */
@@ -431,7 +434,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
           <Card
             key={s.id} journey={j} screen={s} color={colors.get(s.id)!} name={names[s.id]} stories={stories} storiesLoaded={storiesLoaded} readOnly={readOnly}
             on={chosen.includes(s.id)} target={line?.over === s.id} commenting={commenting} naming={naming === s.id}
-            comments={j.comments} activeComment={activeComment} draftPin={draftPin?.screen === s.id ? draftPin : undefined}
+            activeComment={activeComment} draftPin={draftPin?.screen === s.id ? draftPin : undefined}
             leads={j.links.filter((l) => l.from === s.id).map((l) => names[l.to])}
             onNamed={() => setNaming(undefined)} onEdit={onEdit} onComment={onComment} onPickStory={onPickStory}
             onFocus={() => { if (!chosen.includes(s.id)) onSelect({ screens: [s.id] }); }}
@@ -492,11 +495,11 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
 
 interface CardProps {
   journey: Journey; screen: Screen; color: string; name: string; stories: Stories; storiesLoaded: boolean; readOnly: boolean; on: boolean; target: boolean; commenting: boolean; naming: boolean;
-  comments: Comment[]; activeComment?: string; draftPin?: Pin; leads: string[];
+  activeComment?: string; draftPin?: Pin; leads: string[];
   onNamed: () => void; onEdit: (p: Patch) => void; onComment: (id: string) => void; onPickStory: (screen: string) => void; onFocus: () => void; onEnter: () => void; onPress: (e: React.MouseEvent) => void; onPort: () => void;
 }
 
-function Card({ journey, screen: s, color, name, stories, storiesLoaded, readOnly, on, target, commenting, naming, comments, activeComment, draftPin, leads, onNamed, onEdit, onComment, onPickStory, onFocus, onEnter, onPress, onPort }: CardProps) {
+function Card({ journey, screen: s, color, name, stories, storiesLoaded, readOnly, on, target, commenting, naming, activeComment, draftPin, leads, onNamed, onEdit, onComment, onPickStory, onFocus, onEnter, onPress, onPort }: CardProps) {
   const size = sizeOf(journey, s), real = SIZES[size], card = real.card;
   const story = s.story ? stories[s.story] : undefined, gone = !!s.story && !story && storiesLoaded;
   const state = story && stateOf(story);
@@ -522,10 +525,7 @@ function Card({ journey, screen: s, color, name, stories, storiesLoaded, readOnl
             </div>
           ) : <Live screen={s.id} story={s.story!} name={name} width={real.width} height={real.height} scale={card.width / real.width} key={`${s.story} ${size}`} />}
       </div>
-      {comments.map((c, i) => c.screen === s.id && !c.done && (
-        <button key={c.id} type="button" className="jc-pin" data-on={c.id === activeComment || undefined} data-busy={holderOf(c) ? true : undefined} style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%` }} aria-label={`Comment by ${c.by}: ${c.text}`} title={`${c.by}: ${c.text}`} onClick={() => onComment(c.id)}>{i + 1}</button>
-      ))}
-      {draftPin && <span className="jc-pin jc-pin-new" style={{ left: `${draftPin.x * 100}%`, top: `${draftPin.y * 100}%` }} />}
+      <Pins journey={journey} screen={s} active={activeComment} draft={draftPin} back onComment={onComment} />
       {!readOnly && !commenting && (
         <button type="button" className="jc-port" data-port={s.id} aria-label={`Connect ${name} to another screen`} title="Drag to the next screen" onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onPort(); } }} />
       )}
