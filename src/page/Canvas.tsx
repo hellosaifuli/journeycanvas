@@ -4,7 +4,7 @@ import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent as ReactPoi
 import { AddIcon, ChevronSmallDownIcon, OpenInNewTabIcon, TrashIcon } from './icons';
 import { SIZES, cardOf, freeSpot, holderOf, newId, screenName, sizeOf, stateOf } from '../journey';
 import type { Comment, Journey, Link, Patch, Screen, Size, Stories } from '../journey';
-import { Button, Popover, typing, useKeys } from './bits';
+import { Button, Popover, keyboard, typing, useKeys } from './bits';
 import { Live, buttonsOn } from './Live';
 import { colorsOf, iconOf } from './look';
 import { NAME, STOPS, boxOf, clamp, fitView, inside, nameRoom, realZoom, rounded, routes } from './geometry';
@@ -207,15 +207,13 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   /* Holding the space bar turns the mouse into a hand, while the mouse is over the addon or the keys go there. */
   const [hand, setHand] = useState(false);
   useEffect(() => {
-    let held = false, tabbed = false;
-    const mouse = () => { tabbed = false; };
+    let held = false;
     const press = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Tab') tabbed = true;
       if (e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
       const t = e.target as HTMLElement, all = root.current!.closest('.jc')!, here = all.contains(t);
       if (!held && ((!here && !all.matches(':hover')) || t.closest?.('[role=dialog]'))) return;
       // Somebody who reached a button with the keyboard means to press it.
-      if (!held && tabbed && (t.closest?.('button, a, summary') || (!here && t !== document.body))) return;
+      if (!held && keyboard.used && (t.closest?.('button, a, summary') || (!here && t !== document.body))) return;
       e.preventDefault();
       held = true;
       setHand(true);
@@ -225,8 +223,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     window.addEventListener('keydown', press, true);
     window.addEventListener('keyup', release, true);
     window.addEventListener('blur', stop);
-    window.addEventListener('pointerdown', mouse, true);
-    return () => { window.removeEventListener('pointerdown', mouse, true); window.removeEventListener('keydown', press, true); window.removeEventListener('keyup', release, true); window.removeEventListener('blur', stop); };
+    return () => { window.removeEventListener('keydown', press, true); window.removeEventListener('keyup', release, true); window.removeEventListener('blur', stop); };
   }, []);
 
   const fingers = useRef(new Map<number, Point>());
@@ -334,7 +331,16 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     onSelect(null);
     root.current?.focus({ preventScroll: true });
   };
+  /** The tools of the chosen screen float above the canvas. Tab leads from the screen to them, and on to what is on the screen. */
+  const tab = (e: KeyboardEvent) => {
+    const el = root.current!, card = el.querySelector<HTMLElement>('.jc-card[data-on]'), tools = [...el.querySelectorAll<HTMLElement>('.jc-bar :is(button, select)')];
+    if (!card || !tools.length) return;
+    const stops = [...el.querySelectorAll<HTMLElement>('.jc-world :is([tabindex="0"], button, input, textarea)')];
+    const way = [card, ...tools, stops[stops.indexOf(card) + 1]], at = way.indexOf(e.target as HTMLElement), to = at < 0 ? undefined : way[at + (e.shiftKey ? -1 : 1)];
+    if (to) { e.preventDefault(); to.focus(); }
+  };
   const key = (e: KeyboardEvent) => {
+    if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) return tab(e);
     if (typing(e) || e.defaultPrevented) return;
     const steps: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const by = steps[e.key];
@@ -344,7 +350,8 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
       const far = e.shiftKey ? 50 : 10;
       if (chosen.length && !readOnly) onEdit({ screens: Object.fromEntries(j.screens.filter((s) => chosen.includes(s.id)).map((s) => [s.id, { ...s, x: s.x + by[0] * far, y: s.y + by[1] * far }])) });
       else setView((v) => ({ ...v, x: v.x - by[0] * 60, y: v.y - by[1] * 60 }));
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selection) { used(); removeChosen(); }
+    // On a comment, or in the list of screens to connect, these keys aren't about the screen.
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selection && (e.target === root.current || (e.target as Element).matches('[data-screen], .jc-label'))) { used(); removeChosen(); }
     else if (e.key === 'Escape' && selection) { used(); onSelect(null); }
   };
   useKeys((k) => {
@@ -358,6 +365,8 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   /** Brings what Tab reached into sight. The browser would scroll the canvas for it, which has no scroll position. */
   const follow = (e: FocusEvent<HTMLElement>) => {
     const t = e.target, el = root.current!, world = t.closest<HTMLElement>('.jc-world');
+    // A frame around the whole canvas is for somebody who tabbed to it, not for the first click.
+    if (t === el) el.toggleAttribute('data-ring', keyboard.used);
     if (!world || typing(e) || !t.matches(':focus-visible')) return;
     // The canvas can still be gliding, so measure from where it is now to where it is going.
     const now = new DOMMatrix(getComputedStyle(world).transform), box = el.getBoundingClientRect(), r = t.getBoundingClientRect(), v = live.current.view;

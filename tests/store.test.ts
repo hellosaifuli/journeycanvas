@@ -263,14 +263,30 @@ describe('fingerprints', () => {
       ['an exact name', { 'tsconfig.json': '{ "compilerOptions": { "paths": { "button": ["./src/ui/Button.tsx"] } } }' }, 'button'],
       ['a pattern with an ending, and configDir', { 'tsconfig.json': '{ "compilerOptions": { "paths": { "#/*.js": ["${configDir}/src/*.tsx"] } } }' }, '#/ui/Button.js'],
       ['the nearest config', { 'tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./nope/*"] } } }', 'src/tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./*"] } } }' }],
+      ['"imports" in package.json', { 'package.json': '{ "imports": { "#ui/*": "./src/ui/*.tsx" } }' }, '#ui/Button'],
+      ['the file that "imports" keeps for Storybook', { 'package.json': '{ "imports": { "#button": { "storybook": "./src/ui/Button.tsx", "default": "./src/real.tsx" } } }', 'src/real.tsx': 'x' }, '#button'],
+      ['"imports" of the nearest package only', { 'package.json': '{ "imports": { "#ui/*": "./gone/*.tsx" } }', 'src/package.json': '{ "imports": { "#ui/*": ["./ui/*.tsx"] } }' }, '#ui/Button'],
     ])('follows %s', (_, files, name) => {
       useAlias(name);
       for (const [path, text] of Object.entries(files)) put(path, text);
       expect(names()).toEqual(both);
     });
     it('goes on without aliases when the config is broken', () => { useAlias(); put('tsconfig.json', '{ nope'); expect(names()).toEqual(['src/Cart.stories.tsx']); });
+    it('goes on when package.json is broken, or names another package', () => {
+      useAlias('#react');
+      for (const text of ['{ nope', '[]', '{ "imports": null }', '{ "imports": { "#react": "react", "#*": null } }']) { put('package.json', text); expect(names()).toEqual(['src/Cart.stories.tsx']); }
+    });
   });
 
+  it('stays quick with a file full of comments after an import', () => {
+    put('src/Cart.stories.tsx', `import ${'/**/ '.repeat(20_000)}`);
+    put('src/a.ts', 'x');
+    const start = Date.now();
+    expect(names()).toEqual(['src/Cart.stories.tsx']);
+    put('src/Cart.stories.tsx', `import /* one * two **/ /***/ "./a";`);
+    expect(names()).toEqual(['src/Cart.stories.tsx', 'src/a.ts']);
+    expect(Date.now() - start).toBeLessThan(2000);
+  });
   it('stays quick with hundreds of stories', () => {
     const stories = Object.fromEntries(Array.from({ length: 400 }, (_, i) => {
       put(`src/C${i}.stories.tsx`, `import { C } from "./C${i}";`);

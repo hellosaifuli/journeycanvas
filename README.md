@@ -21,7 +21,7 @@ A Storybook addon that connects your coded screens into user journeys. See the w
 
 All of it is free.
 
-**Coming soon:** links for clients who can't open your Storybook. A paid [Team plan](https://journeycanvas.hellosaiful.com/#pricing) will add a password to them, and version history. Neither works yet.
+**Coming soon:** links for clients who can't open your Storybook. A paid [Team plan](https://journeycanvas.hellosaiful.com/#pricing) will add a password to them, and version history. None of this works yet.
 
 ## Install
 
@@ -29,7 +29,7 @@ All of it is free.
 npx storybook add storybook-addon-journey-canvas
 ```
 
-You need Storybook 10.6 or 11, and Node 20.19 or later. On an older Storybook, run `npx storybook@latest upgrade` first. It's tested with React and Vite.
+You need Storybook 10.6 or 11. Storybook 11 itself needs Node 22.12 or later, and Storybook 10.6 also runs on Node 20.19. On an older Storybook, run `npx storybook@latest upgrade` first. It's tested in React projects with Vite, Next.js and webpack.
 
 To add it by hand, run `npm install -D storybook-addon-journey-canvas` and put it in `.storybook/main.ts`:
 
@@ -83,7 +83,7 @@ Press **Share**, fill in where your built Storybook is online, and copy the link
 
 You put the built Storybook online yourself, for example on Vercel, Netlify or Chromatic. The link has no password of its own. If your host can protect a site with one, use that.
 
-To work on one canvas together, start Storybook with `storybook dev -p 6006 --host 0.0.0.0` and send a teammate the network address it prints. They fill in their name, and you see each other's pointers. Everybody on your network can open and change it while it runs. An AI agent gets a pointer too, on the screen or comment it is working on.
+To work on one canvas together, start Storybook at your computer's own network address, for example `storybook dev -p 6006 --host 192.168.1.20`, and send a teammate the address it prints. They fill in their name, and you see each other's pointers. Everybody on your network can open and change it while it runs. Don't use `--host 0.0.0.0`: Storybook then answers under any name, so a website you visit could reach it too. An AI agent gets a pointer too, on the screen or comment it is working on.
 
 ## Connect an AI agent
 
@@ -91,8 +91,8 @@ Open the ⋯ menu beside the journey's name, choose **AI agents**, and copy the 
 
 ## Good to know
 
-- **Approvals are a record, not a lock.** An approval is a line in a file, signed with the person's git name. Anyone who can edit your repo can edit that file, and so can an agent that writes files directly. Review changes to journey files in the pull request, as you do with code.
-- **What makes an approval out of date.** The addon follows the imports from the story file: relative paths, and aliases in `tsconfig.json`. It doesn't see aliases that are only in the Vite config, `import.meta.glob`, or code in `node_modules` and other packages of a monorepo. Every story in one file shares one check, so changing the file marks them all.
+- **Approvals are a record, not a lock.** An approval is a line in a file, signed with the person's git name, or with the name that a teammate on your network typed in. Anyone who can edit your repo can edit that file, and so can an agent that writes files directly. Review changes to journey files in the pull request, as you do with code.
+- **What makes an approval out of date.** The addon follows the imports from the story file: relative paths, aliases in `tsconfig.json`, and `imports` in `package.json`. It doesn't see styles and wrappers in `.storybook/preview`, aliases that are only in the Vite config, `import.meta.glob`, or code in `node_modules` and other packages of a monorepo. Every story in one file shares one check, so changing the file marks them all.
 - **Cards are live.** A journey with 40 screens loads 40 small Storybook frames. They load four at a time, and only when you scroll near them.
 - **Whole screens work best.** If your Storybook has only small parts such as buttons and inputs, write a story for each page first, or plan the pages on the canvas.
 

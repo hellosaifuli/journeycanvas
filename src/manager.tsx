@@ -1,5 +1,5 @@
 /** Runs in Storybook's own window. Adds the Journeys page and two ways to reach it. */
-import { createElement } from 'react';
+import { createElement, useEffect } from 'react';
 import { ShareAltIcon } from '@storybook/icons';
 import { addons, types, useStorybookApi } from 'storybook/manager-api';
 import { Route } from 'storybook/internal/router';
@@ -7,7 +7,14 @@ import { ADDON, PAGE_URL } from './protocol';
 import { Page } from './page/Page';
 import { rememberStory, toolStyle } from './page/entry';
 
-const open = (api: any) => { rememberStory(api); api.navigate(PAGE_URL); };
+// From inside a journey the key does nothing, instead of leading to the first one.
+const open = (api: any) => { if (String(api.getUrlState().path ?? '').startsWith(PAGE_URL)) return; rememberStory(api); api.navigate(PAGE_URL); };
+
+/** The keys work as soon as the page opens, without a click on it first. */
+function Journeys() {
+  useEffect(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>('.jc')?.focus({ preventScroll: true }); }, []);
+  return <Page />;
+}
 
 function Tool() {
   const api = useStorybookApi();
@@ -23,7 +30,7 @@ addons.register(ADDON, (api) => {
     type: types.experimental_PAGE,
     title: 'Journeys',
     url: PAGE_URL,
-    render: () => createElement(Route as any, { path: PAGE_URL, startsWith: true }, <Page />),
+    render: () => createElement(Route as any, { path: PAGE_URL, startsWith: true }, <Journeys />),
   } as any);
 
   addons.add(`${ADDON}/tool`, {

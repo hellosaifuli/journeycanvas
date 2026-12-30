@@ -216,7 +216,7 @@ const live = async () => {
   await review(/^Missing/);
   await shot('3-missing');
   const count = journey().screens.length;
-  await page.locator('.jc-item').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await page.locator('.jc-item').getByRole('button', { name: /^Add / }).first().click();
   await expect('add a state that has a story', () => journey().screens.length === count + 1 && journey().links.some((l) => l.to === journey().screens.at(-1).id));
 
   await page.locator('.jc-item', { hasText: 'Not in this journey' }).first().hover();
@@ -226,11 +226,26 @@ const live = async () => {
   await page.locator('.jc-idea[data-off]').getByRole('button', { name: 'Undo' }).click();
   await expect('and change your mind', () => !journey().screens.some((s) => s.skip?.length));
 
+  console.log('With the sidebar hidden');
+  const sidebar = async () => { await page.keyboard.press('Alt+s'); await page.waitForTimeout(400); };
+  await sidebar();
+  await expect('the page fills the window', async () => (await page.locator('.jc').boundingBox()).width > 1400);
+  await sidebar();
+  await expect('and makes room when it is back', async () => (await page.locator('.jc').boundingBox()).width < 1300);
+
   console.log('In a small window');
   await page.setViewportSize({ width: 1024, height: 760 });
   await page.waitForTimeout(500);
   const [tools, space] = [await page.locator('.jc-tools').boundingBox(), await page.locator('.jc-canvas').boundingBox()];
   check('the tools fit beside a side panel', tools.x >= space.x && tools.x + tools.width <= space.x + space.width);
+  await page.setViewportSize({ width: 640, height: 760 });
+  await page.waitForTimeout(500);
+  await page.locator('.jc-item').getByRole('button', { name: /^Show / }).first().click();
+  await expect('a panel over the canvas makes room for the screen it shows', async () => !await page.locator('.jc-panel').count() && await page.locator('.jc-card[data-on]').count() === 1);
+  await page.setViewportSize({ width: 640, height: 300 });
+  await press('More for this journey');
+  await expect('a menu stays inside a low window', async () => { const [menu, all] = [await page.locator('.jc-menu').boundingBox(), await page.locator('.jc-body').boundingBox()]; return menu.y >= all.y && menu.y + menu.height <= all.y + all.height; });
+  await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(500);
 
@@ -251,6 +266,18 @@ const live = async () => {
   await page.keyboard.press('Enter');
   await expect('reply', () => mine().replies?.length === 1);
   await shot('4-comments');
+  const box = thread.getByRole('textbox', { name: 'Reply' });
+  await box.fill('Half a tho');
+  await box.press('Escape');
+  await page.waitForTimeout(100);
+  check('Escape keeps a half written reply', await box.inputValue() === 'Half a tho' && await page.locator('.jc-panel:focus').count() === 1);
+  await box.fill('');
+  await thread.getByRole('button', { name: 'Delete' }).click();
+  await expect('delete a comment', () => !mine());
+  await expect('the keys stay in the panel', () => page.locator('.jc-panel:focus').count());
+  await press('Bring it back');
+  await expect('bring it back with its replies', () => mine()?.replies?.length === 1);
+  await thread.getByRole('button', { name: /^Comment \d/ }).click();
   await thread.getByRole('button', { name: 'Resolve' }).click();
   await expect('resolve', () => !!mine().done);
   check('only the comment being read can be replied to', await page.locator('.jc-thread .jc-write').count() <= 1);
@@ -325,6 +352,38 @@ const live = async () => {
   await expect('the browser’s back button goes back', () => page.url().includes('/play/snack'));
   await page.keyboard.press('Escape');
   await expect('escape stops playing', () => !page.url().includes('/play'));
+  await expect('and leads back to the Play button', () => page.locator('.jc-btn-play:focus').count());
+
+  console.log('With only the keyboard');
+  await page.goto(`${base}/?path=/story/screens-cart--default`);
+  await page.locator('#storybook-preview-iframe').waitFor();
+  await button('Journeys').waitFor();
+  await page.mouse.move(100, 700); // over the sidebar, not over the addon
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('j');
+  await page.locator('[data-screen=cart]').waitFor();
+  await page.keyboard.press('c');
+  await expect('C works as soon as the page opens', () => page.locator('.jc-tip').count());
+  await page.keyboard.press('Escape');
+  await page.locator('[data-screen=cart]').focus();
+  await page.keyboard.press('Tab');
+  await expect('Tab goes from a screen to its tools', () => page.locator('.jc-bar button:focus', { hasText: 'Open story' }).count());
+  for (const _ of 'abc') await page.keyboard.press('Tab');
+  await expect('and on to what is on the screen', () => page.evaluate(() => !!document.activeElement.closest('[data-screen=cart]')));
+  for (const _ of 'abcd') await page.keyboard.press('Shift+Tab');
+  await expect('and the same way back', () => page.locator('[data-screen=cart]:focus').count());
+  const total = journey().screens.length;
+  await page.locator('[data-port=cart]').press('Enter');
+  await page.locator('.jc-pop [data-row]:focus').waitFor();
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(250);
+  check('Delete in the list of screens removes no screen', journey().screens.length === total);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-screen=cart]').focus();
+  await page.keyboard.press('Delete');
+  await expect('but on a screen it does', () => journey().screens.length === total - 1);
+  await page.keyboard.press('Control+z');
+  await expect('and that can be undone', () => journey().screens.length === total);
 
   console.log('The “…” menu');
   await press('More for this journey');
@@ -347,11 +406,22 @@ const live = async () => {
   await page.keyboard.press('Enter');
   await expect('make a journey', () => journey('return-an-order').name === 'Return an order' && page.url().includes('/return-an-order'));
   await shot('8-new');
+  await page.keyboard.press('Escape');
+  await page.locator('.jc-canvas').focus();
+  await page.keyboard.press('j');
+  await page.waitForTimeout(250);
+  check('J stays in the open journey', page.url().includes('/return-an-order'));
+  await press('More for this journey');
+  await page.locator('.jc-menu').getByRole('textbox', { name: 'Name' }).fill('Send it back');
+  await page.mouse.click(700, 500);
+  await expect('a new name is kept when you press beside the menu', () => journey('return-an-order').name === 'Send it back');
   await press('More for this journey');
   await press('Delete this journey');
   await expect('delete it', () => !existsSync(file('return-an-order')));
   await press('Bring it back');
   await expect('bring it back', () => existsSync(file('return-an-order')));
+  await page.goto(`${base}/?path=/journeys/constructor`);
+  await expect('an address without a journey opens the first one', () => page.locator('.jc-switch').count());
 };
 
 const viewOnly = async () => {

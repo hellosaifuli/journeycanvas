@@ -1,6 +1,6 @@
 /** Small shared parts of the page. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, FocusEvent, KeyboardEvent, ReactNode } from 'react';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'plain' | 'solid' | 'play' | 'line' | 'danger'; icon?: ReactNode; count?: number; on?: boolean };
 
@@ -32,6 +32,13 @@ export function useKeys(act: (key: string) => boolean) {
     window.addEventListener('keydown', press, true);
     return () => window.removeEventListener('keydown', press, true);
   }, []);
+}
+
+/** If somebody got to where they are with the Tab key. Then a key is for the button it is on, and it may show where it is. */
+export const keyboard = { used: false };
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (e) => { if (e.key === 'Tab') keyboard.used = true; }, true);
+  window.addEventListener('pointerdown', () => { keyboard.used = false; }, true);
 }
 
 /** Calls back on Escape and on a press outside. The button that opened it closes it by itself. */
@@ -74,8 +81,10 @@ export function Popover({ x, y, label, className = '', focus = true, onClose, ch
     if (focus) (ref.current?.querySelector<HTMLElement>('[autofocus], [data-first]') ?? ref.current?.querySelector<HTMLElement>('input, textarea, button'))?.focus();
     return () => { if (before?.isConnected && (document.activeElement === document.body || !document.activeElement)) before.focus({ preventScroll: true }); };
   }, []);
+  // Tab leads out of it, and then it is done. The button that opened it closes it by itself.
+  const left = (e: FocusEvent) => { const to = e.relatedTarget as Element | null; if (to && !ref.current?.contains(to) && !to.closest('[aria-haspopup][aria-expanded=true]')) onClose(); };
   return (
-    <div ref={ref} className={`jc-pop ${className}`} role="dialog" aria-label={label} style={{ left: at.x, top: at.y }} onKeyDown={arrows} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+    <div ref={ref} className={`jc-pop ${className}`} role="dialog" aria-label={label} style={{ left: at.x, top: at.y }} onBlur={left} onKeyDown={arrows} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
       {children}
     </div>
   );

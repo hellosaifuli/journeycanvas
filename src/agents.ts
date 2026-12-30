@@ -46,9 +46,9 @@ export const AGENTS: Agent[] = [
     // https://code.visualstudio.com/docs/agents/reference/mcp-configuration
     id: 'vscode',
     name: 'VS Code (Copilot)',
-    how: 'Save this as .vscode/mcp.json in your project. VS Code may ask if you trust the server before it starts.',
-    file: '.vscode/mcp.json',
-    code: json('servers', [STDIO, NPX, ARGS]),
+    how: 'Save this as .mcp.json in your project. It’s the same file that Claude Code uses. VS Code may ask if you trust the server before it starts.',
+    file: '.mcp.json',
+    code: json('mcpServers', [STDIO, NPX, ARGS]),
   },
   {
     // https://learn.chatgpt.com/docs/extend/mcp (where https://developers.openai.com/codex/mcp now leads)

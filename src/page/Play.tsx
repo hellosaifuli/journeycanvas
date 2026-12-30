@@ -44,8 +44,8 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
   useEffect(() => { if (screen && trail.at(-1) !== screen.id) setTrail((t) => (t.includes(screen.id) ? t.slice(0, t.lastIndexOf(screen.id) + 1) : [...t, screen.id])); }, [screen?.id]);
 
   const go = (id: string) => { onCommenting(false); setTrail((t) => [...t, id]); onAt(id); root.current?.focus({ preventScroll: true }); };
-  const back = () => { if (trail.length < 2) return; onCommenting(false); setTrail((t) => t.slice(0, -1)); onAt(trail[trail.length - 2]); };
-  const again = () => { if (!start) return; setTrail([start.id]); onAt(start.id); };
+  const back = () => { if (trail.length < 2) return; onCommenting(false); setTrail((t) => t.slice(0, -1)); onAt(trail[trail.length - 2]); root.current?.focus({ preventScroll: true }); };
+  const again = () => { if (!start) return; setTrail([start.id]); onAt(start.id); root.current?.focus({ preventScroll: true }); };
   const exits = screen ? exitsOf(j, screen.id) : [];
   const colors = useMemo(() => colorsOf(j), [j]);
   const name = (id: string) => { const s = j.screens.find((o) => o.id === id); return s ? screenName(s, stories) : ''; };
