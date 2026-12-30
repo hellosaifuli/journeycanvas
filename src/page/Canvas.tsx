@@ -204,7 +204,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
 
   /* ---------- Pointer ---------- */
 
-  /* Holding the space bar turns the mouse into a hand, wherever the keys go in this window. */
+  /* Holding the space bar turns the mouse into a hand, while the mouse is over the addon or the keys go there. */
   const [hand, setHand] = useState(false);
   useEffect(() => {
     let held = false, tabbed = false;
@@ -212,8 +212,10 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     const press = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Tab') tabbed = true;
       if (e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
+      const t = e.target as HTMLElement, all = root.current!.closest('.jc')!, here = all.contains(t);
+      if (!held && ((!here && !all.matches(':hover')) || t.closest?.('[role=dialog]'))) return;
       // Somebody who reached a button with the keyboard means to press it.
-      if (!held && (e.target as HTMLElement | null)?.closest?.(tabbed ? 'button, a, summary' : '[role=dialog]')) return;
+      if (!held && tabbed && (t.closest?.('button, a, summary') || (!here && t !== document.body))) return;
       e.preventDefault();
       held = true;
       setHand(true);
@@ -229,12 +231,15 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
 
   const fingers = useRef(new Map<number, Point>());
   const pinch = useRef<{ far: number; k: number } | null>(null);
+  /** How things were before this press, for when the browser takes the finger to scroll the page. */
+  const asWas = useRef<{ view: View; selection: Selection }>(undefined);
 
   const down = (e: ReactPointerEvent) => {
     if (e.button > 1 || typing(e)) return;
     const el = root.current!, target = e.target as HTMLElement;
     fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     setGlide(false);
+    if (fingers.current.size === 1) asWas.current = { view, selection };
     if (fingers.current.size === 2) {
       const [a, b] = [...fingers.current.values()];
       pinch.current = { far: Math.hypot(a.x - b.x, a.y - b.y), k: view.k };
@@ -300,6 +305,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
 
   const up = (e: ReactPointerEvent) => {
     fingers.current.delete(e.pointerId);
+    if (e.type === 'pointercancel' && !pinch.current && asWas.current) { onSelect(asWas.current.selection); setView(asWas.current.view); }
     if (fingers.current.size < 2) pinch.current = null;
     if (!drag) return;
     setDrag(null);

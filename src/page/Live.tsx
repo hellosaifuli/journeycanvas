@@ -18,7 +18,8 @@ export function Live({ screen, story, name, width, height, scale }: { screen: st
   const free = useRef<() => void>(() => {});
 
   useEffect(() => {
-    const watch = new IntersectionObserver(([e]) => { if (e.isIntersecting) { watch.disconnect(); setState((s) => (s === 'far' ? 'near' : s)); } }, { rootMargin: '300px' });
+    // One report can hold several changes, first out of sight and then in sight.
+    const watch = new IntersectionObserver((news) => { if (news.some((e) => e.isIntersecting)) { watch.disconnect(); setState((s) => (s === 'far' ? 'near' : s)); } }, { rootMargin: '300px' });
     watch.observe(ref.current!);
     return () => watch.disconnect();
   }, []);
