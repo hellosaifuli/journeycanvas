@@ -19,7 +19,7 @@ A Storybook addon that connects your coded screens into user journeys. See the w
 | **AI agents** | Claude Code, Codex, VS Code Copilot and others, several at once. They draft journeys, find gaps and work through comments. They get no tool for approving. |
 | **Your files** | Journeys are small files in your repo, so they go through pull requests. No account, and the addon sends nothing anywhere. |
 
-All of it is free. Planned for later: share links with a password, for people who can't open your Storybook.
+All of it is free. Planned for later: review links for people who can't open your Storybook, with a password in the paid Team plan.
 
 ## Install
 
@@ -84,7 +84,7 @@ To work on one canvas together, start Storybook with `storybook dev -p 6006 --ho
 
 ## Connect an AI agent
 
-Open **AI agents** on the canvas and copy the setup for your app. [The full guide](https://github.com/hellosaifuli/journeycanvas/blob/main/docs/agents.md) has every app, several agents at once, and what to do when something goes wrong.
+Open the ⋯ menu beside the journey's name, choose **AI agents**, and copy the setup for your app. [The full guide](https://github.com/hellosaifuli/journeycanvas/blob/main/docs/agents.md) has every app, several agents at once, and what to do when something goes wrong.
 
 ## Good to know
 
