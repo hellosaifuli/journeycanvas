@@ -151,7 +151,7 @@ function Write({ draft, placeholder, send, onSend, onCancel, onClear, focus, sma
 function YourName({ onName }: { onName: (name: string) => void }) {
   const [text, setText] = useState('');
   const save = () => { if (text.trim()) onName(text); };
-  return <label className="jc-field"><span>Your name</span><input value={text} autoComplete="name" onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} /></label>;
+  return <label className="jc-field"><span>Your name</span><input value={text} autoComplete="name" onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} /></label>;
 }
 
 /** Writes a comment for the pin that was just put on a screen, in a small box beside it. */
