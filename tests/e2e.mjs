@@ -722,10 +722,13 @@ const keeping = async () => {
   writeFileSync(everywhere, baseCode);
   await expect('until they are as before', current);
   const sizeTo = async (size) => { await press('Close review'); await page.getByLabel('Screen size').selectOption(size); await review('Approval'); };
+  const spots = () => journey(mine).screens.map((s) => [s.x, s.y]).join(), stood = spots();
   await sizeTo('desktop');
   await expect('the size of the journey', async () => await changes.innerText() === 'Screen size');
+  check('the bigger screens make room for each other', at('plan').x - at('cart').x > 460 + 40);
   await sizeTo('phone');
   await expect('until that is as before too', current);
+  check('and then they stand where they stood', spots() === stood);
   write((j) => { j.screens[0].size = 'tablet'; });
   await expect('the size of one screen, by its name', async () => await changes.innerText() === 'Cart');
   write((j) => { const { by, at, screens, links } = j.approvals[0]; j.approvals = [{ by, at, screens, links }]; });

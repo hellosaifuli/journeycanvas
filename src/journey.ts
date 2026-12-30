@@ -562,6 +562,35 @@ export function arrange(j: Journey): Patch {
   return { screens };
 }
 
+/** How far two cards are from each other sideways and up and down. Less than 0 is how far one goes into the other, and on each other they are when both are. */
+const apart = (a: Screen, b: Screen, size: (s: Screen) => Size) => {
+  const p = SIZES[size(a)].card, q = SIZES[size(b)].card;
+  return { x: Math.max(b.x - a.x - p.width, a.x - b.x - q.width), y: Math.max(b.y - a.y - p.height, a.y - b.y - q.height) };
+};
+
+/**
+ * Another size for the journey, or for one of its screens. With the size of the journey the places grow or shrink along, seen from the top left,
+ * so tidy rows stay tidy rows, and going back gives the same places. Where cards would still end up on each other, what is right of the first one or
+ * below it moves on, as far as it was from it before.
+ */
+export function resize(j: Journey, size: Size, only?: string): Patch {
+  const own = size === j.size ? undefined : size, to: Journey = only ? { ...j, screens: j.screens.map((s) => (s.id === only ? tidy({ ...s, size: own }) : s)) } : { ...j, size };
+  const a = SIZES[j.size].card, b = SIZES[to.size].card, left = Math.min(...j.screens.map((s) => s.x)), top = Math.min(...j.screens.map((s) => s.y));
+  // Screens that all have a size of their own stay as they are, and so do their places.
+  const along = j.screens.some((s) => !s.size), by = (along && (b.width + GAP_X) / (a.width + GAP_X)) || 1, down = (along && (b.height + GAP_Y) / (a.height + GAP_Y)) || 1;
+  const next = to.screens.map((s) => ({ ...s, x: Math.round(left + (s.x - left) * by), y: Math.round(top + (s.y - top) * down) }));
+  j.screens.forEach((s, i) => j.screens.slice(0, i).forEach((o, n) => {
+    const was = apart(o, s, (c) => sizeOf(j, c)), now = apart(next[n], next[i], (c) => sizeOf(to, c));
+    // Two cards that were on each other already may stay that way. The others keep a little room, and room for a name.
+    if ((was.x < 0 && was.y < 0) || now.x >= Math.min(20, Math.max(0, was.x)) || now.y >= Math.min(30, Math.max(0, was.y))) return;
+    const side = was.y < 0 || (was.x >= 0 && now.x - was.x > now.y - was.y) ? 'x' : 'y', far = Math.min(was[side], side === 'x' ? GAP_X : GAP_Y) - now[side];
+    const from = Math.max(next[i][side], next[n][side]);
+    // Everything that starts there or later moves along, so columns and rows stay in line, and nothing new gets in the way.
+    for (const c of next) if (c[side] >= from) c[side] += far;
+  }));
+  return tidy({ size: only ? undefined : size, screens: Object.fromEntries(next.filter((s, i) => !same(s, j.screens[i])).map((s) => [s.id, s])) });
+}
+
 /** A free spot for a new card: right of the last screen, or below everything if `after` is given. */
 export function freeSpot(j: Journey, size: Size = j.size, after?: Screen): { x: number; y: number } {
   if (!j.screens.length) return { x: 0, y: 0 };

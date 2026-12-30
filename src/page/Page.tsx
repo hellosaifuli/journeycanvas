@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { CSSProperties, FocusEvent, KeyboardEvent, MouseEvent } from 'react';
 import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { AddIcon, AlertIcon, ArrowLeftIcon, ChevronSmallDownIcon, CloseIcon, EditIcon, EllipsisIcon, GridIcon, LightningIcon, PassedIcon, PlayIcon, ShareIcon, SidebarAltIcon, TimeIcon, TrashIcon, UndoIcon, WandIcon } from './icons';
-import { approvalStatus, arrange, findGaps, inRows, screenName, undoPatch } from '../journey';
+import { approvalStatus, arrange, findGaps, inRows, resize, screenName, undoPatch } from '../journey';
 import type { Comment, Patch, Size, Story } from '../journey';
 import { PAGE_URL } from '../protocol';
 import { AddScreens } from './AddScreens';
@@ -305,7 +305,7 @@ export function Page() {
         {inspect && (
           <Inspector
             journey={journey!} stories={stories} readOnly={readOnly} selection={selection} naming={naming} onClose={wide ? undefined : () => setOver(false)}
-            onEdit={edit} onSize={(size) => { edit({ size }); setTimeout(() => canvas.current?.fit(), 40); }} onAdd={() => open('add')} onShow={(id) => { makeRoom(); canvas.current?.show(id); }}
+            onEdit={edit} onSize={(size) => { edit(resize(journey!, size)); setTimeout(() => canvas.current?.fit(), 40); }} onAdd={() => open('add')} onShow={(id) => { makeRoom(); canvas.current?.show(id); }}
             onLink={(id) => { makeRoom(); canvas.current?.line(id); }} onConnect={(id) => { makeRoom(); canvas.current?.connect(id); }} onPick={pickStory} onOpenStory={(id) => api.selectStory(id)}
             onComment={pressComment} onCommentOn={() => { makeRoom(); setTool('comment'); }} onDuplicate={() => canvas.current?.duplicate()} onRemove={() => canvas.current?.remove()}
           >{start.open && wide && <GetStarted start={start} onStep={takeStep} />}</Inspector>

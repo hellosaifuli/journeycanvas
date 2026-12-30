@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { ChevronSmallDownIcon, CloseIcon, OpenInNewTabIcon, PlusIcon, SyncIcon } from './icons';
-import { SIZES, screenName, sizeOf } from '../journey';
+import { SIZES, resize, screenName, sizeOf } from '../journey';
 import type { Journey, Patch, Screen, Size, Stories } from '../journey';
 import { Button, arrows, keyText, many } from './bits';
 import type { Selection } from './Canvas';
@@ -125,7 +125,7 @@ function OneScreen({ journey: j, stories, readOnly, screen: s, link, row, ...p }
         {story && <Button icon={<OpenInNewTabIcon size={12} />} aria-label="Open story" title="Open story" onClick={() => p.onOpenStory(story.id)} />}
         {!readOnly && (story ? <Button icon={<SyncIcon size={12} />} aria-label="Use another story" title="Use another story" onClick={() => p.onPick(s.id)} /> : <Button kind="line" onClick={() => p.onPick(s.id)}>Pick a story</Button>)}
       </Prop>
-      <Prop label="Size"><SizeBox value={sizeOf(j, s)} readOnly={readOnly} onSize={(size) => put({ size: size === j.size ? undefined : size })} /></Prop>
+      <Prop label="Size"><SizeBox value={sizeOf(j, s)} readOnly={readOnly} onSize={(size) => p.onEdit(resize(j, size, s.id))} /></Prop>
       <Section title="Leads to" add="Connect to another screen" onAdd={readOnly ? undefined : () => p.onConnect(s.id)}>
         {out.map((l) => row(find(l.to), { key: l.id, small: l.label, on: l.id === link, onClick: () => (readOnly ? p.onShow(l.to) : p.onLink(l.id)) }))}
       </Section>
