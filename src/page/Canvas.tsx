@@ -1,10 +1,11 @@
 /** The canvas: live screens, the lines between them, and everything you can do to them. */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import type { CSSProperties, FocusEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { AddIcon, PlusIcon, TrashIcon } from './icons';
 import { SIZES, freeSpot, newId, screenName, sizeOf, sizeOfStory, stateOf } from '../journey';
 import type { Journey, Link, Patch, Screen, Stories } from '../journey';
 import { Button, Popover, keyboard, typing, useKeys } from './bits';
+import type { Press } from './bits';
 import { useField } from './drafts';
 import { Live, buttonsOn, frames } from './Live';
 import { Pins } from './Pins';
@@ -12,7 +13,7 @@ import { scrollAt } from './scroll';
 import { colorsOf } from './look';
 import { Do } from './Tools';
 import type { Tool } from './Tools';
-import { NAME, STOPS, around, boxOf, clamp, copyScreens, fitView, inside, leftToRight, nameRoom, realZoom, rounded, routes, touching } from './geometry';
+import { NAME, STOPS, around, boxOf, clamp, copyScreens, fitView, halfway, inside, leftToRight, nameRoom, realZoom, rounded, routes, touching } from './geometry';
 import type { Box, Point, View } from './geometry';
 
 export type Selection = { screens: string[] } | { link: string } | null;
@@ -28,6 +29,8 @@ interface Props {
   tool: Tool;
   /** Shows how to connect two screens, with a line that draws itself. */
   hint: boolean;
+  /** The screen that somebody points at in the list on the right. */
+  pointed?: string;
   activeComment?: string;
   draftPin?: Pin;
   onTool: (t: Tool) => void;
@@ -54,7 +57,8 @@ export interface CanvasHandle {
   zoom: (way: number) => void;
   /** Shows screens at their real size, starting with the chosen one. */
   real: () => void;
-  show: (screen: string) => void;
+  /** Chooses a screen and goes there, or stays where it is while all of it is in sight. */
+  show: (screen: string, stay?: boolean) => void;
   /** Adds a story at a place on the page, or next to the selected screen. Returns the new screen's id. */
   add: (story: string, at?: { clientX: number; clientY: number }) => string | undefined;
   addMissing: () => void;
@@ -70,6 +74,8 @@ export interface CanvasHandle {
   next: (way: number) => void;
   /** Ctrl or Cmd with a letter. Says whether it did something. */
   command: (letter: string) => boolean;
+  /** A key that was pressed beside the canvas, where nothing needed it. */
+  key: (e: Press) => void;
 }
 
 /** Where each journey was left, for as long as the window is open. */
@@ -79,8 +85,11 @@ let copied: { screens: Screen[]; links: Link[] } | undefined;
 
 type Drag =
   | { kind: 'pan'; from: Point; view: View }
-  /** `copy`: the Alt key is down, so the screens stay and copies of them go along. */
-  | { kind: 'cards'; from: Point; ids: string[]; dx: number; dy: number; moved: boolean; lead: string; copy?: boolean }
+  /**
+   * `copy`: the Alt key is down, so the screens stay and copies of them go along.
+   * Without a drag, `tap` is what stays chosen, and `field` is the text that was pressed on a screen that was chosen already.
+   */
+  | { kind: 'cards'; from: Point; ids: string[]; dx: number; dy: number; moved: boolean; lead: string; copy?: boolean; tap?: string[]; field?: HTMLInputElement | HTMLTextAreaElement }
   /** A box drawn around screens to choose them, in canvas units. `keep` was chosen before. */
   | { kind: 'box'; from: Point; to: Point; keep: string[]; moved: boolean; start: Point }
   | { kind: 'line'; from: string; to: Point; over?: string; moved: boolean; start: Point };
@@ -97,12 +106,12 @@ function example(j: Journey) {
 }
 
 export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, handle) {
-  const { slug, journey: j, stories, storiesLoaded, readOnly, selection, tool, hint, activeComment, draftPin, onTool, onAdd, onPlay, onSelect, onEdit, onNudge, onPin, onComment, onOpenStory, onPickStory, onView, onPoint } = props;
+  const { slug, journey: j, stories, storiesLoaded, readOnly, selection, tool, hint, pointed, activeComment, draftPin, onTool, onAdd, onPlay, onSelect, onEdit, onNudge, onPin, onComment, onOpenStory, onPickStory, onView, onPoint } = props;
   const root = useRef<HTMLDivElement>(null), commenting = tool === 'comment';
   const [view, setView] = useState<View>(() => views.get(slug) ?? { x: 0, y: 0, k: 1 });
   const [glide, setGlide] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [guides, setGuides] = useState<{ x?: number; y?: number }>({});
+  const [guides, setGuides] = useState<{ x?: number; y?: number; room?: string }>({});
   const [menu, setMenu] = useState<{ from: string } | null>(null);
   const [naming, setNaming] = useState<string>(), [renaming, setRenaming] = useState<string>();
   /** The menu of the right mouse button: where on the page, where on the canvas, and on which screen. */
@@ -176,7 +185,8 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
       e.preventDefault();
       setGlide(false);
       const r = el.getBoundingClientRect(), line = e.deltaMode ? 16 : 1;
-      if (e.ctrlKey || e.metaKey) zoomAt(live.current.view.k * Math.exp(-clamp(e.deltaY * line, -60, 60) * 0.009), e.clientX - r.left, e.clientY - r.top);
+      // One notch of a mouse wheel is about a quarter in or out. Two fingers on a trackpad make many small steps, which stay below that.
+      if (e.ctrlKey || e.metaKey) zoomAt(live.current.view.k * Math.exp(-clamp(e.deltaY * line, -24, 24) * 0.009), e.clientX - r.left, e.clientY - r.top);
       else setView((v) => ({ ...v, x: v.x - (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * line, y: v.y - (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * line }));
     };
     el.addEventListener('wheel', wheel, { passive: false });
@@ -270,7 +280,10 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   };
   const duplicate = (by?: Point) => paste({ screens: chosenScreens(), links: j.links }, by);
   const command = (letter: string) => {
-    if (letter === 'a') onSelect(j.screens.length ? { screens: j.screens.map((s) => s.id) } : null);
+    if (letter === '+' || letter === '=') step(1);
+    else if (letter === '-') step(-1);
+    else if (letter === '0') toSomeScreen();
+    else if (letter === 'a') onSelect(j.screens.length ? { screens: j.screens.map((s) => s.id) } : null);
     else if (readOnly) return false;
     else if (letter === 'd' && chosen.length) duplicate();
     else if ((letter === 'c' || letter === 'x') && chosen.length) { copied = { screens: chosenScreens(), links: j.links }; if (letter === 'x') removeChosen(); }
@@ -286,7 +299,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     // After a drop the keys should work here, not in the list the story came from.
     add: (story, at) => { const id = add(story, at); if (at) root.current?.focus({ preventScroll: true }); return id; },
     zoom: step, real: toSomeScreen,
-    show: (id) => { onSelect({ screens: [id] }); reveal(j.screens, id, true); },
+    show: (id, stay) => { onSelect({ screens: [id] }); reveal(j.screens, id, !stay); }, key: (e) => key(e),
   }));
 
   /* ---------- Pointer ---------- */
@@ -319,7 +332,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   const asWas = useRef<{ view: View; selection: Selection }>(undefined);
 
   const down = (e: ReactPointerEvent) => {
-    if (e.button > 1 || typing(e)) return;
+    if (e.button > 1 || writing(e)) return;
     setPress(null);
     const el = root.current!, target = e.target as HTMLElement;
     fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -340,12 +353,13 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     }
     if (target.closest('button, [data-keep]')) return;
     if (e.button === 0 && card && !commenting) {
-      const id = card.dataset.screen!;
-      const ids = e.shiftKey ? (chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id]) : chosen.includes(id) ? chosen : [id];
-      onSelect(ids.length ? { screens: ids } : null);
-      if (readOnly || !ids.includes(id)) return;
+      // A screen that is chosen already may be the start of a drag of all of them. So what else the press means has to wait until it ends.
+      const id = card.dataset.screen!, had = chosen.includes(id), ids = had ? chosen : e.shiftKey ? [...chosen, id] : [id];
+      const tap = !had ? undefined : e.shiftKey ? chosen.filter((c) => c !== id) : chosen.length > 1 ? [id] : undefined;
+      if (!had) onSelect({ screens: ids });
+      if (readOnly) return tap && choose(tap);
       capture(e);
-      return setDrag({ kind: 'cards', from: here, ids, dx: 0, dy: 0, moved: false, lead: id });
+      return setDrag({ kind: 'cards', from: here, ids, dx: 0, dy: 0, moved: false, lead: id, tap, field: had && !tap && typing(e) ? target as HTMLInputElement : undefined });
     }
     if (commenting && card) return;
     const pan = hand || tool === 'hand' || e.button === 1;
@@ -357,6 +371,9 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     const at = toWorld(e.clientX, e.clientY);
     setDrag({ kind: 'box', from: at, to: at, keep: e.shiftKey ? chosen : [], moved: false, start: here });
   };
+  const choose = (ids: string[]) => onSelect(ids.length ? { screens: ids } : null);
+  /** In a field that somebody is typing in, the mouse is for its text. */
+  const writing = (e: { target: EventTarget | null }) => typing(e) && e.target === document.activeElement;
   const capture = (e: ReactPointerEvent) => { try { root.current!.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ } };
 
   const onMove = (e: ReactPointerEvent) => {
@@ -384,20 +401,27 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     let dx = (e.clientX - drag.from.x) / view.k, dy = (e.clientY - drag.from.y) / view.k;
     const moved = drag.moved || Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) > 4;
     if (!moved) return;
-    // Line up with the edges and middles of the other cards.
+    // With Shift it goes straight to the side, or straight up and down.
+    const flat = !e.shiftKey ? undefined : Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+    if (flat === 'x') dy = 0; else if (flat) dx = 0;
+    // Line up with the edges and middles of the other cards, or stand halfway between two of them.
     const lead = j.screens.find((s) => s.id === drag.lead)!, box = boxOf(j, lead), near = 7 / view.k;
     const others = j.screens.filter((s) => !drag.ids.includes(s.id)).map((s) => boxOf(j, s));
-    const snap = (at: number, size: number, lines: number[]) => {
-      let best: { by: number; line: number } | undefined;
+    const snap = (at: number, size: number, lines: number[], half?: { at: number; room: number }) => {
+      let best: { by: number; line?: number; room?: number } | undefined;
       for (const line of lines) for (const edge of [at, at + size / 2]) if (Math.abs(line - edge) < Math.abs(best?.by ?? near)) best = { by: line - edge, line };
+      if (half && Math.abs(half.at - at) < Math.abs(best?.by ?? near)) best = { by: half.at - at, room: half.room };
       return best;
     };
-    const free = e.ctrlKey || e.metaKey;
-    const sx = free ? undefined : snap(box.x + dx, box.width, others.flatMap((o) => [o.x, o.x + o.width / 2]));
-    const sy = free ? undefined : snap(box.y + dy, box.height, others.flatMap((o) => [o.y, o.y + o.height / 2]));
+    const free = e.ctrlKey || e.metaKey, half = drag.ids.length > 1 ? {} : halfway({ ...box, x: box.x + dx, y: box.y + dy }, others);
+    const sx = free || flat === 'y' ? undefined : snap(box.x + dx, box.width, others.flatMap((o) => [o.x, o.x + o.width / 2]), half.x);
+    const sy = free || flat === 'x' ? undefined : snap(box.y + dy, box.height, others.flatMap((o) => [o.y, o.y + o.height / 2]), half.y);
     dx += sx?.by ?? 0;
     dy += sy?.by ?? 0;
-    setGuides({ x: sx?.line, y: sy?.line });
+    // Not at the middle, where the lines run.
+    const x = box.x + dx, y = box.y + dy, mx = x + box.width / 4, my = y + box.height / 4;
+    const room = [sx?.room && `M${x - sx.room} ${my}h${sx.room}m${box.width} 0h${sx.room}`, sy?.room && `M${mx} ${y - sy.room}v${sy.room}m0 ${box.height}v${sy.room}`].filter(Boolean).join('');
+    setGuides({ x: sx?.line, y: sy?.line, room: room || undefined });
     setDrag({ ...drag, dx, dy, moved, copy: e.altKey });
   };
 
@@ -409,6 +433,8 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     setDrag(null);
     setGuides({});
     if (e.type === 'pointercancel') return;
+    if (drag.kind === 'cards' && !drag.moved && drag.tap) choose(drag.tap);
+    if (drag.kind === 'cards' && !drag.moved && drag.field) { const { field } = drag; field.focus({ preventScroll: true }); field.setSelectionRange(field.matches('input') ? 0 : field.value.length, field.value.length); }
     if (drag.kind === 'cards' && drag.moved && drag.copy) return duplicate({ x: drag.dx, y: drag.dy });
     if (drag.kind === 'cards' && drag.moved) {
       onEdit({ screens: Object.fromEntries(j.screens.filter((s) => drag.ids.includes(s.id)).map((s) => [s.id, { ...s, x: Math.round(s.x + drag.dx), y: Math.round(s.y + drag.dy) }])) });
@@ -424,8 +450,9 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   /** The right mouse button, and the menu key of a keyboard. */
   const openPress = (e: { clientX: number; clientY: number; target: EventTarget; preventDefault: () => void }) => {
     const el = root.current!, t = e.target as HTMLElement;
-    if (typing(e) || t.closest('.jc-pop')) return;
+    if (writing(e) || t.closest('.jc-pop')) return;
     e.preventDefault();
+    setDrag(null); // on a Mac, Ctrl and a press open this menu
     const r = el.getBoundingClientRect(), card = t.closest<HTMLElement>('[data-screen]'), line = t.closest<HTMLElement>('[data-link]')?.dataset.link, id = card?.dataset.screen;
     if (line) return onSelect({ link: line });
     if (id && !chosen.includes(id)) onSelect({ screens: [id] });
@@ -448,30 +475,36 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     onSelect(null);
     root.current?.focus({ preventScroll: true });
   };
-  const key = (e: KeyboardEvent) => {
+  /** The keys also come here from the panel and the bar around the canvas, when nothing there needs them. */
+  const key = (e: Press) => {
     if (typing(e) || e.defaultPrevented) return;
+    const t = e.target as Element, beside = !root.current!.contains(t);
     const steps: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const by = steps[e.key];
     const used = () => { e.preventDefault(); e.stopPropagation(); };
     // Letting go of the mouse after this does nothing any more.
     if (e.key === 'Escape' && drag) { used(); if (asWas.current) onSelect(asWas.current.selection); if (drag.kind === 'pan') setView(drag.view); if (drag.kind === 'line') onTool('move'); setDrag(null); setGuides({}); return; }
     if (by && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      // Somebody who came to a list with the keyboard goes through it with these. And a page around this one can be scrolled with them.
+      if (t.closest('[role=dialog]') || (beside && keyboard.used && t.closest('[data-row], [role=tab]')) || (t === document.body && !chosen.length)) return;
       used();
       const far = e.shiftKey ? 10 : 1;
       if (chosen.length && !readOnly) onNudge({ screens: Object.fromEntries(j.screens.filter((s) => chosen.includes(s.id)).map((s) => [s.id, { ...s, x: s.x + by[0] * far, y: s.y + by[1] * far }])) });
       else setView((v) => ({ ...v, x: v.x - by[0] * 60, y: v.y - by[1] * 60 }));
     // On a comment, or in the list of screens to connect, these keys aren't about the screen.
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selection && (e.target === root.current || (e.target as Element).matches('link' in selection ? '.jc-label' : '[data-screen]'))) { used(); removeChosen(); }
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selection && (t === root.current || (beside ? !t.closest('.jc-panel:has(.jc-thread)') : t.matches('link' in selection ? '.jc-label' : '[data-screen], .jc-port')))) { used(); removeChosen(); }
     else if (e.key === 'Escape' && tool === 'move' && selection) { used(); onSelect(null); }
-    else if (e.key === 'Enter' && chosen.length && e.target === root.current) { used(); toReal(chosen.at(-1)!); }
-    else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { used(); openPress({ clientX: 0, clientY: 0, target: e.target, preventDefault: () => {} }); }
+    else if (e.key === 'Enter' && chosen.length && (t === root.current || (beside && !t.closest('button, a, summary')))) { used(); enter(chosen.at(-1)!); }
+    else if (!beside && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) { used(); openPress({ clientX: 0, clientY: 0, target: t, preventDefault: () => {} }); }
   };
+  /** Goes into a screen: to its name while it isn't built yet, and otherwise to its real size. */
+  const enter = (id: string) => (!readOnly && j.screens.find((s) => s.id === id)?.missing ? setNaming(id) : toReal(id));
   useKeys((k, e) => {
     // By the place of the key, because what Shift makes of it differs from keyboard to keyboard.
     if (e.shiftKey && /^Digit[012]$/.test(e.code)) { if (e.code === 'Digit1') fit(); else if (e.code === 'Digit2') goTo(chosenScreens()); else toSomeScreen(); }
     else if (k === '0') fit();
     else if (k === '1') toSomeScreen();
-    else if (k === 'n' || k === 'N') next(k === 'n' ? 1 : -1);
+    else if (k === 'n' || k === 'N') next(e.shiftKey ? -1 : 1);
     else if (k === '+' || k === '=') step(1);
     else if (k === '-') step(-1);
     else return false;
@@ -544,17 +577,18 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
           })()}
           {guides.x !== undefined && <path className="jc-guide" d={`M${guides.x} -99999V99999`} />}
           {guides.y !== undefined && <path className="jc-guide" d={`M-99999 ${guides.y}H99999`} />}
+          {guides.room && <path className="jc-guide" d={guides.room} />}
         </svg>
 
         {placed.screens.map((s) => (
           <Card
             key={s.id} journey={j} screen={s} color={colors.get(s.id)!} name={names[s.id]} stories={stories} storiesLoaded={storiesLoaded} readOnly={readOnly}
-            on={chosen.includes(s.id)} only={chosen.length === 1 && !drag} target={line?.over === s.id} tool={tool} naming={naming === s.id} renaming={renaming === s.id} ends={j.links.some((l) => l.from === s.id)}
+            on={chosen.includes(s.id)} pointed={pointed === s.id} only={chosen.length === 1 && !drag} target={line?.over === s.id} tool={tool} naming={naming === s.id} renaming={renaming === s.id} ends={j.links.some((l) => l.from === s.id)}
             activeComment={activeComment} draftPin={draftPin?.screen === s.id ? draftPin : undefined}
             leads={j.links.filter((l) => l.from === s.id).map((l) => names[l.to])}
             onNamed={() => { setNaming(undefined); setRenaming(undefined); }} onEdit={onEdit} onComment={onComment} onPickStory={onPickStory}
             onFocus={() => { if (!chosen.includes(s.id)) onSelect({ screens: [s.id] }); }}
-            onEnter={() => (commenting ? onPin({ screen: s.id, x: 0.5, y: 0.5 }) : s.missing ? setNaming(s.id) : toReal(s.id))}
+            onEnter={() => (commenting ? onPin({ screen: s.id, x: 0.5, y: 0.5 }) : enter(s.id))}
             onPress={(e) => pinAt(e, s)} onPort={() => setMenu({ from: s.id })}
           />
         ))}
@@ -639,19 +673,19 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
 /* ---------- One screen ---------- */
 
 interface CardProps {
-  journey: Journey; screen: Screen; color: string; name: string; stories: Stories; storiesLoaded: boolean; readOnly: boolean; on: boolean; only: boolean; target: boolean; tool: Tool; naming: boolean; renaming: boolean; ends: boolean;
+  journey: Journey; screen: Screen; color: string; name: string; stories: Stories; storiesLoaded: boolean; readOnly: boolean; on: boolean; pointed: boolean; only: boolean; target: boolean; tool: Tool; naming: boolean; renaming: boolean; ends: boolean;
   activeComment?: string; draftPin?: Pin; leads: string[];
   onNamed: () => void; onEdit: (p: Patch) => void; onComment: (id: string) => void; onPickStory: (screen: string) => void; onFocus: () => void; onEnter: () => void; onPress: (e: React.MouseEvent) => void; onPort: () => void;
 }
 
-function Card({ journey, screen: s, color, name, stories, storiesLoaded, readOnly, on, only, target, tool, naming, renaming, ends, activeComment, draftPin, leads, onNamed, onEdit, onComment, onPickStory, onFocus, onEnter, onPress, onPort }: CardProps) {
+function Card({ journey, screen: s, color, name, stories, storiesLoaded, readOnly, on, pointed, only, target, tool, naming, renaming, ends, activeComment, draftPin, leads, onNamed, onEdit, onComment, onPickStory, onFocus, onEnter, onPress, onPort }: CardProps) {
   const size = sizeOf(journey, s), real = SIZES[size], card = real.card, commenting = tool === 'comment';
   const story = s.story ? stories[s.story] : undefined, gone = !!s.story && !story && storiesLoaded;
   const state = story && stateOf(story);
   const note = s.missing ? 'not built yet' : gone ? 'its story is gone' : leads.length ? `leads to ${leads.join(', ')}` : '';
   return (
     <div
-      className="jc-card" data-screen={s.id} data-on={on || undefined} data-target={target || undefined} data-kind={s.missing ? 'missing' : gone ? 'gone' : 'story'} data-ends={ends || undefined}
+      className="jc-card" data-screen={s.id} data-on={on || undefined} data-pointed={pointed || undefined} data-target={target || undefined} data-kind={s.missing ? 'missing' : gone ? 'gone' : 'story'} data-ends={ends || undefined}
       style={{ transform: `translate(${s.x}px, ${s.y}px)`, width: card.width, height: card.height, '--c': color } as CSSProperties}
       tabIndex={0} role="group" aria-label={`${name}${note ? `, ${note}` : ''}`}
       onFocus={(e) => { if (e.target === e.currentTarget && e.currentTarget.matches(':focus-visible')) onFocus(); }}
@@ -690,9 +724,11 @@ function NameInput({ name, onSave }: { name: string; onSave: (name?: string) => 
 
 function Missing({ screen: s, naming, readOnly, onNamed, onEdit }: { screen: Screen; naming: boolean; readOnly: boolean; onNamed: () => void; onEdit: (p: Patch) => void }) {
   const change = (what: Partial<Screen>) => onEdit({ screens: { [s.id]: { ...s, ...what } } });
-  const name = useField(s.missing!, (missing) => { if (missing) change({ missing }); }), note = useField(s.note ?? '', (text) => change({ note: text || undefined }));
+  const dropped = useRef(false), name = useField(s.missing!, (missing) => { if (missing) change({ missing }); }, dropped), note = useField(s.note ?? '', (text) => change({ note: text || undefined }));
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { if (naming) { input.current?.focus({ preventScroll: true }); input.current?.select(); onNamed(); } }, [naming]);
+  /** A press on the text is a press on its card, which can be dragged by it. Typing starts when the press ends, once the card was chosen already. */
+  const press = (e: React.MouseEvent<HTMLElement>) => { if (document.activeElement !== e.currentTarget) { e.preventDefault(); e.currentTarget.closest<HTMLElement>('.jc-canvas')?.focus({ preventScroll: true }); } };
   /** Leaving the box saves it. The keys go on with the screen, or with the canvas for somebody who uses the mouse. */
   const leave = (el: HTMLElement) => el.closest<HTMLElement>(keyboard.used ? '[data-screen]' : '.jc-canvas')?.focus({ preventScroll: true });
   return (
@@ -700,8 +736,8 @@ function Missing({ screen: s, naming, readOnly, onNamed, onEdit }: { screen: Scr
       <span className="jc-tag">Not built yet</span>
       {readOnly ? <><b>{s.missing}</b><p>{s.note}</p></> : (
         <>
-          <input ref={input} data-keep {...name} aria-label="Name of the missing screen" onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); leave(e.currentTarget); } }} />
-          <textarea data-keep rows={Math.max(2, Math.ceil(note.value.length / 24))} {...note} aria-label="What this screen should do" placeholder="What should this screen do?" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); leave(e.currentTarget); } }} />
+          <input ref={input} {...name} aria-label="Name of the missing screen" onMouseDown={press} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dropped.current = e.key === 'Escape'; leave(e.currentTarget); } }} />
+          <textarea onMouseDown={press} rows={Math.max(2, Math.ceil(note.value.length / 24))} {...note} aria-label="What this screen should do" placeholder="What should this screen do?" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); leave(e.currentTarget); } }} />
         </>
       )}
     </div>

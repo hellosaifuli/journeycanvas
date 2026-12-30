@@ -91,7 +91,7 @@ async function look(keys, most = 1, ms = still ? 0 : 550) {
   for (;;) {
     const p = ms ? Math.min(1, (performance.now() - start) / ms) : 1, e = 1 - (1 - p) ** 3; if (me !== flight || !el.isConnected) return;
     const aim = { k: v.k + (to.k - v.k) * e }, f = turn ? (aim.k - v.k) / (to.k - v.k) : e; aim.x = v.x + (to.x - v.x) * f; aim.y = v.y + (to.y - v.y) * f;
-    for (let i = 0; i < 6; i++) { const is = view().k, by = Math.log(aim.k / is) / -.009; if (Math.abs(by) < .05) break; wheel({ deltaY: Math.max(-60, Math.min(60, by)), ctrlKey: true }); await new Promise(requestAnimationFrame); }
+    for (let i = 0; i < 16; i++) { const is = view().k, by = Math.log(aim.k / is) / -.009; if (Math.abs(by) < .05) break; wheel({ deltaY: Math.max(-60, Math.min(60, by)), ctrlKey: true }); await new Promise(requestAnimationFrame); }
     const is = view(); wheel({ deltaX: is.x - aim.x, deltaY: is.y - aim.y }); if (p === 1) return; await new Promise(requestAnimationFrame);
   }
 }

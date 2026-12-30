@@ -34,6 +34,27 @@ export function alignScreens(j: Journey, ids: string[], side: Side): Patch {
   return { screens: Object.fromEntries(list.map((s) => [s.id, { ...s, ...at(s) }])) };
 }
 
+/** The same room between screens, in the direction in which they lie furthest apart. The first and the last stay where they are, unless the rest doesn't fit between them. */
+export function spaceScreens(j: Journey, ids: string[]): Patch {
+  const list = j.screens.filter((s) => ids.includes(s.id)), boxes = list.map((s) => boxOf(j, s)), all = around(boxes);
+  const far = (middles: number[]) => Math.max(...middles) - Math.min(...middles);
+  const [at, size] = far(boxes.map((b) => b.x + b.width / 2)) >= far(boxes.map((b) => b.y + b.height / 2)) ? (['x', 'width'] as const) : (['y', 'height'] as const);
+  const room = (all[size] - boxes.reduce((sum, b) => sum + b[size], 0)) / (list.length - 1), gap = room < 0 ? 60 : room;
+  let next = all[at];
+  return { screens: Object.fromEntries(list.sort((a, b) => a[at] - b[at]).map((s) => { const to = Math.round(next); next += boxOf(j, s)[size] + gap; return [s.id, { ...s, [at]: to }]; })) };
+}
+
+/** Where a box has as much room on its left as on its right, and above it as below it, between the boxes beside it. */
+export function halfway(b: Box, others: Box[]): { x?: { at: number; room: number }; y?: { at: number; room: number } } {
+  const mid = (at: 'x' | 'y', size: 'width' | 'height', across: 'x' | 'y', length: 'width' | 'height') => {
+    const beside = others.filter((o) => o[across] < b[across] + b[length] && o[across] + o[length] > b[across]), middle = (o: Box) => o[at] + o[size] / 2;
+    const from = Math.max(...beside.filter((o) => middle(o) < middle(b)).map((o) => o[at] + o[size])), to = Math.min(...beside.filter((o) => middle(o) >= middle(b)).map((o) => o[at]));
+    const room = (to - from - b[size]) / 2;
+    return Number.isFinite(room) && room >= 0 ? { at: from + room, room } : undefined;
+  };
+  return { x: mid('x', 'width', 'y', 'height'), y: mid('y', 'height', 'x', 'width') };
+}
+
 /** Copies of some screens and the lines between them, on the first free place beside or below them. `by` puts them somewhere else. */
 export function copyScreens(j: Journey, from: { screens: Screen[]; links: Link[] }, newId: () => string, by?: Point): { patch: Patch; ids: string[] } {
   const ids = new Map(from.screens.map((s) => [s.id, newId()])), boxes = from.screens.map((s) => boxOf(j, s)), all = around(boxes);

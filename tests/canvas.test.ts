@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { applyPatch, emptyJourney, inRows, joined, parseJourney, printJourney, screenName, stepOf, undoPatch } from '../src/journey';
 import type { Journey, Screen } from '../src/journey';
-import { alignScreens, boxOf, copyScreens, leftToRight, nameRoom, touching } from '../src/page/geometry';
+import { alignScreens, boxOf, copyScreens, halfway, leftToRight, nameRoom, spaceScreens, touching } from '../src/page/geometry';
 
 const screen = (id: string, x: number, y: number, more: Partial<Screen> = {}): Screen => ({ id, x, y, story: `${id}--default`, ...more });
 const make = (more: Partial<Journey>): Journey => ({ ...emptyJourney('Order a snack', 'phone'), ...more });
@@ -28,6 +28,27 @@ test('screens line up on every side, also when they have different sizes', () =>
   expect(after('top')).toEqual([[0, 0], [350, 0], [700, 0]]);
   expect(after('bottom')).toEqual([[0, 40], [350, 40], [700, 185]]);
   expect(after('middle', ['home', 'cart'])).toEqual([[0, 20], [350, 20], [700, 10]]);
+});
+
+test('screens get the same room between them, in the direction in which they lie furthest apart', () => {
+  const after = (screens: Screen[], ids = screens.map((s) => s.id)) => { const j = make({ screens }), now = applyPatch(j, spaceScreens(j, ids)); expect(applyPatch(now, spaceScreens(now, ids))).toEqual(now); return now.screens.map((s) => [s.x, s.y]); };
+  expect(after([screen('home', 0, 0), screen('cart', 250, 40), screen('pay', 700, 10)])).toEqual([[0, 0], [350, 40], [700, 10]]);
+  // Phones are 200 by 433, and a desktop is 460 by 288.
+  expect(after([screen('pay', 1000, 0), screen('wide', 210, 5, { size: 'desktop' }), screen('home', 0, 9)])).toEqual([[1000, 0], [370, 5], [0, 9]]);
+  expect(after([screen('home', 0, 0), screen('wide', 50, 500, { size: 'desktop' }), screen('pay', 10, 1200)])).toEqual([[0, 0], [50, 673], [10, 1200]]);
+  // Without room for all of them they still don't lie on each other.
+  expect(after([screen('home', 0, 0), screen('cart', 20, 0), screen('pay', 300, 0)])).toEqual([[0, 0], [260, 0], [520, 0]]);
+  expect(after([screen('home', 0, 0), screen('cart', 250, 40), screen('pay', 700, 10), screen('else', 5, 5)], ['home', 'cart', 'pay'])[3]).toEqual([5, 5]);
+});
+
+test('halfway is where a screen has as much room on both sides', () => {
+  const box = (x: number, y: number, width = 100, height = 100) => ({ x, y, width, height });
+  expect(halfway(box(240, 10), [box(0, 0), box(500, 0), box(900, 0)])).toEqual({ x: { at: 250, room: 150 }, y: undefined });
+  expect(halfway(box(20, 310), [box(0, 0), box(0, 500, 300, 50)])).toEqual({ x: undefined, y: { at: 250, room: 150 } });
+  // Not between screens in another row, beside only one of them, or where it doesn't fit.
+  expect(halfway(box(240, 400), [box(0, 0), box(500, 0)])).toEqual({});
+  expect(halfway(box(240, 0), [box(0, 0)])).toEqual({});
+  expect(halfway(box(105, 0), [box(0, 0), box(150, 0)])).toEqual({});
 });
 
 test('copies keep the lines between them and find a free place', () => {

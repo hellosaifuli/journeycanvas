@@ -118,13 +118,13 @@ main:has(>.jc){flex:1;min-height:0}
 .jc-card{position:absolute;top:0;left:0;cursor:default}
 .jc-canvas[data-drag=cards] .jc-card[data-on]{z-index:2}
 .jc-name{--s:max(min(1,1/var(--k)),min(4,.95/var(--k)));position:absolute;left:0;bottom:100%;display:flex;align-items:center;gap:6px;width:calc(100%/var(--s));padding-bottom:6px;transform:scale(var(--s));transform-origin:0 100%;color:var(--soft);font-size:12px;font-weight:500;line-height:20px;white-space:nowrap}
-.jc-card:is(:hover,[data-on],[data-target]) .jc-name{color:var(--pick)}
+.jc-card:is(:hover,[data-on],[data-pointed],[data-target]) .jc-name{color:var(--pick)}
 .jc-name span{overflow:hidden;text-overflow:ellipsis}
 .jc-name input{min-width:0;max-width:100%;height:20px;margin-left:-4px;padding:0 4px;border:0;border-radius:3px;background:var(--surface);color:var(--ink);box-shadow:0 0 0 1.5px var(--pick)!important;user-select:text}
 .jc-name i,.jc-row i{padding:0 .45em;border-radius:.4em;background:var(--tint2);color:var(--soft);font-size:.82em;font-style:normal;font-weight:500;line-height:1.6;flex:none}
 .jc i[data-state=error]{background:color-mix(in srgb,var(--red) 14%,transparent);color:color-mix(in srgb,var(--red) 78%,var(--ink))}
 .jc-face{position:absolute;inset:0;border-radius:min(8px,10px/var(--k));overflow:hidden;background:#fff;box-shadow:0 0 0 min(1px,1px/var(--k)) color-mix(in srgb,var(--ink) 9%,transparent)}
-.jc-canvas:not([data-drag]) .jc-card:hover .jc-face{box-shadow:0 0 0 calc(1.5px/var(--k)) var(--pick)}
+.jc-canvas:not([data-drag]) .jc-card:is(:hover,[data-pointed]) .jc-face{box-shadow:0 0 0 calc(1.5px/var(--k)) var(--pick)}
 .jc-canvas .jc-card[data-on] .jc-face{box-shadow:0 0 0 calc(2px/var(--k)) var(--pick)!important}
 .jc-canvas .jc-card[data-target] .jc-face{box-shadow:0 0 0 calc(3.5px/var(--k)) var(--pick)!important}
 .jc-card:focus-visible{box-shadow:none}
@@ -137,11 +137,12 @@ main:has(>.jc){flex:1;min-height:0}
 @keyframes jc-wait{from{background-position:120% 0}to{background-position:-120% 0}}
 
 .jc-card[data-kind=missing] .jc-face{background:var(--surface);box-shadow:none;border:2px dashed color-mix(in srgb,var(--line) 65%,transparent)}
-.jc-canvas:not([data-drag]) .jc-card[data-kind=missing]:hover .jc-face,.jc-canvas .jc-card[data-kind=missing][data-on] .jc-face{border-color:transparent}
+.jc-canvas:not([data-drag]) .jc-card[data-kind=missing]:is(:hover,[data-pointed]) .jc-face,.jc-canvas .jc-card[data-kind=missing][data-on] .jc-face{border-color:transparent}
 .jc-missing{position:absolute;inset:0;display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px}
 .jc-missing b,.jc-missing input{font-size:17px!important;font-weight:700!important;line-height:1.25!important}
-.jc-missing :is(input,textarea){width:calc(100% + 12px);margin:0 -6px;padding:4px 6px;border:0;border-radius:6px;background:none;cursor:text}
-.jc-missing :is(input,textarea):hover{background:var(--tint)}
+.jc-missing :is(input,textarea){width:calc(100% + 12px);margin:0 -6px;padding:4px 6px;border:0;border-radius:6px;background:none;cursor:inherit}
+/* The next press on the text starts typing only when its card is the one that is chosen. */
+.jc-card:has(>.jc-real) .jc-missing :is(input,textarea):hover{background:var(--tint);cursor:text}
 /* Only as tall as its words, so that the rest of the card can be dragged. */
 .jc-canvas[data-far] .jc-missing :is(input,textarea){pointer-events:none}
 .jc-missing textarea{flex:0 1 auto;field-sizing:content;min-height:3.4em;resize:none;line-height:1.45!important}
@@ -158,6 +159,9 @@ main:has(>.jc){flex:1;min-height:0}
 .jc-port:is(:hover,:focus-visible){color:#fff!important}
 .jc-port:is(:hover,:focus-visible)::before{inset:5px!important;background:var(--pickfill)!important}
 .jc-canvas[data-tiny] .jc-card:not(:hover,[data-on]) .jc-port{display:none}
+/* The hand can't take a dot, so only those stay where a line starts. */
+.jc-canvas[data-tool=hand] .jc-card:not([data-ends]) .jc-port:not(:focus-visible)::before{opacity:0}
+.jc-canvas[data-tool=hand] .jc-card[data-ends] .jc-port:not(:focus-visible)::before{inset:11px;background:var(--line);box-shadow:none}
 .jc-port:focus-visible{box-shadow:none}
 .jc-port:focus-visible::before{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--pick)!important}
 

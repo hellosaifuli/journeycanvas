@@ -55,7 +55,7 @@ export function Tools({ tool, onTool, readOnly, empty, adding, onAdd, zoom, act,
 
 const KEYS: [string, [keys: string, what: string, edits?: boolean][]][] = [
   ['Tools', [['V', 'Move'], ['H', 'Hand'], ['X', 'Connect', true], ['C', 'Comment', true], ['F', 'Add screens', true], ['P', 'Play'], ['J', 'Open and close Journeys']]],
-  ['Move around', [['scroll', 'Move the canvas'], ['mod scroll', 'Zoom'], ['space drag', 'Move from anywhere'], ['shift 1', 'Show every screen'], ['shift 2', 'Zoom to what is chosen'], ['shift 0', 'Real size'], ['N', 'Next screen'], ['mod \\', 'Hide the panels']]],
+  ['Move around', [['scroll', 'Move the canvas'], ['mod scroll', 'Zoom'], ['+ / -', 'Zoom in and out'], ['space drag', 'Move from anywhere'], ['shift 1', 'Show every screen'], ['shift 2', 'Zoom to what is chosen'], ['shift 0', 'Real size'], ['N', 'Next screen'], ['mod \\', 'Hide the panels']]],
   ['Edit', [['alt drag', 'Copy a screen', true], ['mod D', 'Duplicate', true], ['mod C', 'Copy', true], ['mod V', 'Paste', true], ['mod A', 'Choose every screen'], ['arrows', 'Move a little', true], ['delete', 'Remove', true], ['mod Z', 'Undo', true], ['mod shift Z', 'Redo', true]]],
 ];
 
