@@ -6,6 +6,7 @@ import { addons, api, change, read, watch } from './manager-api';
 import type { Entry } from './manager-api';
 import { agents, everything, freePlace, journey, load, onChange, patch, pointer, sendPrints } from './server';
 import { reset as resetLinks } from './client';
+import { forgetSteps } from 'addon/page/useJourneys';
 import { ADDON, EVENT, PAGE_URL } from 'addon/protocol';
 
 type Journeys = Parameters<typeof load>[0];
@@ -64,7 +65,7 @@ function mount(host: HTMLElement, start: () => Start) {
     /** Calls back after any change to the journey or to where the person is. */
     follow(f: () => void) { onChange(f); watch(f); },
     /** Everything as it was at the start, with an empty undo list. */
-    reset() { round++; begin(); draw(); },
+    reset() { round++; forgetSteps(); begin(); draw(); },
   };
 }
 export type Demo = ReturnType<typeof mount>;

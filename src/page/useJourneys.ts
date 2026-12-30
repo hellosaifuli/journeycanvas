@@ -1,8 +1,8 @@
 /** Everything the page knows about journeys, and the only way it changes them. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addons, useStorybookState } from 'storybook/manager-api';
-import { applyPatch, isEmptyPatch, newId, undoPatch } from '../journey';
-import type { Journey, Patch, Prints, Size, Stories } from '../journey';
+import { applyPatch, isEmptyPatch, newId, replay, stepOf } from '../journey';
+import type { Journey, Patch, Prints, Size, Step, Stories } from '../journey';
 import { EVENT, STATIC_FILE } from '../protocol';
 import type { JourneyMessage, Snapshot } from '../protocol';
 import { LOCAL } from './where';
@@ -18,7 +18,10 @@ const NAME = 'journey-canvas/name';
 /** Storybook 10 turns date text into Date objects on the way here. This turns them back. */
 const plain = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 
-export interface Step { undo: Patch; redo: Patch }
+interface Past { back: Step[]; forward: Step[] }
+/** What can be undone in each journey, for as long as the window is open. Looking at a story closes the page, and that shouldn't end it. */
+let past: Record<string, Past> = {};
+export const forgetSteps = () => { past = {}; };
 
 export function useJourneys(onError: (message: string) => void) {
   const [snap, setSnap] = useState<Snapshot>();
@@ -26,9 +29,8 @@ export function useJourneys(onError: (message: string) => void) {
   const [name, setName] = useState(() => { try { return (!LOCAL && localStorage.getItem(NAME)) || ''; } catch { return ''; } });
   /** Edits that the server hasn't confirmed. They are shown at once and laid over whatever it sends. */
   const [waiting, setWaiting] = useState<{ ask: string; slug: string; patch: Patch }[]>([]);
-  const [steps, setSteps] = useState<Record<string, { back: Step[]; forward: Step[] }>>({});
-  const history = useRef(steps);
-  history.current = steps;
+  const [steps, setSteps] = useState(past);
+  const remember = useCallback((slug: string, mine: Past) => setSteps((past = { ...past, [slug]: mine })), []);
   const asked = useRef(new Map<string, Asked>());
   const say = useRef(onError);
   say.current = onError;
@@ -137,20 +139,24 @@ export function useJourneys(onError: (message: string) => void) {
   const edit = useCallback((slug: string, patch: Patch, { undoable = true } = {}) => {
     const before = latest.current[slug];
     if (BUILT || !before) return;
-    const undo = undoPatch(before, patch);
-    if (isEmptyPatch(undo)) return;
+    const step = stepOf(before, patch);
+    if (isEmptyPatch(step.was)) return;
     latest.current = { ...latest.current, [slug]: applyPatch(before, patch) };
     send(slug, patch);
-    if (undoable) setSteps((s) => ({ ...s, [slug]: { back: [...(s[slug]?.back ?? []).slice(-99), { undo, redo: patch }], forward: [] } }));
+    if (undoable) remember(slug, { back: [...(past[slug]?.back ?? []).slice(-99), step], forward: [] });
   }, [send]);
 
-  const travel = useCallback((slug: string, way: 'back' | 'forward') => {
-    const mine = history.current[slug], step = mine?.[way].at(-1);
-    if (!step || BUILT) return;
-    send(slug, way === 'back' ? step.undo : step.redo);
-    const rest = mine[way].slice(0, -1);
-    history.current = { ...history.current, [slug]: way === 'back' ? { back: rest, forward: [...mine.forward, step] } : { back: [...mine.back, step], forward: rest } };
-    setSteps(history.current);
+  /** Goes one step back or forward, past the steps that have nothing left to change. Says which screens stay, or that nothing could be done. */
+  const travel = useCallback((slug: string, way: 'back' | 'forward'): { kept: string[]; stuck: boolean } | undefined => {
+    const before = latest.current[slug];
+    for (let mine = past[slug], step; !BUILT && before && (step = mine?.[way].at(-1)); mine = past[slug]) {
+      const { patch, kept, lost } = way === 'back' ? replay(before, step.is, step.was) : replay(before, step.was, step.is), rest = mine[way].slice(0, -1);
+      remember(slug, way === 'back' ? { back: rest, forward: [...mine.forward, step] } : { back: [...mine.back, step], forward: rest });
+      const stuck = isEmptyPatch(patch);
+      if (stuck && !lost && !kept.length) continue;
+      if (!stuck) { latest.current = { ...latest.current, [slug]: applyPatch(before, patch) }; send(slug, patch); }
+      return { kept, stuck };
+    }
   }, [send]);
 
   return {

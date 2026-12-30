@@ -78,6 +78,12 @@ export function Page() {
   const approvals = useMemo(() => (journey ? approvalStatus(journey, data.prints) : []), [journey, data.prints]);
   const unresolved = journey?.comments.filter((c) => !c.done).length ?? 0;
   const edit = (patch: Parameters<typeof data.edit>[1], options?: { undoable?: boolean }) => slug && data.edit(slug, patch, options);
+  /** Undo and redo leave the work of others alone, and say so when that keeps something. */
+  const travel = (way: 'undo' | 'redo') => {
+    const { kept = [], stuck } = data[way](slug!) ?? {}, one = journey?.screens.find((s) => s.id === kept[0]);
+    if (kept.length) setToast({ text: kept.length === 1 && one ? `“${screenName(one, stories)}” stays, because somebody added to it since.` : `${kept.length} screens stay, because somebody added to them since.` });
+    else if (stuck) setToast({ text: 'Somebody else changed this since, so it stays as it is.' });
+  };
   const show = (screen: string) => (playing ? go(slug!, `/play/${screen}`) : canvas.current?.show(screen));
   /** In a narrow window the panel lies over the canvas, so it makes room for what it points at. */
   const makeRoom = () => { if (body.current && body.current.clientWidth <= 680) setPanel(null); };
@@ -121,7 +127,7 @@ export function Page() {
     if (stillTyping(e)) return;
     if (typing(e) || !slug || playing) return;
     const used = () => { e.preventDefault(); e.stopPropagation(); };
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !readOnly) { used(); if (e.shiftKey) data.redo(slug); else data.undo(slug); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !readOnly) { used(); travel(e.shiftKey ? 'redo' : 'undo'); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === 'c' && !readOnly && journey?.screens.length) { used(); setCommenting((c) => !c); }
     else if (e.key === 'p' && journey?.screens.length) { used(); go(slug, '/play'); }
@@ -194,8 +200,8 @@ export function Page() {
                           <Button icon={<AddIcon size={13} />} title="Add screens" on={panel === 'add'} onClick={() => open(panel === 'add' ? null : 'add')}>Add screens</Button>
                           <Button icon={<CommentIcon size={13} />} title="Comment on a screen (C)" on={commenting} disabled={!journey.screens.length} onClick={() => setCommenting(!commenting)}>Comment</Button>
                           <hr />
-                          <Button icon={<UndoIcon size={13} />} aria-label="Undo" title="Undo" aria-disabled={!data.canUndo(slug!)} onClick={() => data.undo(slug!)} />
-                          <Button className="jc-flip" icon={<UndoIcon size={13} />} aria-label="Redo" title="Redo" aria-disabled={!data.canRedo(slug!)} onClick={() => data.redo(slug!)} />
+                          <Button icon={<UndoIcon size={13} />} aria-label="Undo" title="Undo" aria-disabled={!data.canUndo(slug!)} onClick={() => travel('undo')} />
+                          <Button className="jc-flip" icon={<UndoIcon size={13} />} aria-label="Redo" title="Redo" aria-disabled={!data.canRedo(slug!)} onClick={() => travel('redo')} />
                           <hr />
                         </>
                       )}

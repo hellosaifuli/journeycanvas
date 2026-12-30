@@ -263,6 +263,65 @@ export function undoPatch(before: Journey, patch: Patch): Patch {
   });
 }
 
+/** One edit: what it touched, before and after. Null stands for something that wasn't there. */
+export interface Step { was: Patch; is: Patch }
+
+export function stepOf(before: Journey, patch: Patch): Step {
+  const was = undoPatch(before, patch);
+  return { was, is: undoPatch(applyPatch(before, patch), was) };
+}
+
+const same = (a: any, b: any): boolean => a === b || (typeof a === 'object' && typeof b === 'object' && !!a && !!b && !differing(a, b).length);
+const differing = (a: any, b: any) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !same(a[k], b[k]));
+/** Fields that only make sense together: a place, and what a card shows. */
+const TOGETHER = [['x', 'y'], ['story', 'missing']];
+
+/**
+ * Takes an edit back (from what it `is` to what it `was`), or does it again. Others may have changed the journey since, so this touches
+ * only the fields that the edit changed, and only while they still are as it left them. An edit that was never saved may `insist` on those.
+ * `kept` are the screens that stay because of what others did there, and `lost` counts the changes that no longer fit.
+ */
+export function replay(now: Journey, from: Patch, to: Patch, insist = false): { patch: Patch; kept: string[]; lost: number } {
+  const kept: string[] = [], patch: Patch = {};
+  let lost = 0;
+  /** Moving or resizing a screen isn't work that anybody would miss. */
+  const grew = (a: Screen, c: Screen) => differing(a, c).some((k) => !['x', 'y', 'size'].includes(k))
+    || now.comments.some((m) => m.screen === c.id && !same(m, from.comments?.[m.id]))
+    || now.links.some((l) => (l.from === c.id || l.to === c.id) && !same(l, from.links?.[l.id]));
+  const merge = <T extends { id: string }>(a: any, b: any, c: any): T => {
+    const out = { ...c };
+    for (const k of differing(a, b)) {
+      if (k === 'replies') {
+        const [old, next, is]: Reply[][] = [a.replies ?? [], b.replies ?? [], c.replies ?? []], has = (list: Reply[], r: Reply) => list.some((o) => same(o, r));
+        out.replies = [...is.filter((r) => !has(old, r) || has(next, r)), ...next.filter((r) => !has(old, r) && !has(is, r))];
+      } else if (insist || (TOGETHER.find((all) => all.includes(k)) ?? [k]).every((f) => same(a[f], c[f]))) out[k] = b[k];
+      else lost++;
+    }
+    return out;
+  };
+  const each = <T extends { id: string }>(part: 'screens' | 'links' | 'comments', items: T[], on: (item: T) => string[], stays: (a: T, c: T) => boolean) => {
+    const out: Record<string, T | null> = {}, olds = (from[part] ?? {}) as Record<string, T | null>;
+    for (const [id, b] of Object.entries((to[part] ?? {}) as Record<string, T | null>)) {
+      const a = olds[id], c = items.find((i) => i.id === id);
+      if (!b) {
+        if (!a || !c || on(c).some((s) => kept.includes(s))) continue;
+        if (!stays(a, c)) out[id] = null; else if (part === 'screens') kept.push(id); else lost++;
+      } else if (!a) {
+        if (c) continue;
+        if (on(b).every((s) => patch.screens?.[s] || now.screens.some((o) => o.id === s))) out[id] = b; else lost++;
+      } else if (!c) lost++;
+      else { const next = merge<T>(a, b, c); if (!same(next, c)) out[id] = next; }
+    }
+    return Object.keys(out).length ? out : undefined;
+  };
+  patch.screens = each('screens', now.screens, () => [], grew);
+  patch.links = each('links', now.links, (l) => [l.from, l.to], (a, c) => differing(a, c).length > 0);
+  patch.comments = each('comments', now.comments, (c) => [c.screen], (a, c) => differing(a, c).length > 0);
+  if (patch.screens && Object.keys(patch.screens).some((id) => to.screens![id] && !from.screens?.[id])) patch.order = to.order;
+  for (const k of ['name', 'size'] as const) if (to[k] !== undefined && now[k] !== to[k]) { if (insist || now[k] === from[k]) (patch as any)[k] = to[k]; else lost++; }
+  return { patch: tidy(patch), kept, lost };
+}
+
 export const isEmptyPatch = (p: Patch) => !Object.values(p).some((v) => (obj(v) ? Object.keys(v).length : v !== undefined));
 
 /* ---------- Reading a journey ---------- */

@@ -4,6 +4,7 @@
  *   npm run build && npm run test:e2e            the sample app, on its own port
  *   npm run test:e2e -- --app /path/to/copy      another copy of it, such as one with Storybook 10
  *   npm run test:e2e -- --static                 the built Storybook, which is view only
+ *   npm run test:e2e -- --only keeping           one part of it
  *
  * Needs Playwright's Chromium: npx playwright install chromium
  */
@@ -477,6 +478,52 @@ const live = async () => {
   await expect('an address without a journey opens the first one', () => page.locator('.jc-switch').count());
 };
 
+/** What has to stay: other people's work, your own when Storybook stops, and what a page says when it can't be sure. */
+const keeping = async () => {
+  const mine = 'keep-this', write = (change, slug = mine) => { const j = journey(slug); change(j); writeFileSync(file(slug), JSON.stringify(j)); }, at = (id) => journey(mine).screens.find((s) => s.id === id);
+  const start = (more = {}) => writeFileSync(file(mine), JSON.stringify({
+    version: 1, name: 'Keep this', size: 'phone', links: [{ id: 'l', from: 'cart', to: 'plan', label: 'Checkout' }], comments: [], approvals: [],
+    screens: [{ id: 'cart', x: 0, y: 0, story: 'screens-cart--default' }, { id: 'plan', x: 350, y: 0, missing: 'Sold out' }], ...more,
+  }));
+  const go = async (path = mine) => { await page.goto(`${base}/?path=/journeys/${path}`); await page.locator('.jc-canvas, .jc-blank h1').first().waitFor(); };
+  const toast = (text) => page.locator('.jc-toast', { hasText: text }).count();
+  start();
+  await go();
+
+  console.log('Undo with somebody else around');
+  await page.locator('[data-screen=plan]').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect('move a screen', () => at('plan').x === 360);
+  write((j) => { j.screens[1].note = 'Offer something close to it'; j.screens[1].size = 'tablet'; });
+  await expect('a teammate writes on the same screen', () => page.locator('[data-screen=plan] textarea').inputValue().then((v) => v.startsWith('Offer')));
+  await page.locator('.jc-canvas').focus();
+  await page.keyboard.press('Control+z');
+  await expect('undo takes back only the move', () => at('plan').x === 350 && at('plan').note === 'Offer something close to it' && at('plan').size === 'tablet');
+  await page.locator('.jc-tools').getByRole('button', { name: 'Add screens' }).click();
+  await press('Plan a new screen');
+  await expect('plan a new screen', () => journey(mine).screens.length === 3);
+  const added = journey(mine).screens[2].id;
+  write((j) => { j.comments = [{ id: 'theirs', screen: added, x: 0.5, y: 0.5, text: 'Keep this one', by: 'Teammate', at: new Date().toISOString() }]; });
+  await expect('a teammate comments on it', () => page.locator(`[data-screen="${added}"] .jc-pin`).count());
+  await press('Undo');
+  await expect('undo says that it stays', () => toast('“New screen” stays'));
+  await page.waitForTimeout(200);
+  check('and it does, with the comment', journey(mine).screens.length === 3 && journey(mine).comments.length === 1);
+  await shot('10-undo-stays');
+  await page.locator('.jc-canvas').focus();
+  await page.keyboard.press('0');
+  await page.waitForTimeout(400);
+  await page.locator('[data-screen=cart] .jc-name').click();
+  await page.keyboard.press('ArrowDown');
+  await expect('move another screen', () => at('cart').y === 10);
+  await page.locator('.jc-bar').getByRole('button', { name: 'Open story' }).click();
+  await expect('look at its story', () => page.url().includes('/story/screens-cart--default'));
+  await press('Journeys');
+  await expect('undo is still there after that', () => button('Undo').getAttribute('aria-disabled').then((off) => off === 'false'));
+  await press('Undo');
+  await expect('and works', () => at('cart').y === 0);
+};
+
 const viewOnly = async () => {
   console.log('A built Storybook');
   await page.goto(`${base}/?path=/journeys/order-a-snack`);
@@ -501,13 +548,15 @@ const viewOnly = async () => {
 };
 
 try {
-  await (built ? viewOnly() : live());
+  const only = arg('only');
+  if (built) await viewOnly();
+  else for (const [name, part] of Object.entries({ live, keeping })) if (!only || only === name) await part();
 } catch (e) {
   failed++;
   console.log('  STOPPED', e.message.split('\n').slice(0, 6).join('\n  '));
   await page.screenshot({ path: join(resolve(shots ?? '/tmp'), 'stopped.png') });
 } finally {
-  if (!built) { writeFileSync(file('order-a-snack'), kept); writeFileSync(cart, code); for (const f of [file('return-an-order'), settings, agentNote]) rmSync(f, { force: true }); }
+  if (!built) { writeFileSync(file('order-a-snack'), kept); writeFileSync(cart, code); for (const f of [file('return-an-order'), file('keep-this'), settings, agentNote]) rmSync(f, { force: true }); }
   await browser.close();
   stop();
 }

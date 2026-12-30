@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   SIZES, applyPatch, approvalStatus, arrange, cardOf, emptyJourney, exitsOf, findGaps, freeSpot, gapText, isEmptyPatch, isSlug, makeApproval, newId, orList,
-  parseJourney, printJourney, readJourney, screenName, slugify, startOf, stateOf, undoPatch,
+  parseJourney, printJourney, readJourney, replay, screenName, slugify, startOf, stateOf, stepOf, undoPatch,
 } from '../src/journey';
 import type { Comment, Gap, Journey, Link, Patch, Screen, Stories } from '../src/journey';
 
@@ -147,6 +147,87 @@ describe('patches', () => {
     expect(applyPatch(applyPatch(full, patch), undoPatch(full, patch)).screens.map((s) => s.id)).toEqual(['home', 'cart', 'sold']);
   });
   it('makes an empty undo for a patch that changes nothing', () => expect(isEmptyPatch(undoPatch(full, { name: full.name, screens: { nope: null } }))).toBe(true));
+});
+
+describe('undo with other people around', () => {
+  const at = (j: Journey, id: string) => j.screens.find((s) => s.id === id);
+  /** An edit, then what somebody else did, then undo. */
+  const undone = (patch: Patch, theirs: Patch, start = full) => {
+    const step = stepOf(start, patch), now = applyPatch(applyPatch(start, patch), theirs), { patch: back, ...said } = replay(now, step.is, step.was), after = applyPatch(now, back);
+    return { ...said, now, after, patch: back, step };
+  };
+
+  it.each<[string, Patch]>([
+    ['a new name and size', { name: 'Other', size: 'desktop' }],
+    ['a new screen with a link', { screens: { pay: screen('pay') }, links: { p: { ...link('cart', 'pay'), id: 'p' } } }],
+    ['a moved screen', { screens: { cart: { ...full.screens[1], x: 1, y: 2 } } }],
+    ['a removed screen, with its links and comments', { screens: { home: null, cart: null } }],
+    ['a story in place of a missing screen', { screens: { sold: screen('sold', { x: 700, y: -20 }) } }],
+  ])('takes back and does again %s', (_, patch) => {
+    const { after, now, step } = undone(patch, {});
+    expect(after).toEqual({ ...full, links: expect.arrayContaining(full.links), comments: expect.arrayContaining(full.comments) });
+    expect(after.links).toHaveLength(2);
+    expect(applyPatch(after, replay(after, step.was, step.is).patch).screens).toEqual(now.screens);
+  });
+  it('takes back only the field that the edit changed', () => {
+    const moved = { screens: { sold: { ...full.screens[2], x: 900 } } };
+    const { after, lost } = undone(moved, { screens: { sold: { ...full.screens[2], x: 900, note: 'Theirs', size: 'desktop' } }, name: 'Theirs' });
+    expect(at(after, 'sold')).toMatchObject({ x: 700, note: 'Theirs', size: 'desktop' });
+    expect(after.name).toBe('Theirs');
+    expect(lost).toBe(0);
+  });
+  it('leaves a field that somebody else changed again', () => {
+    const { patch, lost } = undone({ name: 'Mine', screens: { cart: { ...full.screens[1], x: 1 } } }, { name: 'Theirs', screens: { cart: { ...full.screens[1], x: 1, y: 5 } } });
+    expect(isEmptyPatch(patch)).toBe(true);
+    expect(lost).toBe(2);
+  });
+  it('doesn\'t bring back what somebody else removed', () => {
+    const { patch, lost } = undone({ screens: { cart: { ...full.screens[1], x: 1 } } }, { screens: { cart: null } });
+    expect([isEmptyPatch(patch), lost]).toEqual([true, 1]);
+  });
+  const added: Patch = { screens: { n: { id: 'n', x: 9, y: 9, missing: 'New' } }, links: { l: { id: 'l', from: 'cart', to: 'n' } } };
+  it.each<[string, Patch]>([
+    ['a comment', { comments: { theirs: comment('theirs', 'n') } }],
+    ['a note', { screens: { n: { id: 'n', x: 9, y: 9, missing: 'New', note: 'Theirs' } } }],
+    ['another line', { links: { theirs: { id: 'theirs', from: 'n', to: 'home' } } }],
+    ['a name for its line', { links: { l: { id: 'l', from: 'cart', to: 'n', label: 'Buy' } } }],
+  ])('keeps a new screen that somebody gave %s, with its line', (_, theirs) => {
+    const { kept, after, now } = undone(added, theirs);
+    expect(kept).toEqual(['n']);
+    expect(after).toEqual(now);
+  });
+  it('removes a new screen that was only moved', () => {
+    const { kept, after } = undone(added, { screens: { n: { id: 'n', x: 1, y: 1, size: 'tablet', missing: 'New' } } });
+    expect([kept, after]).toEqual([[], full]);
+  });
+  it('removes the other new screens when one stays', () => {
+    const { kept, after } = undone({ screens: { m: screen('m'), n: screen('n') } }, { comments: { theirs: comment('theirs', 'n') } });
+    expect([kept, after.screens.map((s) => s.id)]).toEqual([['n'], ['home', 'cart', 'sold', 'n']]);
+  });
+  it('keeps new comments when a removal is done again', () => {
+    const { after, step } = undone({ screens: { cart: null } }, {}), now = applyPatch(after, { comments: { c9: comment('c9', 'cart') } });
+    expect(replay(now, step.was, step.is).kept).toEqual(['cart']);
+    expect(replay(after, step.was, step.is).kept).toEqual([]);
+  });
+
+  it('saves a late edit over what others did, but only its own fields', () => {
+    const late = (patch: Patch, theirs: Patch) => { const step = stepOf(full, patch), now = applyPatch(full, theirs); return applyPatch(now, replay(now, step.was, step.is, true).patch); };
+    expect(at(late({ screens: { cart: { ...full.screens[1], x: 1 } } }, { screens: { cart: { ...full.screens[1], x: 8, y: 8, note: 'Theirs' } } }), 'cart')).toMatchObject({ x: 1, y: 8, note: 'Theirs' });
+    const reply = (text: string) => ({ text, by: 'Sam', at: '2026-01-04T00:00:00.000Z' }), said = (c: Comment, text: string) => ({ comments: { [c.id]: { ...c, replies: [...(c.replies ?? []), reply(text)] } } });
+    expect(late(said(full.comments[0], 'mine'), said(full.comments[0], 'theirs')).comments[0].replies!.map((r) => r.text)).toEqual(['Done\n\u2028', 'theirs', 'mine']);
+  });
+  it('drops the late edits that no longer fit, and keeps the rest', () => {
+    const step = stepOf(full, { screens: { cart: { ...full.screens[1], x: 1 }, home: screen('home', { x: 5 }) }, comments: { n: comment('n', 'cart'), m: comment('m', 'home') }, links: { k: { id: 'k', from: 'home', to: 'cart', label: 'Again' } } });
+    const now = applyPatch(full, { screens: { cart: null } }), { patch, lost } = replay(now, step.was, step.is, true);
+    expect(patch).toEqual({ screens: { home: screen('home', { x: 5 }) }, comments: { m: comment('m', 'home') } });
+    expect(lost).toBe(3);
+  });
+  it('changes nothing for an edit that was saved after all', () => {
+    for (const patch of [added, { screens: { cart: null } }, { name: 'New', comments: { n: comment('n', 'cart') } }] as Patch[]) {
+      const step = stepOf(full, patch), now = applyPatch(full, patch);
+      expect(replay(now, step.was, step.is, true)).toEqual({ patch: {}, kept: [], lost: 0 });
+    }
+  });
 });
 
 describe('gaps', () => {
