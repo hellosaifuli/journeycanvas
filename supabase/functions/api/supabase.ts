@@ -10,7 +10,8 @@ export function connect(url: string, key: string, fetcher: typeof fetch = fetch)
 
   const call = (path: string, method: string, body?: unknown, headers = mine) => fetcher(base + path, {
     method, headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15_000),
-  });
+  // Deno puts the whole address in this error, and with it the id of a link and the name of its file.
+  }).catch((e: unknown) => { throw new Error(`${path.split('/', 3)[1]} can't be reached: ${e instanceof Error ? e.name : 'unknown error'}`); });
   /** What went wrong, without the details, because those can repeat what was sent. */
   async function fail(what: string, response: Response): Promise<never> {
     const said = await response.json().catch(() => ({})) as { code?: unknown };
@@ -28,6 +29,7 @@ export function connect(url: string, key: string, fetcher: typeof fetch = fetch)
     ensureAccount: (user, name) => rpc('ensure_account', { p_user: user, p_name: name }),
     useToken: (hash) => rpc('use_token', { p_hash: hash }),
     dropToken: (hash) => rpc('drop_token', { p_hash: hash }),
+    dropTokens: (user) => rpc('drop_tokens', { p_user: user }),
     startConnect: (device, code) => rpc('start_connect', { p_device_hash: device, p_code_hash: code }),
     findConnect: (code) => rpc('find_connect', { p_code_hash: code }),
     approveConnect: (code, team, user) => rpc('approve_connect', { p_code_hash: code, p_team: team, p_user: user }),

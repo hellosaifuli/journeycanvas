@@ -18,10 +18,12 @@ export type Kind =
   | 'char';
 export interface Token { t: Kind; v: string }
 
-const NAME = /(?:[-\w\u0080-\uffff]|\\(?:[0-9a-f]{1,6}[ \t\n]?|[^\n]))+/iy;
+/* Taken in pieces, because one very long name would use up the memory of the expression. */
+const NAME = /(?:[-\w\u0080-\uffff]|\\(?:[0-9a-f]{1,6}[ \t\n]?|[^\n])){1,9999}/iy;
 const STARTS = /--|-?(?:[a-z_\u0080-\uffff]|\\[^\n])/iy;
 const NUMBER = /[+-]?(?:\d+\.\d+|\.\d+|\d+)(?:e[+-]?\d+)?/iy;
 const SPACE = /[ \t\n]+/y;
+const QUOTED = /[ \t\n]*["']/y;
 
 const letter = (hex: string) => { const n = parseInt(hex, 16); return !n || n > 0x10ffff || (n >= 0xd800 && n < 0xe000) ? '\ufffd' : String.fromCodePoint(n); };
 const plain = (s: string) => (s.includes('\\') ? s.replace(/\\(?:([0-9a-f]{1,6})[ \t\n]?|\n|([^\n])|$)/gi, (_, hex, other) => (hex ? letter(hex) : other ?? '')) : s);
@@ -31,6 +33,7 @@ export function lex(source: string): Token[] {
   let i = 0;
   const take = (re: RegExp) => { re.lastIndex = i; const m = re.exec(css); if (m) i = re.lastIndex; return m?.[0]; };
   const at = (re: RegExp, where: number) => { re.lastIndex = where; return re.test(css); };
+  const word = () => { const parts: string[] = []; for (let p = take(NAME); p; p = take(NAME)) parts.push(p); return plain(parts.join('')); };
   /** Reads a string from its quote on. Undefined when a line ends inside it, which browsers throw away. */
   const string = (): string | undefined => {
     const quote = css[i++], from = i;
@@ -42,22 +45,23 @@ export function lex(source: string): Token[] {
     i = css.length;
     return plain(css.slice(from));
   };
-  const next = (): Token => {
+  /** `inner` is for what stands behind an address. There an address is a bracket like any other, or a long row of them would go too deep. */
+  const next = (inner = false): Token => {
     const c = css[i];
     if (c === ' ' || c === '\n' || c === '\t') { take(SPACE); return { t: 'space', v: ' ' }; }
     if (c === '/' && css[i + 1] === '*') { const end = css.indexOf('*/', i + 2); i = end < 0 ? css.length : end + 2; return { t: 'gap', v: '' }; }
     if (c === '"' || c === "'") { const v = string(); return v === undefined ? { t: 'gap', v: '' } : { t: 'string', v }; }
-    if (c === '#' && at(NAME, i + 1)) { i++; return { t: 'hash', v: plain(take(NAME)!) }; }
+    if (c === '#' && at(NAME, i + 1)) { i++; return { t: 'hash', v: word() }; }
     const n = take(NUMBER);
     if (n) return { t: 'number', v: n };
     if (css.startsWith('-->', i)) { i += 3; return { t: 'gap', v: '' }; }
     if (css.startsWith('<!--', i)) { i += 4; return { t: 'gap', v: '' }; }
-    if (c === '@' && at(STARTS, i + 1)) { i++; return { t: 'at', v: plain(take(NAME)!) }; }
+    if (c === '@' && at(STARTS, i + 1)) { i++; return { t: 'at', v: word() }; }
     if (at(STARTS, i)) {
-      const v = plain(take(NAME)!);
+      const v = word();
       if (css[i] !== '(') return { t: 'word', v };
       i++;
-      return /^(url|src)$/i.test(v) ? address() : { t: 'call', v };
+      return /^(url|src)$/i.test(v) && !(inner && at(QUOTED, i)) ? address() : { t: 'call', v };
     }
     i++;
     return c === '\\' ? { t: 'gap', v: '' } : { t: 'char', v: c };
@@ -67,7 +71,7 @@ export function lex(source: string): Token[] {
     if (css[i] === '"' || css[i] === "'") {
       const v = string();
       // Anything after the address, such as crossorigin(), is left out.
-      for (let deep = 1; i < css.length && deep; ) { const t = next(); if (t.t === 'call' || (t.t === 'char' && t.v === '(')) deep++; else if (t.t === 'char' && t.v === ')') deep--; }
+      for (let deep = 1; i < css.length && deep; ) { const t = next(true); if (t.t === 'call' || (t.t === 'char' && t.v === '(')) deep++; else if (t.t === 'char' && t.v === ')') deep--; }
       return { t: 'url', v: v ?? '' };
     }
     const from = i;
@@ -94,17 +98,22 @@ const IMAGES = /^(-\w+-)?(image-set|image|cross-fade)$/i;
 /** What may stand inside image-set(). var() and the like could bring in an address as a plain string. */
 const IN_IMAGES = /^(type|calc|(-\w+-)?(repeating-)?(linear|radial|conic)-gradient|rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)$/i;
 
+/** How many selectors a rule inside other rules may stand for. */
+const MOST_SELECTORS = 100_000;
+
 /** Writes tokens back as CSS. Every address goes through `urlOf`. @import, @charset and @namespace are left out: freeze puts imports in place itself. */
 export function write(tokens: Token[], urlOf: UrlOf): string {
   const out: string[] = [];
   /** The function we are in, and whether an image-set() is around it, for every open bracket. */
-  const open = [{ call: '', images: false }];
+  const open = [{ call: '', images: false, weight: 1 }];
+  /** Commas and & since the last rule. Each stands for the whole selector around it, so 20 rules inside each other can keep a browser busy for ever. */
+  let refs = 0;
   /** True where a space or a comment makes no difference. */
   const idle = () => { const last = out[out.length - 1]; return !last || last === ' ' || last === ';' || last === '{' || last === '}'; };
   const gap = () => { if (!idle() && out[out.length - 1] !== '/**/') out.push('/**/'); };
   for (let i = 0; i < tokens.length; i++) {
     const { t, v } = tokens[i];
-    const { call, images } = open[open.length - 1];
+    const { call, images, weight } = open[open.length - 1];
     if (t === 'space') { if (!idle()) out.push(' '); }
     else if (t === 'gap') gap();
     else if (t === 'string') out.push(IMAGES.test(call) ? `url(${quote(urlOf(v))})` : quote(v));
@@ -113,12 +122,16 @@ export function write(tokens: Token[], urlOf: UrlOf): string {
     else if (t === 'hash') out.push(`#${v.replace(/[^-\w]/gu, escaped)}`);
     else if (t === 'number') out.push(v);
     else if (t === 'call') {
-      if (images && !IMAGES.test(v) && !IN_IMAGES.test(v)) { i = closing(tokens, i); gap(); } else { out.push(`${name(v)}(`); open.push({ call: v, images: images || IMAGES.test(v) }); }
+      if (images && !IMAGES.test(v) && !IN_IMAGES.test(v)) { i = closing(tokens, i); gap(); } else { out.push(`${name(v)}(`); open.push({ call: v, images: images || IMAGES.test(v), weight }); }
     } else if (t === 'at') {
       if (/^(import|charset|namespace)$/i.test(v)) { i = statement(tokens, i); gap(); } else out.push(`@${name(v)}`);
     } else {
-      if (v === '(' || v === '[' || v === '{') open.push({ call, images });
+      if (v === '&' || v === ',') refs++;
+      const more = v === '{' ? weight * (refs + 1) : weight;
+      if (weight > 1 && more > MOST_SELECTORS) { out.push('{}'); i = closing(tokens, i); refs = 0; continue; }
+      if (v === '(' || v === '[' || v === '{') open.push({ call, images, weight: more });
       else if ((v === ')' || v === ']' || v === '}') && open.length > 1) open.pop();
+      if (v === '{' || v === '}' || v === ';') refs = 0;
       // "</style" and "&lt;" can't be spelled this way.
       const after = tokens[i + 1];
       out.push(v);

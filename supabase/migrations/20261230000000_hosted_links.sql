@@ -186,6 +186,12 @@ create function public.drop_token(p_hash text) returns void language sql set sea
   delete from public.tokens where hash = p_hash
 $$;
 
+/** Signs out every Storybook of one person, also one that is connecting right now. */
+create function public.drop_tokens(p_user uuid) returns void language sql set search_path = '' as $$
+  delete from public.connects where user_id = p_user;
+  delete from public.tokens where user_id = p_user
+$$;
+
 /* ---------- Connecting the addon ---------- */
 
 /** False when the code is taken. Then the server tries another one. */

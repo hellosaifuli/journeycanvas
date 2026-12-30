@@ -74,6 +74,7 @@ export function startServer(port, bundle) {
     if (path === '/me') return [200, { user: { name: 'Robin Doe' }, team: { id: 't1', name: 'Snack Shop', paid: world.paid, until: world.until } }];
     if (path === '/connect/info') return body.code === world.code ? [200, { code: world.code, startedAt: new Date(Date.now() - 70e3).toISOString() }] : no(404, 'code_gone', 'This code has run out.');
     if (path === '/connect/approve') { if (body.code !== world.code) return no(404, 'code_gone', 'This code has run out.'); world.approved = true; return [200, { ok: true }]; }
+    if (path === '/disconnect') return [200, { ok: true }];
     if (path === '/shares' && method === 'GET') return [200, { shares: world.shares.map((s) => ({ ...s, url: `https://journeycanvas.hellosaiful.com/s/${s.id}` })) }];
     if (what === 'shares' && act === 'password') return body.password?.length >= 8 ? [200, { ok: true }] : no(400, 'bad_password', 'Use at least 8 characters.');
     if (what === 'shares' && method === 'DELETE') { world.shares = world.shares.filter((s) => s.id !== id); return [200, { ok: true }]; }

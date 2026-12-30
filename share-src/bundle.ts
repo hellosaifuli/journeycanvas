@@ -22,7 +22,9 @@ const urlOfAsset = (hash: string) => keep(`asset ${hash}`, () => {
 /** The page asks for iframe.html?id=... as in Storybook. This makes that screen, once, when it is first needed. */
 export function urlOfScreen(from: string) {
   const id = new URL(from, location.origin).searchParams.get('id') ?? '';
-  return keep(`screen ${id}`, () => new Blob([clean(bundle.screens[id] ?? '', bundle.assets, urlOfAsset)], { type: 'text/html;charset=utf-8' }));
+  // One screen that can't be read must not take the others with it.
+  const read = () => { try { return clean(bundle.screens[id] ?? '', bundle.assets, urlOfAsset); } catch { return '<!doctype html>'; } };
+  return keep(`screen ${id}`, () => new Blob([read()], { type: 'text/html;charset=utf-8' }));
 }
 
 /**

@@ -1,7 +1,9 @@
 /**
  * The server for links with a password. See docs/hosted-links.md for what it promises.
- * Only Web APIs and node:crypto, so it runs in Supabase and in the tests. index.ts connects it to the real database, storage and sign-in.
+ * Only Web APIs, node:buffer and node:crypto, so it runs in Supabase and in the tests. index.ts connects it to the real database, storage and sign-in.
  */
+// Supabase's Deno has no global Buffer, unlike Node.
+import { Buffer } from 'node:buffer';
 import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 
 /* ---------- What it stands on ---------- */
@@ -18,6 +20,7 @@ export interface Db {
   ensureAccount(user: string, name: string): Promise<Person>;
   useToken(hash: string): Promise<Person | null>;
   dropToken(hash: string): Promise<void>;
+  dropTokens(user: string): Promise<void>;
   startConnect(deviceHash: string, codeHash: string): Promise<boolean>;
   findConnect(codeHash: string): Promise<string | null>;
   approveConnect(codeHash: string, team: string, user: string): Promise<boolean>;
@@ -66,6 +69,7 @@ const VIEW_CAP: Cap = { max: 10, minutes: 15, allMax: 100, allMinutes: 60 };
 const CODE_CAP: Cap = { max: 10, minutes: 15 };
 const START_CAP: Cap = { max: 30, minutes: 15 };
 const UPLOAD_CAP: Cap = { max: 60, minutes: 60 };
+const PASSWORD_CAP: Cap = { max: 30, minutes: 60 };
 
 /* ---------- Secrets ---------- */
 
@@ -285,6 +289,12 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
       return { ok: true };
     },
 
+    // For a lost laptop, or a code that somebody was talked into.
+    async 'POST /disconnect'(request) {
+      await db.dropTokens((await byUser(request)).user);
+      return { ok: true };
+    },
+
     async 'GET /shares'(request) {
       const me = await byEither(request);
       return { shares: (await db.listShares(me.team)).map((s) => ({ ...s, url: linkOf(s.id), createdAt: iso(s.createdAt), updatedAt: iso(s.updatedAt) })) };
@@ -348,6 +358,8 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
       const password = readPassword(await readBody(request));
       // Looked up first, so that a wrong id doesn't cost a slow hash.
       if (!(await db.findUpload(id, me.team))) throw gone();
+      // Each one costs a slow hash, and those share one line with everybody who opens a link.
+      if ((await db.countTry('password', me.team, PASSWORD_CAP)) === null) throw tooMany('That is a lot of new passwords. Wait an hour, then try again.');
       if (!(await db.setPassword(id, me.team, await hashPassword(password), random(32)))) throw gone();
       return { ok: true };
     },

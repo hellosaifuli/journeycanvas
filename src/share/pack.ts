@@ -1,6 +1,6 @@
 /** Packs a bundle into one gzipped file, and opens one that anybody may have made. */
 import { readJourney, isSlug } from '../journey';
-import { MAX_OPEN, MAX_PACKED, MAX_SCREENS } from './bundle';
+import { MAX_OPEN, MAX_PACKED, MAX_SCREENS, checkSize } from './bundle';
 import type { Bundle } from './bundle';
 import { isAsset, isHash } from './clean';
 
@@ -20,6 +20,9 @@ export function readBundle(data: unknown): Bundle {
   if (data.v !== 1) throw new Error(typeof data.v === 'number' && data.v > 1 ? 'This link was made by a newer version of Journey Canvas.' : BROKEN);
   if (!isSlug(data.slug) || !obj(data.journey)) throw new Error(BROKEN);
   const journey = readJourney(data.journey), used = new Set(journey.screens.flatMap((s) => s.story ?? []));
+  checkSize(journey);
+  // Every object already has a "constructor", so a story with that name would seem to be there.
+  if ([data.slug, ...used].some((id) => id in {})) throw new Error(BROKEN);
   if (used.size > MAX_SCREENS) throw new Error(`A link holds up to ${MAX_SCREENS} screens.`);
   const only = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([id]) => used.has(id)));
   const stories = only(map(data.stories, (v, key) => {

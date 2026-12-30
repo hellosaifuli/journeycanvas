@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
+import { BAD_ASSETS, attacks } from './freeze-pages.mjs';
 import { makeBundle, startServer } from './pages-server.mjs';
 
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
@@ -163,6 +164,66 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
   await page.context().close();
 }
 
+/* ---------- A file made by hand ---------- */
+{
+  console.log('A file made by hand');
+  const open = async (change, options) => {
+    fresh();
+    const b = structuredClone(bundle), t = await tab(options);
+    change(b);
+    world.packed = gzipSync(JSON.stringify(b));
+    return t;
+  };
+  const HOME = 'screens-home--default', body = (html) => `<body><div id="storybook-root"><h1>Hungry?</h1>${html}</div></body>`;
+  for (const [name, change, shows] of [
+    ['fields named like functions', (b) => { b.screens[HOME] = body('<form><input name="attributes"><input name="childNodes"></form>'); }, true],
+    ['styles that go too deep', (b) => { b.screens[HOME] = body(`<style>${'url("" '.repeat(200_000)}</style>`); }, true],
+    ['a story with the name of a function', (b) => { b.journey.screens[0].story = 'constructor'; }, false],
+    ['a picture that is not one', (b) => { b.assets['a'.repeat(32)] = 'data:image/png;base64,AAAAA'; }, false],
+    ['100000 cards', (b) => { b.journey.screens = Array.from({ length: 100_000 }, (_, i) => ({ id: `s${i}`, x: i, y: 0, missing: 'x' })); }, false],
+  ]) {
+    const { page, context, seen } = await open(change);
+    await page.goto(`${base}/s/abc123`);
+    await type(page, 'donuts for all');
+    if (shows) await expect(`${name}: the journey still shows`, async () => (await page.locator('.jc-live[data-state=shown]').count()) >= 6);
+    else await expect(`${name}: says that the file is damaged`, async () => /can’t be opened/.test(await h1(page)));
+    check(`${name}: no errors in the page`, !seen.errors.length, seen.errors.join(' '));
+    await context.close();
+  }
+
+  // Every attack on the page itself, under its real rules. Once as in Safari, where the frames have no sandbox.
+  const list = attacks('https://evil.example/x'), good = Object.fromEntries(Object.entries(BAD_ASSETS).filter(([, v]) => /^data:image/.test(v)));
+  for (const locked of [true, false]) for (let from = 0; from < list.length; from += 80) {
+    const part = list.slice(from, from + 80), ids = part.map((_, i) => `bad-${i}--x`);
+    const { page, context, seen } = await open((b) => {
+      Object.assign(b.assets, good);
+      b.screens = Object.fromEntries(part.map(([, html], i) => [ids[i], html]));
+      b.stories = Object.fromEntries(ids.map((id) => [id, { id, title: `Bad/${id}`, name: 'X' }]));
+      b.journey = { ...b.journey, comments: [], approvals: [], links: [], screens: ids.map((story, i) => ({ id: `s${i}`, story, x: (i % 16) * 240, y: Math.floor(i / 16) * 480 })) };
+    });
+    if (!locked) await page.addInitScript(() => { const send = EventTarget.prototype.dispatchEvent; EventTarget.prototype.dispatchEvent = function (e) { return this.nodeType === 9 && e.type === 'click' ? true : send.call(this, e); }; });
+    const went = [];
+    context.on('page', () => went.push('a new window'));
+    page.on('dialog', (d) => { went.push('a dialog'); void d.dismiss(); });
+    page.on('framenavigated', (f) => { if (f !== page.mainFrame() && !/^(about|blob):/.test(f.url())) went.push(f.url()); });
+    await page.goto(`${base}/s/abc123`);
+    await type(page, 'donuts for all');
+    const what = `attacks ${from + 1} to ${from + part.length}, ${locked ? 'with' : 'without'} the sandbox`;
+    await expect(`${what}: all are on the canvas`, async () => (await page.locator('.jc-live[data-state=shown]').count()) === part.length, 20_000);
+    const says = await page.evaluate(async () => {
+      const before = [location.href, sessionStorage.length, localStorage.length].join(), frames = [...document.querySelectorAll('.jc-live iframe')];
+      const all = (r) => [...r.querySelectorAll('*')].flatMap((e) => [e, ...(e.shadowRoot ? all(e.shadowRoot) : [])]);
+      for (const f of frames) for (const e of all(f.contentDocument)) try { e.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); e.focus?.(); e.click?.(); } catch { /* a field with the name of a function */ }
+      await new Promise((r) => setTimeout(r, 500));
+      return { hit: window.hit ?? 0, inside: frames.filter((f) => f.contentWindow.hit).length, locks: new Set(frames.map((f) => f.getAttribute('sandbox'))).size, lock: frames[0].getAttribute('sandbox'), same: before === [location.href, sessionStorage.length, localStorage.length].join() };
+    });
+    check(`${what}: nothing ran, nothing moved`, !says.hit && !says.inside && says.same && says.locks === 1 && says.lock === (locked ? 'allow-same-origin' : null) && !went.length, JSON.stringify([says, went]));
+    check(`${what}: nothing was asked for`, !seen.out.length, seen.out.join(' '));
+    await context.close();
+  }
+  fresh();
+}
+
 /* ---------- A real copy ---------- */
 if (!process.argv.includes('--no-storybook')) {
   console.log('The sample app, frozen from its Storybook');
@@ -273,6 +334,15 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
   world.trouble = {};
   await page.locator('dialog').getByRole('button', { name: 'Delete' }).click();
   await expect('deletes', async () => (await page.locator('.row').count()) === 4);
+  await page.getByRole('button', { name: 'Disconnect Storybook' }).click();
+  await picture(page, `account-disconnect-${size}`);
+  await page.locator('dialog').getByRole('button', { name: 'Cancel' }).click();
+  check('asks before it disconnects', !world.calls.some(([c]) => c === 'POST /disconnect'));
+  await page.getByRole('button', { name: 'Disconnect Storybook' }).click();
+  await page.locator('dialog').getByRole('button', { name: 'Disconnect' }).click();
+  await expect('disconnects every Storybook, and says so', async () => world.calls.some(([c]) => c === 'POST /disconnect') && await page.getByText('Every Storybook is disconnected.').isVisible());
+  check('the links stay', (await page.locator('.row').count()) === 4);
+  await picture(page, `account-disconnected-${size}`);
   // An hour later the sign-in has run out, and a new one is asked for quietly.
   await page.evaluate(() => { const k = 'journey-canvas/session', s = JSON.parse(sessionStorage.getItem(k)); sessionStorage.setItem(k, JSON.stringify({ ...s, access: 'old', until: 0 })); });
   Object.assign(world, { paid: false, until: '2026-12-01T12:00:00.000Z' });

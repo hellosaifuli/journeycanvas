@@ -48,6 +48,15 @@ function row(s, status) {
 }
 const none = () => el('p', {}, 'No links yet. Open a journey in your Storybook and press Share.');
 
+/* For a lost laptop, or a code that somebody was talked into. */
+function apart() {
+  const done = el('span', { role: 'status' });
+  return el('p', { class: 'apart' }, el('button', { type: 'button', class: 'text', onclick: () => { done.textContent = ''; box({
+    title: 'Disconnect Storybook?', text: 'This signs you out of every Storybook, on every computer. Your links stay.', yes: 'Disconnect', bad: true,
+    act: async () => { await api('/disconnect', { method: 'POST' }); done.textContent = 'Every Storybook is disconnected.'; },
+  }); } }, 'Disconnect Storybook'), done);
+}
+
 async function load() {
   try {
     const [me, { shares }] = await Promise.all([api('/me'), api('/shares')]);
@@ -56,7 +65,7 @@ async function load() {
       bar(el('span', { class: 'who' }, me.user.name), el('button', { type: 'button', class: 'text', onclick: async () => { await signOut(); ask(); } }, 'Sign out')),
       el('main', { class: 'links' }, el('h1', { tabindex: '-1' }, 'Your links'),
         el('p', { class: 'team' }, el('b', {}, me.team.name), plan(me.team, shares.length)),
-        shares.length ? el('ul', { class: 'rows', role: 'list' }, ...shares.map(s => row(s, status))) : none(), status));
+        shares.length ? el('ul', { class: 'rows', role: 'list' }, ...shares.map(s => row(s, status))) : none(), apart(), status));
   } catch (e) { failed(e); }
 }
 

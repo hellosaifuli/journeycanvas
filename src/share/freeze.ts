@@ -1,7 +1,7 @@
 /** Makes the file behind a link with a password: a frozen copy of every screen in a journey. Runs in Storybook's own window. */
 import { SIZES, screenName, sizeOf } from '../journey';
 import type { Journey, Prints, Stories } from '../journey';
-import { MAX_SCREENS } from './bundle';
+import { MAX_SCREENS, checkSize } from './bundle';
 import type { Bundle } from './bundle';
 import { Files } from './files';
 import { freeze } from './screen';
@@ -91,6 +91,7 @@ export async function makeBundle({ slug, journey: j, prints, stories, comments, 
   // A story that is gone has nothing to copy. Its card says so, as it does here.
   const jobs = [...new Map(j.screens.filter((s) => s.story && stories[s.story]).map((s) => [s.story!, s])).values()], ids = jobs.map((s) => s.story!);
   if (jobs.length > MAX_SCREENS) throw new Error(`A link holds up to ${MAX_SCREENS} screens, and this journey has ${jobs.length}.`);
+  checkSize(j);
   const files = new Files(), screens: Bundle['screens'] = {}, assets: Bundle['assets'] = {};
   const stop = new AbortController(), either = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
   let done = 0;

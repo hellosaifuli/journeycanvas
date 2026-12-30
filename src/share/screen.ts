@@ -1,16 +1,20 @@
 /** Makes a picture of a live page that is still HTML: same look, no scripts. The project's code stays behind. */
-import { clean } from './clean';
+import { attributesOf, clean, kids, kind, parentOf, spaceOf, tagOf } from './clean';
 import { lex, write } from './css';
 import { Basket, Files, blank } from './files';
 import { STATES, idleFonts, stylesOf } from './styles';
 
 export interface Frozen { html: string; assets: Record<string, string> }
 
+/** Not live.matches(): a form can have a field with that name. */
+const matches = (el: Element, selector: string) => Element.prototype.matches.call(el, selector);
 const SVG = 'http://www.w3.org/2000/svg';
 const DROP = 'script, noscript, template, base, meta, link, title, vite-error-overlay, .sb-preparing-story, .sb-preparing-docs, .sb-nopreview, .sb-errordisplay, #storybook-docs, #storybook-highlights-root, [data-vite-dev-id]';
 /** Tools leave the place of a component in its source on the element. */
 const TOOL = /^data-(v-inspector|sentry|inspector|locator|insp|tsd-source|react-source|source-?(loc|file|line|path)|component-?(path|file|line)|loc$|file)/;
 const PATH = /(^|[\s"'(=])(file:\/\/|\/@fs\/|webpack:|[a-z]:\\|\/(users|home|root|private|var|workspace|usr|mnt|opt)\/)|\.([cm]?[jt]sx?|vue|svelte|astro|mdx|s?css|less)(:\d+)*($|["')\s?])/i;
+/** What means the same on every element, also on one of the project's own. */
+const USUAL = /^(id|class|style|slot|part|exportparts|dir|lang|hidden|role|tabindex|title|inert|popover|contenteditable|aria-.*)$/;
 /** A <p> can't hold these when a page is read, though a script can put them there. */
 const BLOCKS = 'address, article, aside, blockquote, details, dialog, div, dl, fieldset, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hr, main, nav, ol, p, pre, section, table, ul';
 const LOOK = `display position float margin-top margin-right margin-bottom margin-left padding-top padding-right padding-bottom padding-left border-top border-right border-bottom border-left border-radius box-shadow box-sizing
@@ -88,7 +92,7 @@ export async function freeze(doc: Document, files = new Files()): Promise<Frozen
   /** Same look on another tag, for elements that would fall apart when the copy is read. */
   const swap = (live: Element, tag: string): HTMLElement => {
     const copy = out.createElement(tag), look = win.getComputedStyle(live);
-    for (const { name, value } of live.attributes) try { copy.setAttribute(name, value); } catch { /* a name that only a script can write */ }
+    for (const { name, value } of attributesOf(live)) try { copy.setAttribute(name, value); } catch { /* a name that only a script can write */ }
     for (const p of LOOK) copy.style.setProperty(p, look.getPropertyValue(p));
     return copy;
   };
@@ -105,7 +109,7 @@ export async function freeze(doc: Document, files = new Files()): Promise<Frozen
   };
 
   const element = (live: Element, home: ParentNode & Node): Element => {
-    const tag = live.localName, html = live.namespaceURI !== SVG, parent = live.parentElement;
+    const tag = tagOf(live), html = spaceOf(live) !== SVG, parent = parentOf(live);
     let copy: Element;
     if (html && /^(iframe|object|embed)$/.test(tag)) {
       const look = win.getComputedStyle(live);
@@ -118,11 +122,11 @@ export async function freeze(doc: Document, files = new Files()): Promise<Frozen
     if (html && ((tag === 'p' && live.querySelector(BLOCKS)) || (tag === 'form' && parent?.closest('form')))) copy = swap(live, 'div');
     else if (html && /^(a|button)$/.test(tag) && parent?.closest(tag)) { copy = swap(live, 'span'); copy.setAttribute('role', live.getAttribute('role') ?? (tag === 'a' ? 'link' : 'button')); } else copy = out.importNode(live, false);
 
-    for (const { name, value } of [...copy.attributes]) {
+    for (const { name, value } of [...attributesOf(copy)]) {
       if (name.startsWith('on') || (name.startsWith('data-') && (TOOL.test(name) || PATH.test(value)))) copy.removeAttribute(name);
       else if (name === 'style' || (!html && value.includes('url('))) copy.setAttribute(name, css(value));
     }
-    for (const [state, mark] of Object.entries(STATES)) try { if (live.matches(`:${state}`) !== (state === 'defined')) copy.setAttribute(mark, ''); } catch { /* unknown to this browser */ }
+    for (const [state, mark] of Object.entries(STATES)) try { if (matches(live, `:${state}`) !== (state === 'defined')) copy.setAttribute(mark, ''); } catch { /* unknown to this browser */ }
     if (live.scrollTop || live.scrollLeft) copy.setAttribute('data-jc-scroll', `${Math.round(live.scrollLeft)} ${Math.round(live.scrollTop)}`);
     moves(live, copy);
     if (!html) {
@@ -176,7 +180,7 @@ export async function freeze(doc: Document, files = new Files()): Promise<Frozen
       else { const n = `${marked++}`; copy.setAttribute(`data-jc-end${part.slice(1)}`, n); rules += `[data-jc-end${part.slice(1)}="${n}"]${part}{animation-duration:${styles['animation-duration']}!important;animation-delay:${styles['animation-delay']}!important}`; }
     }
     // Animations started by a script have no styles behind them, so what they show now is written down.
-    for (const a of live.getAnimations()) {
+    for (const a of Element.prototype.getAnimations.call(live)) {
       const effect = a.effect as KeyframeEffect | null;
       if ('animationName' in a || 'transitionProperty' in a || effect?.pseudoElement || !effect?.getKeyframes) continue;
       const look = win.getComputedStyle(live);
@@ -191,11 +195,12 @@ export async function freeze(doc: Document, files = new Files()): Promise<Frozen
   /** Every page or shadow root, with the place in the copy for each of its style elements. */
   const homes: Node[] = [];
   const scopes: { live: Document | ShadowRoot; copy: ParentNode & Node; places: Map<Node, Element> }[] = [];
-  const children = (from: Node, into: Node, scope: (typeof scopes)[number]) => { for (const n of from.childNodes) node(n, into, scope); };
+  const children = (from: Node, into: Node, scope: (typeof scopes)[number]) => { for (const n of kids(from)) node(n, into, scope); };
   const node = (n: Node, into: Node, scope: (typeof scopes)[number]) => {
-    if (n.nodeType === 3) { into.appendChild(out.createTextNode((n as Text).data)); return; }
-    if (n.nodeType !== 1) return;
-    const live = n as Element, tag = live.localName;
+    const type = kind(n);
+    if (type === 3) { into.appendChild(out.createTextNode((n as Text).data)); return; }
+    if (type !== 1) return;
+    const live = n as Element, tag = tagOf(live);
     if (tag === 'style' || (tag === 'link' && /\bstylesheet\b/i.test((live as HTMLLinkElement).rel))) {
       // It keeps its place, because :nth-child() counts it.
       const place = out.createElement('style');
@@ -203,7 +208,7 @@ export async function freeze(doc: Document, files = new Files()): Promise<Frozen
       scope.places.set(live, place);
       return;
     }
-    if (live.matches(DROP)) return;
+    if (matches(live, DROP)) return;
     const copy = element(live, scope.copy);
     if (copy.hasAttribute('data-jc-modal')) {
       const look = win.getComputedStyle(live, '::backdrop'), back = out.createElement('div');
@@ -228,6 +233,16 @@ export async function freeze(doc: Document, files = new Files()): Promise<Frozen
     const scope = { live, copy, places: new Map<Node, Element>() };
     scopes.push(scope); homes.push(copy);
     children(live, copy, scope);
+  };
+
+  /** Components keep all kinds of things in data- attributes, such as ids and tokens. Only those that a style looks at stay. */
+  const tidy = () => {
+    const named = new Set<string>(), all = [out.documentElement, out.body, ...scopes.flatMap((s) => [...s.copy.querySelectorAll('*')])];
+    const read = (source: string) => { for (const t of lex(source)) if (t.t === 'word') named.add(t.v.toLowerCase()); };
+    for (const el of [...out.head.children, ...all]) { if (tagOf(el) === 'style') read(el.textContent ?? ''); const own = el.getAttribute('style'); if (own && /attr\(/i.test(own)) read(own); }
+    for (const el of all) for (const { name } of [...attributesOf(el)]) {
+      if (name.startsWith('data-') ? !name.startsWith('data-jc-') && !named.has(name) : tagOf(el).includes('-') && !USUAL.test(name) && !named.has(name)) el.removeAttribute(name);
+    }
   };
 
   const roots = element(doc.documentElement, out.body), main = { live: doc, copy: out.body as ParentNode & Node, places: new Map<Node, Element>() };
@@ -255,6 +270,7 @@ export async function freeze(doc: Document, files = new Files()): Promise<Frozen
   if (first.textContent) out.head.prepend(first);
   if (rules) out.head.append(last);
 
+  tidy();
   const done = await basket.finish(out.documentElement.outerHTML);
   // The same list that guards the shared page decides what is in the copy, so nothing leaves that would not be shown.
   const html = clean(done.html, done.assets, (hash) => `jc-asset:${hash}`);

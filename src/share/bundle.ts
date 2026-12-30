@@ -18,4 +18,7 @@ export const ASSET = 'jc-asset:';
 export const MAX_PACKED = 20 * 1024 * 1024;
 export const MAX_OPEN = 80 * 1024 * 1024;
 export const MAX_SCREENS = 100;
+/** Far more than anybody draws. A small file could hold a million, and hang the page. */
+const MOST: [key: 'screens' | 'links' | 'comments' | 'approvals', most: number][] = [['screens', 1000], ['links', 5000], ['comments', 5000], ['approvals', 1000]];
+export function checkSize(j: Journey) { for (const [key, most] of MOST) if (j[key].length > most) throw new Error(`A link holds up to ${most} ${key === 'screens' ? 'cards' : key}, and this journey has ${j[key].length}.`); }
 export const MIN_PASSWORD = 8;

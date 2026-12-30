@@ -9,9 +9,19 @@ import { ASSET, MAX_OPEN } from './bundle';
 import { lex, write } from './css';
 import type { UrlOf } from './css';
 
+const SVG_SPACE = 'http://www.w3.org/2000/svg';
 export const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 export const isHash = (v: string) => /^[a-f0-9]{8,64}$/.test(v);
-export const isAsset = (v: unknown): v is string => typeof v === 'string' && /^data:(image|font)\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
+export const isAsset = (v: unknown): v is string => typeof v === 'string' && /^data:(image|font)\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]+={0,2}$/.test(v) && (v.length - v.indexOf(',')) % 4 === 1;
+
+/** Asks the browser, not the page: a form with <input name="attributes"> answers with that field when it is asked for its attributes. */
+const own = <T extends object, K extends keyof T>(home: () => { prototype: T }, name: K) => {
+  let get: ((this: T) => T[K]) | undefined;
+  return (of: T): T[K] => (get ??= Object.getOwnPropertyDescriptor(home().prototype, name)!.get!).call(of);
+};
+export const kind = own(() => Node, 'nodeType'), kids = own(() => Node, 'childNodes'), parentOf = own(() => Node, 'parentElement');
+export const tagOf = own(() => Element, 'localName'), spaceOf = own(() => Element, 'namespaceURI'), attributesOf = own(() => Element, 'attributes');
+const headOf = own(() => Document, 'head'), bodyOf = own(() => Document, 'body'), rootOf = own(() => Document, 'documentElement');
 
 /** A second lock, for the day the first one has a hole. */
 const POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; form-action 'none'; base-uri 'none'";
@@ -41,10 +51,14 @@ const PLAIN = set(`id class title lang dir role tabindex hidden inert slot part 
   transform-origin unicode-bidi vector-effect visibility word-spacing writing-mode`);
 /** Only words here, so a bracket is just a bracket. */
 const WORDS = set('id class title alt value placeholder label slot part exportparts for headers datetime');
-const LOADS = set('is src srcset srcdoc href action formaction target ping data background poster cite manifest codebase code archive name');
+/** An address, or something that acts by itself. */
+const LOADS = set('is src srcset srcdoc href action formaction target ping data background poster cite manifest codebase code archive name autofocus');
 /** What an SVG animation may move. Never an address, a style or a handler. */
 const MOVES = set(`x y x1 y1 x2 y2 cx cy r rx ry fx fy d points width height offset opacity fill fill-opacity stroke stroke-opacity stroke-width stroke-dasharray stroke-dashoffset transform gradientTransform patternTransform
   stop-color stop-opacity color visibility display viewBox startOffset stdDeviation baseFrequency scale rotate radius dx dy flood-color flood-opacity k1 k2 k3 k4 values slope intercept`);
+
+/** How many shapes all references to other drawings may come to. Ten lines of <use> inside <use> can stand for billions. */
+const MOST_SHAPES = 50_000;
 
 const text = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const attribute = (s: string) => text(s).replace(/"/g, '&quot;');
@@ -65,10 +79,40 @@ export function clean(html: string, assets: Record<string, string>, urlOf: (hash
   const inStyle: UrlOf = (address) => (/^#[^\s]+$/.test(address) ? address : asset(address) ?? PIXEL);
   const css = (source: string) => write(lex(source), inStyle);
 
+  /** The drawings with a name, and how many shapes each of them comes to with all that it refers to: <use>, masks, patterns and so on. */
+  const pieces = new Map<string, Element[]>(), weights = new Map<string, number>();
+  let shapes = 0;
+  const collect = (root: ParentNode) => {
+    for (const el of root.querySelectorAll('[id], template')) {
+      if (spaceOf(el) === SVG_SPACE) { const id = el.getAttribute('id') ?? '', all = pieces.get(id); if (all) all.push(el); else pieces.set(id, [el]); }
+      if (el instanceof HTMLTemplateElement) collect(el.content);
+    }
+  };
+  const refs = (name: string, value: string): string[] => {
+    const found: string[] = [], add = (v: string) => { if (v.startsWith('#')) try { found.push(decodeURIComponent(v.slice(1))); } catch { found.push(v.slice(1)); } return ''; };
+    if (/^(xlink:)?href$/.test(name)) add(value); else if (/[(\\]/.test(value)) write(lex(value), add);
+    return found;
+  };
+  const weigh = (id: string): number => {
+    const known = weights.get(id);
+    if (known !== undefined) return known;
+    weights.set(id, 0); // a piece that holds itself is not drawn
+    let n = 0;
+    for (const piece of pieces.get(id) ?? []) for (const el of [piece, ...piece.querySelectorAll('*')]) {
+      n++;
+      for (const { name, value } of attributesOf(el)) for (const to of refs(name, value)) n += weigh(to);
+      if (n > MOST_SHAPES) break;
+    }
+    weights.set(id, n);
+    return n;
+  };
+  const heavy = (name: string, value: string) => pieces.size > 0 && value.includes('#') && refs(name, value).some((id) => (shapes += weigh(id)) > MOST_SHAPES);
+  collect(page);
+
   const attributes = (el: Element, svg: boolean): string => {
-    const tag = el.localName, own = !svg && tag.includes('-');
+    const tag = tagOf(el), own = !svg && tag.includes('-');
     let out = '';
-    for (const { name: full, value } of el.attributes) {
+    for (const { name: full, value } of attributesOf(el)) {
       const name = full === 'xlink:href' ? 'href' : full;
       if (name === 'href' && full !== name && el.hasAttribute('href')) continue;
       let v: string | undefined;
@@ -89,23 +133,24 @@ export function clean(html: string, assets: Record<string, string>, urlOf: (hash
       else if (PLAIN.has(name)) v = !WORDS.has(name) && /[(\\]/.test(value) ? css(value) : value;
       // An element of the project's own means something only to its styles, such as <x-card big>.
       else if (own && /^[a-z][\w.:-]*$/.test(name) && !name.startsWith('on') && !LOADS.has(name) && !/[/\\]/.test(value)) v = value;
-      if (v !== undefined) out += ` ${name}="${attribute(v)}"`;
+      if (v !== undefined && !(tag !== 'a' && heavy(name, v))) out += ` ${name}="${attribute(v)}"`;
     }
     return out;
   };
 
-  const inside = (parent: Node): string => { let out = ''; for (const n of parent.childNodes) out += node(n); return out; };
+  const inside = (parent: Node): string => { let out = ''; for (const n of kids(parent)) out += node(n); return out; };
   const node = (n: Node): string => {
-    if (n.nodeType === 3) return text((n as Text).data);
-    if (n.nodeType !== 1) return '';
-    const el = n as Element, tag = el.localName, svg = el.namespaceURI === 'http://www.w3.org/2000/svg';
+    const type = kind(n);
+    if (type === 3) return text((n as Text).data);
+    if (type !== 1) return '';
+    const el = n as Element, tag = tagOf(el), svg = spaceOf(el) === SVG_SPACE;
     if (tag === 'style') return `<style${el.hasAttribute('media') ? ` media="${attribute(el.getAttribute('media')!)}"` : ''}>${css(el.textContent ?? '')}</style>`;
     if (tag === 'template' && !svg && /^(open|closed)$/.test(el.getAttribute('shadowrootmode') ?? '')) return `<template shadowrootmode="open"${el.hasAttribute('shadowrootdelegatesfocus') ? ' shadowrootdelegatesfocus=""' : ''}>${inside((el as HTMLTemplateElement).content)}</template>`;
     if (svg) {
       if (!SVG.has(tag) || (/^(animate|set)$/.test(tag) && !MOVES.has(el.getAttribute('attributeName') ?? ''))) return '';
       return `<${tag}${attributes(el, true)}>${inside(el)}</${tag}>`;
     }
-    if (GONE.has(tag) || el.namespaceURI !== 'http://www.w3.org/1999/xhtml') return '';
+    if (GONE.has(tag) || spaceOf(el) !== 'http://www.w3.org/1999/xhtml') return '';
     // Custom elements never start without a script, so they are only boxes.
     if (!HTML.has(tag) && !(/^[a-z][a-z0-9._]*-[a-z0-9._-]*$/.test(tag) && !/^(font-face|color-profile|missing-glyph)/.test(tag))) return inside(el);
     const start = `<${tag}${attributes(el, false)}>`;
@@ -115,16 +160,16 @@ export function clean(html: string, assets: Record<string, string>, urlOf: (hash
     return `${start}${first}${inside(el)}</${tag}>`;
   };
 
-  const styles = [...page.head.children].filter((el) => el.localName === 'style').map(node).join('');
-  const { body } = page, whole = body?.localName === 'body';
-  return `<!doctype html><html${attributes(page.documentElement, false)}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><title></title>${styles}</head><body${whole ? attributes(body, false) : ''}>${whole ? inside(body) : ''}</body></html>`;
+  const styles = [...headOf(page)!.children].filter((el) => tagOf(el) === 'style').map(node).join('');
+  const body = bodyOf(page), whole = !!body && tagOf(body) === 'body';
+  return `<!doctype html><html${attributes(rootOf(page), false)}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><title></title>${styles}</head><body${whole ? attributes(body, false) : ''}>${whole ? inside(body) : ''}</body></html>`;
 }
 
 /** Puts back what HTML can't say: how far things were scrolled, and half-ticked boxes. For the page that shows the copy, once it has loaded. */
 export function restore(root: Document | ShadowRoot): void {
   for (const el of root.querySelectorAll<HTMLElement>('*')) {
     if (el.shadowRoot) restore(el.shadowRoot);
-    const [x, y] = (el.getAttribute('data-jc-scroll') ?? '').split(' ').map(Number);
+    const [x, y] = (Element.prototype.getAttribute.call(el, 'data-jc-scroll') ?? '').split(' ').map(Number);
     if (x || y) el.scrollTo({ left: x || 0, top: y || 0, behavior: 'instant' });
     if (el.localName === 'input' && el.hasAttribute('data-jc-mixed')) (el as HTMLInputElement).indeterminate = true;
   }

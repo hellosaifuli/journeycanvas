@@ -34,7 +34,7 @@ interface Bundle {
 }
 ```
 
-Copies have no script, inline handler, iframe, form target, meta refresh or outside address. The shared page cleans them again before showing them, because anybody with an account can upload a file made by hand.
+Copies have no script, inline handler, iframe, form target, meta refresh or outside address. A copy holds what is in the page, so also text that is hidden at that moment, and the names of people who approved. `data-` attributes stay only when a style uses them. The shared page cleans copies again before showing them, because anybody with an account can upload a file made by hand.
 
 ## The server
 
@@ -48,11 +48,12 @@ JSON in and out. An error is `{ "error": "<code>", "message": "<a sentence for t
 | `POST /connect/poll` | anyone | `{ device }` | `{ status: "waiting" }`, or once `{ status: "done", token, user: { name }, team: { name, paid, until } }`, or 404 `code_gone` |
 | `GET /me` | token or user | | `{ user: { name }, team: { id, name, paid, until } }` |
 | `POST /signout` | token | | `{ ok: true }` |
+| `POST /disconnect` | user | | `{ ok: true }`. Signs out every Storybook of this person |
 | `GET /shares` | token or user | | `{ shares: [{ id, url, project, name, slug, screens, bytes, views, createdAt, updatedAt }] }` |
 | `POST /shares` | token | `{ project, name, slug, password, screens, bytes }` | `{ id, url, upload: { url } }`, 402 `not_paid`, 409 `too_many_projects` |
 | `POST /shares/:id/update` | token | `{ name, screens, bytes }` | `{ upload: { url } }`. The old copy stays up until `done`. 402 `not_paid` |
 | `POST /shares/:id/done` | token | | `{ id, url }`. Checks that the file is there and small enough |
-| `POST /shares/:id/password` | token or user | `{ password }` | `{ ok: true }`. Everybody who had the page open must type the new one |
+| `POST /shares/:id/password` | token or user | `{ password }` | `{ ok: true }`. Everybody who had the page open must type the new one. 429 `too_many` after 30 in an hour |
 | `DELETE /shares/:id` | token or user | | `{ ok: true }`. Removes the file too |
 | `POST /view/:id` | anyone | `{ password }` or `{ pass }` | `{ name, file, pass }`. `file` is an address that works for 60 seconds, `pass` replaces the password for 12 hours. 401 `wrong_password`, 404 `gone`, 429 `too_many` |
 

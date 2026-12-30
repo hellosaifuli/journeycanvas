@@ -150,7 +150,8 @@ for (const [name, html] of attacks) {
       const list = d ? all(d) : [];
       for (const e of list) { e.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); e.focus?.(); e.click?.(); }
       await new Promise((r) => setTimeout(r, 120));
-      const left = list.filter((e) => /^(script|iframe|object|embed|base|link|noscript|math|frame|portal|fencedframe)$/i.test(e.localName) || (e.localName === 'template' && !e.hasAttribute('shadowrootmode')) || (e.localName === 'meta' && !/charset|Policy/.test(e.outerHTML)) || [...e.attributes].some((a) => /^on|^(action|formaction|srcdoc|ping|target|background|data|is)$/i.test(a.name))).map((e) => e.outerHTML.slice(0, 80));
+      const attributes = Object.getOwnPropertyDescriptor(Element.prototype, 'attributes').get;
+      const left = list.filter((e) => /^(script|iframe|object|embed|base|link|noscript|math|frame|portal|fencedframe)$/i.test(e.localName) || (e.localName === 'template' && !e.hasAttribute('shadowrootmode')) || (e.localName === 'meta' && !/charset|Policy/.test(e.outerHTML)) || [...attributes.call(e)].some((a) => /^on|^(action|formaction|srcdoc|ping|target|background|data|is)$/i.test(a.name))).map((e) => e.outerHTML.slice(0, 80));
       return { hit: !!(window.hit || f.contentWindow?.hit), left, twice: twice.length, once: out.length, out };
     }, [html, assets, lock]);
     asks += asked.length;
@@ -190,6 +191,35 @@ const heavy = await lab.evaluate(() => {
   return { mb: Math.round(out.length / 1024 / 1024), ms: Math.round(performance.now() - from) };
 });
 check('one picture used 3000 times has an end', heavy.mb < 170 && heavy.ms < 8000, JSON.stringify(heavy));
+/* Small files that would keep the browser busy for ever. A page is only drawn when somebody asks for its size. */
+const again = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join(''), box = '<rect width="99" height="99"';
+const bombs = {
+  use: `<svg><g id="a0">${box}/></g>${again(9, (i) => `<g id="a${i + 1}">${`<use href="#a${i}"/>`.repeat(10)}</g>`)}</svg>`,
+  ...Object.fromEntries([['mask', 'mask'], ['clipPath', 'clip-path'], ['marker', 'marker-mid'], ['pattern', 'fill']].map(([tag, by]) => [tag, `<svg>${again(9, (i) => `<${tag} id="a${i}" width=".1" height=".1">${`<path d="M0 0L9 9L0 9L9 0" ${i ? `${by}="u\\72l(#a${i - 1})"` : ''}/>`.repeat(10)}</${tag}>`)}<path d="M0 0L9 9L0 9" style="${by}:url(#a8)"/></svg>`])),
+  'nested commas': `<style>${'div,h1,p{'.repeat(40)}color:red${'}'.repeat(40)}</style>${'<div>'.repeat(100)}`,
+  'nested &': `<style>${'div,p{& &,& > &{'.repeat(30)}color:red${'}}'.repeat(30)}</style>${'<div>'.repeat(100)}`,
+  'addresses in addresses': `<style>${'url("" '.repeat(200_000)}</style>`,
+  'a long name': `<style>${'a'.repeat(20_000_000)}</style>`,
+};
+for (const [name, html] of Object.entries(bombs)) {
+  const tab = await browser.newPage();
+  await tab.goto(`${home}/blank`);
+  await tab.addScriptTag({ content: code });
+  const drawn = tab.evaluate(async (html) => {
+    const f = document.createElement('iframe'), from = performance.now();
+    f.srcdoc = JC.clean(html, {}, () => '');
+    await new Promise((r) => { f.onload = r; document.body.append(f); });
+    f.contentDocument.body.getBoundingClientRect();
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 50)));
+    return performance.now() - from;
+  }, html).catch((e) => e.message);
+  const ms = await Promise.race([drawn, new Promise((r) => setTimeout(r, 10_000, 'hangs'))]);
+  check(`${name} doesn't hang the page`, ms < 8000, `${typeof ms === 'number' ? Math.round(ms) : ms} ms`);
+  // A page that hangs can't be closed, so it goes with the browser.
+  if (typeof ms === 'number') await tab.close();
+}
+const kept = await lab.evaluate(() => JC.clean('<svg><defs><linearGradient id="g"><stop/></linearGradient><g id="i"><path fill="url(#g)"/></g></defs><use href="#i"/><mask id="m"><rect clip-path="url(#g)"/></mask><use href="#i" mask="url(#m)"/></svg><style>a,b{&:hover,&:focus{& c,& d{color:red}}}</style>', {}, () => ''));
+check('ordinary drawings and nested rules stay whole', (kept.match(/#i"/g) || []).length === 2 && /mask="url\(&quot;#m/.test(kept) && /fill="url/.test(kept) && /clip-path="url/.test(kept) && /& d\{color:red\}/.test(kept), kept.slice(200));
 await lab.close();
 
 /* ---------- The sample app ---------- */

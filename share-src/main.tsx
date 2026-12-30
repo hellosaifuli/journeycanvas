@@ -1,6 +1,6 @@
 /** The page behind a link with a password: first only the password, then the addon's own page with the journey. */
-import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import { Component, useEffect, useRef, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { Page } from 'addon/page/Page';
@@ -21,6 +21,14 @@ const STOP: Partial<Record<Why, [title: string, text: string]>> = {
   down: ['This isn’t working right now', 'Try again in a minute.'],
 };
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+/** Without this, a file that the page trips over would leave it blank. */
+class Safe extends Component<{ children: ReactNode }> {
+  state = { broken: false };
+  static getDerivedStateFromError = () => ({ broken: true });
+  render() { return this.state.broken ? <><Top /><main className="gate" data-line="cut"><h1>{STOP.damaged![0]}</h1><p className="block end">{STOP.damaged![1]}</p></main></> : this.props.children; }
+}
+const Top = () => <header className="bar"><a className="logo" href="/"><Mark />Journey Canvas</a></header>;
 
 function Shared() {
   const [state, setState] = useState<'ask' | 'busy' | 'through' | 'open'>(pass.get() ? 'busy' : 'ask');
@@ -50,12 +58,12 @@ function Shared() {
   const retry = () => { const p = pass.get(); if (p) void open({ pass: p }); else if (typed) void open({ password: typed }); else location.reload(); };
   useEffect(() => { const p = pass.get(); if (p) void open({ pass: p }); else box.current?.focus(); }, []);
 
-  if (state === 'open') return <div className="journey"><Page /></div>;
+  if (state === 'open') return <Safe><div className="journey"><Page /></div></Safe>;
 
   const stop = why && STOP[why], busy = state !== 'ask';
   return (
     <>
-      <header className="bar"><a className="logo" href="/"><Mark />Journey Canvas</a></header>
+      <Top />
       <main className="gate" data-line={stop ? 'cut' : state === 'through' ? 'through' : 'in'}>
         {stop ? (
           <>

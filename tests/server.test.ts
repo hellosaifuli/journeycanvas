@@ -3,6 +3,7 @@
  * that has the migration in it (supabase/tests/stub.sql says how to make one): JC_TEST_DB=postgres://... npx vitest run tests/server.test.ts
  */
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,6 +43,11 @@ function memory(): World {
     },
     async useToken(hash) { const t = tokens.get(hash); if (!t || t.at < Date.now() - 90 * 24 * 60 * MINUTE) return null; t.at = Date.now(); return person(t.team); },
     async dropToken(hash) { tokens.delete(hash); },
+    async dropTokens(user) {
+      const theirs = (team?: string) => !!team && teams.get(team)?.user === user;
+      for (const [hash, t] of tokens) if (theirs(t.team)) tokens.delete(hash);
+      for (const [device, c] of connects) if (theirs(c.team)) connects.delete(device);
+    },
     async startConnect(device, code) { if (byCode(code)) return false; connects.set(device, { code, at: Date.now() }); return true; },
     async findConnect(code) { const c = byCode(code); return c && !c.team ? iso(c.at) : null; },
     async approveConnect(code, team) { const c = byCode(code); if (!c || (c.team && c.team !== team)) return false; c.team = team; return true; },
@@ -212,6 +218,24 @@ describe.each([['memory', memory], ...(real ? [['postgres', postgres] as const] 
     expect((await ask('GET', '/me', { as: token })).error).toBe('signed_out');
   });
 
+  it('disconnects every Storybook of one person', async () => {
+    const start = async (user: string) => { const s = await ask('POST', '/connect/start'); expect((await ask('POST', '/connect/approve', { as: user, body: { code: s.code } })).ok).toBe(true); return s.device as string; };
+    const poll = (device: string) => ask('POST', '/connect/poll', { body: { device } });
+    const ana = await addon('Ana'), bo = await addon('Bo'), { token: second } = await poll(await start(ana.user));
+    // Approved, but the Storybook hasn't picked up its token yet. One of each person.
+    const waiting = await start(ana.user), other = await start(bo.user);
+    for (const as of [ana.token, second, bo.token]) expect((await ask('GET', '/me', { as })).status).toBe(200);
+    // It takes the person, not a Storybook.
+    for (const as of [undefined, ana.token]) expect((await ask('POST', '/disconnect', { as })).error).toBe('signed_out');
+    expect(await ask('POST', '/disconnect', { as: ana.user })).toEqual({ status: 200, ok: true });
+    for (const as of [ana.token, second]) expect((await ask('GET', '/me', { as })).error).toBe('signed_out');
+    expect((await poll(waiting)).error).toBe('code_gone');
+    expect((await ask('GET', '/me', { as: bo.token })).user).toEqual({ name: 'Bo' });
+    expect((await poll(other)).status).toBe('done');
+    // The person is still signed in on the site, and can connect again.
+    expect((await poll(await start(ana.user))).token).toMatch(/^jc_/);
+  });
+
   it('puts a link online and shows it to who knows the password', async () => {
     const { token, user } = await addon();
     const made = await ask('POST', '/shares', { as: token, body: wanted() });
@@ -250,6 +274,17 @@ describe.each([['memory', memory], ...(real ? [['postgres', postgres] as const] 
     expect((await view(id, { pass })).error).toBe('wrong_password');
     expect((await view(id, { password: PASSWORD })).error).toBe('wrong_password');
     expect((await view(id, { password: 'another one' })).status).toBe(200);
+  });
+
+  it('caps new passwords, because each costs a slow hash', async () => {
+    const { token, user, team } = await addon(), { id } = await link(token), eve = await addon('Eve'), other = await link(eve.token);
+    for (let i = 0; i < 29; i++) expect(await world.db.countTry('password', team, { max: 30, minutes: 60 })).not.toBeNull();
+    const change = (as: string, to = id) => ask('POST', `/shares/${to}/password`, { as, body: { password: 'another one' } });
+    expect((await change(token)).ok).toBe(true);
+    for (const as of [token, user]) expect(await change(as)).toMatchObject({ status: 429, error: 'too_many' });
+    expect((await change(eve.token, other.id)).ok).toBe(true);
+    await world.age('attempts', 61);
+    expect((await change(token)).ok).toBe(true);
   });
 
   it('counts wrong passwords before it checks them', async () => {
@@ -557,6 +592,16 @@ describe('its secrets', () => {
   });
 });
 
+describe('its place in Deno', () => {
+  it('imports what only Node has as a global', () => {
+    for (const file of ['index', 'server', 'supabase']) {
+      const code = readFileSync(new URL(`../supabase/functions/api/${file}.ts`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+      expect(code, file).not.toMatch(/\b(process|global|setImmediate|require|__dirname)\b/);
+      if (/\bBuffer\b/.test(code)) expect(code, file).toContain("import { Buffer } from 'node:buffer'");
+    }
+  });
+});
+
 describe('its calls to Supabase', () => {
   const setUp = (answers: Response[], key = 'sb_secret_x') => {
     const sent: { url: string; method: string; headers: Record<string, string>; body: unknown }[] = [];
@@ -576,6 +621,11 @@ describe('its calls to Supabase', () => {
     expect(await files.size('a')).toBeNull();
     expect(await files.size('a')).toBeNull();
     await expect(files.size('a')).rejects.toThrow(/^info answered 500$/);
+  });
+  it('keeps the address out of the error when Supabase cannot be reached', async () => {
+    const { files, db } = connect(BASE, 'sb_secret_x', (async (url: string) => { throw new TypeError(`error sending request for url (${url})`); }) as typeof fetch);
+    await expect(files.size('link/file')).rejects.toThrow(/^storage can't be reached: TypeError$/);
+    await expect(db.cleanUp()).rejects.toThrow(/^rest can't be reached: TypeError$/);
   });
   it('asks the sign-in service who somebody is', async () => {
     const { sent, auth } = setUp([

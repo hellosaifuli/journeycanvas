@@ -29,6 +29,15 @@ describe('reading CSS', () => {
     expect(css('a{b:"</style>&lt;"}&lt;')).not.toMatch(/<\/|&\w/);
     expect(css('@media (width<=5px) and (3px<width){}')).toBe('@media (width<=5px) and (3px< width){}');
   });
+  it('reads long rows without running out of memory', () => {
+    expect(css('url("a" '.repeat(100_000))).toBe('url("[a]")');
+    expect(css('url("a" url(b()) c)d')).toBe('url("[a]") c)d');
+    expect(css('\\61'.repeat(200_000)).length).toBe(200_000);
+  });
+  it('stops rules inside rules that stand for millions', () => {
+    expect(css(`${'a,b{'.repeat(9)}c:d${'}'.repeat(9)}`)).toBe(`${'a,b{'.repeat(9)}c:d${'}'.repeat(9)}`);
+    expect(css(`${'a,b{'.repeat(40)}c:d${'}'.repeat(40)}e{f:g}`)).toBe(`${'a,b{'.repeat(16)}a,b{}${'}'.repeat(16)}e{f:g}`);
+  });
   it('keeps odd names and numbers', () => {
     expect(css('.md\\:w-1\\/2,#\\31 a,.é{margin:-.5e3px +1% U+4E00-9FFF}')).toBe('.md\\3a w-1\\2f 2,#1a,.\\e9 {margin:-.5e3px +1% U+4E00-9FFF}');
   });
@@ -49,6 +58,11 @@ describe('packing', () => {
   it('refuses a file with the wrong shape', () => {
     const bad: ((b: any) => void)[] = [(b) => { b.v = 0; }, (b) => { b.slug = '../x'; }, (b) => { b.journey = []; }, (b) => { b.journey.screens = 'x'; }, (b) => { b.screens = { 'cart--default': 1 }; }, (b) => { b.stories['cart--default'].id = 'x'; }, (b) => { b.prints = null; }, (b) => { b.assets = { zz: png }; }, (b) => { b.assets[hash] = 'data:text/html;base64,AAAA'; }, (b) => { b.assets[hash] = 'https://example.com/x.png'; }, (b) => { b.assets[hash] = `${png}" onload="x`; }];
     for (const change of bad) { const b = bundle(); change(b); expect(() => readBundle(b)).toThrow(); }
+    // A name that every object has, a picture that can't be read, and more cards than a page can show.
+    const nasty: ((b: any) => void)[] = [(b) => { b.slug = 'constructor'; }, (b) => { b.journey.screens[0].story = 'constructor'; }, (b) => { b.journey.screens[0].story = '__proto__'; }, (b) => { b.assets[hash] = 'data:image/png;base64,AAAAA'; }];
+    for (const change of nasty) { const b = bundle(); change(b); expect(() => readBundle(b)).toThrow('damaged'); }
+    const cards = Array.from({ length: 1001 }, (_, i) => ({ id: `s${i}`, x: 0, y: 0, missing: 'x' }));
+    expect(() => readBundle({ ...bundle(), journey: { ...bundle().journey, screens: cards } })).toThrow('up to 1000 cards');
     expect(() => readBundle({ ...bundle(), v: 2 })).toThrow('newer version');
     const screens = Array.from({ length: 101 }, (_, i) => ({ id: `s${i}`, x: 0, y: 0, story: `s--${i}` }));
     expect(() => readBundle({ ...bundle(), journey: { ...bundle().journey, screens } })).toThrow('up to 100');
