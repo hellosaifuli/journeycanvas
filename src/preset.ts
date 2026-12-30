@@ -12,7 +12,7 @@ import { isSlug, makeApproval, printJourney } from './journey';
 import type { Journey, Patch, Prints, Size, Stories } from './journey';
 import { ADDON, AGENT_NOTES, EVENT, SERVER_NOTE, STATIC_FILE } from './protocol';
 import type { JourneyMessage, Pointer, Snapshot } from './protocol';
-import { changeJourney, createJourney, journeysDir, listJourneys, patchJourney, readAgentNotes, readOnline, readServerNote, removeJourney, removeServerNote, restoreJourney, trace, writeOnline, writeServerNote } from './store';
+import { changeJourney, createJourney, ensureProject, journeysDir, listJourneys, patchJourney, readAgentNotes, readOnline, readProject, readServerNote, removeJourney, removeServerNote, restoreJourney, trace, writeOnline, writeServerNote } from './store';
 
 interface Channel {
   on(event: string, listener: (message?: any) => void): unknown;
@@ -172,11 +172,13 @@ function serve(channel: Channel, options: Options) {
       }
       if (changed) checkCode();
       tellOnline(readOnline(dir));
+      tellProject(readProject(dir));
     } catch (e) { warn('The journeys folder can\'t be read.', e); }
     watchJourneys([dir]);
   };
-  let online = readOnline(dir);
+  let online = readOnline(dir), project = readProject(dir);
   const tellOnline = (next: string | undefined, ask?: string) => { if (ask || next !== online) channel.emit(EVENT.ONLINE, { ask, online: (online = next) }); };
+  const tellProject = (next: string | undefined, ask?: string) => { if (ask || next !== project) channel.emit(EVENT.PROJECT, { ask, project: (project = next) }); };
   const watchJourneys = watcher(soon(checkJourneys, 60));
 
   let working = '[]';
@@ -212,11 +214,12 @@ function serve(channel: Channel, options: Options) {
     if (!readServerNote(root)) noteAddress();
     const disk = listJourneys(dir);
     told = stateOf(disk);
-    channel.emit(EVENT.STATE, { ...disk, prints, user: name, online: (online = readOnline(dir)) } satisfies Snapshot);
+    channel.emit(EVENT.STATE, { ...disk, prints, user: name, online: (online = readOnline(dir)), project: (project = readProject(dir)) } satisfies Snapshot);
     const agents = readAgentNotes(root);
     if (agents.length) channel.emit(EVENT.AGENTS, { agents });
   });
   on(EVENT.SET_ONLINE, ({ ask, online }) => tellOnline(writeOnline(dir, online), ask));
+  on(EVENT.NEED_PROJECT, ({ ask }) => tellProject(ensureProject(dir), ask));
   channel.on(EVENT.POINTER, (p?: Pointer) => {
     // Straight on to the other pages. It is the only message that comes many times a second.
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);

@@ -254,7 +254,7 @@ export function Page() {
             </div>
           </Popover>
         )}
-        {menu === 'share' && journey && <Share slug={slug!} rest={playing ? `/play${step ? `/${step}` : ''}` : ''} online={data.online} readOnly={readOnly} onOnline={data.setOnline} onClose={() => setMenu(null)} />}
+        {menu === 'share' && journey && <Share key={slug} slug={slug!} journey={journey} prints={data.prints} stories={stories} rest={playing ? `/play${step ? `/${step}` : ''}` : ''} online={data.online} project={data.project} readOnly={readOnly} onOnline={data.setOnline} onProject={data.needProject} onClose={() => setMenu(null)} />}
         <div role="status">{toast && <div className="jc-toast" data-bad={toast.bad || undefined}>{toast.text}{toast.action && <button type="button" onClick={toast.action.run}>{toast.action.label}</button>}<button type="button" aria-label="Close message" onClick={() => setToast(undefined)}><CloseIcon size={9} /></button></div>}</div>
         {drag.ghost && <Ghost {...drag.ghost} />}
       </div>

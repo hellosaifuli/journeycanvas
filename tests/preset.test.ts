@@ -51,7 +51,7 @@ const options = (more: object = {}) => ({
 async function start(more: object = {}) {
   const channel = new EventEmitter();
   const sent: { event: string; message: any }[] = [];
-  for (const event of [EVENT.STATE, EVENT.JOURNEY, EVENT.PRINTS, EVENT.ERROR, EVENT.ONLINE, EVENT.POINTERS, EVENT.AGENTS]) channel.on(event, (message) => sent.push({ event, message }));
+  for (const event of [EVENT.STATE, EVENT.JOURNEY, EVENT.PRINTS, EVENT.ERROR, EVENT.ONLINE, EVENT.PROJECT, EVENT.POINTERS, EVENT.AGENTS]) channel.on(event, (message) => sent.push({ event, message }));
   expect(await experimental_serverChannel(channel, options(more))).toBe(channel);
   const until = async <T>(find: () => T | undefined, ms = 5000): Promise<T> => {
     for (const end = Date.now() + ms; ; ) {
@@ -71,7 +71,7 @@ async function start(more: object = {}) {
     ask: async (event: string, message: object) => {
       const ask = `ask-${asks++}`;
       channel.emit(event, { ask, ...message });
-      return until<JourneyMessage & { message?: string }>(() => sent.find((s) => [EVENT.JOURNEY, EVENT.ERROR, EVENT.ONLINE].includes(s.event as any) && s.message.ask === ask)?.message);
+      return until<JourneyMessage & { message?: string }>(() => sent.find((s) => [EVENT.JOURNEY, EVENT.ERROR, EVENT.ONLINE, EVENT.PROJECT].includes(s.event as any) && s.message.ask === ask)?.message);
     },
   };
 }
@@ -305,6 +305,18 @@ describe('working together', () => {
     expect(agents).toMatchObject([{ name: 'Codex', slug: 'a', screen: 's1' }]);
     await page.load();
     expect((await page.next<{ agents: object[] }>(EVENT.AGENTS)).agents).toHaveLength(1);
+  });
+
+  it('gives the project an id only when a page asks, and sees a teammate\'s id arrive', async () => {
+    const page = await start(), file = join(dir, 'settings.json');
+    expect((await page.load()).project).toBeUndefined();
+    expect(existsSync(file)).toBe(false);
+    const { project: id } = await page.ask(EVENT.NEED_PROJECT, {}) as unknown as { project: string };
+    expect(id).toMatch(/^[\w-]{16,40}$/);
+    expect(await page.ask(EVENT.NEED_PROJECT, {})).toMatchObject({ project: id });
+    expect((await page.load()).project).toBe(id);
+    put('.storybook/journeys/settings.json', '{"project":"0123456789abcdef-theirs"}');
+    expect(await page.next(EVENT.PROJECT, (m) => /theirs/.test(m.project))).toEqual({ ask: undefined, project: '0123456789abcdef-theirs' });
   });
 
   it('keeps where the Storybook is online, and sees it change on disk', async () => {

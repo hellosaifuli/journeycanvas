@@ -169,11 +169,38 @@ main:first-child:has(>.jc){grid-area:1/1/-1/-1}
 .jc-more .jc-row{padding-inline:4px}
 .jc-row svg{flex:none}
 .jc-row:disabled{opacity:.4;background:none}
-.jc-share{display:flex;flex-direction:column;gap:8px;width:300px;padding:12px}
+.jc-share{display:flex;flex-direction:column;gap:8px;width:300px;max-height:calc(100% - 16px);padding:12px;overflow:auto}
 .jc-share>.jc-field,.jc-share>.jc-btn{margin:0}
 .jc-share .jc-pop-title{padding:0!important;font-size:14px}
 .jc-share .jc-field{font-weight:400}
-.jc-share .jc-btn-solid{height:34px}
+.jc-share>.jc-btn-solid,.jc-wide{height:34px}
+.jc-wide{flex:1}
+.jc-hosted,.jc-form{display:flex;flex-direction:column;gap:8px}
+.jc-hosted{padding-top:10px}
+.jc-pair{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px}
+.jc-pair>:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jc-pair>small,.jc-foot{color:var(--soft);font-size:12px}
+.jc-foot{min-height:24px}
+.jc-foot .jc-btn{height:24px;margin-right:-9px;font-weight:400!important}
+.jc-fill{display:flex;align-items:center;gap:4px;height:36px;padding:0 3px 0 10px;border-radius:7px;background:var(--tint)}
+.jc-fill:focus-within:has(input:focus-visible){box-shadow:inset 0 0 0 2px var(--ink)}
+.jc-fill input{flex:1;min-width:0;height:100%;padding:0;border:0;background:none}
+.jc-fill input:focus-visible{box-shadow:none}
+.jc-fill>:is(a,output){flex:1;min-width:0;overflow:hidden;color:inherit;text-decoration:none;text-overflow:ellipsis;white-space:nowrap}
+/* A password has to be seen whole. */
+.jc-fill:has(output){height:auto;min-height:36px}
+.jc-fill>output{padding:6px 0;white-space:normal;overflow-wrap:anywhere}
+.jc-fill>a:hover{text-decoration:underline;text-underline-offset:3px}
+.jc-tick{display:flex;align-items:center;gap:8px;min-height:24px;cursor:pointer}
+.jc-tick input{width:15px;height:15px;margin:0;accent-color:var(--ink);cursor:inherit}
+.jc-hosted .jc-acts{gap:2px;margin:0 -9px}
+.jc-hosted .jc-pair>.jc-acts{flex:none}
+.jc-hosted a.jc-btn{color:inherit;text-decoration:none}
+.jc-hosted .jc-busy{padding-left:2px;font-size:inherit}
+.jc-hosted .jc-btn[aria-disabled=true]{background:var(--tint)!important}
+.jc-connect{font:600 26px/1.3 var(--mono);letter-spacing:.06em;text-align:center;user-select:all}
+.jc-bar-fill{height:4px;border-radius:2px;background:var(--tint2);overflow:hidden}
+.jc-bar-fill i{display:block;height:100%;border-radius:2px;background:var(--ink);transition:width .2s}
 .jc-soon{display:flex;align-items:center;gap:8px;color:var(--soft)}
 .jc-soon span{margin-left:auto;font-size:12px}
 .jc-more .jc-soon{min-height:30px;padding:4px}
