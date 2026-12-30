@@ -273,14 +273,13 @@ const parts = {
     console.log('What can be pressed on a screen');
     let page = await open('/journeys/late-snack');
     /** Opens a connection by its name, and reads what is offered for it. */
-    const offers = async (label, screen) => {
-      await page.locator(`[data-screen=${screen}] .jc-live[data-state=shown]`).waitFor();
-      await page.waitForTimeout(300);
+    const offers = async (label) => {
       await page.locator('.jc-label', { hasText: label }).first().click();
+      await page.locator('.jc-chip').nth(1).waitFor();
       return page.locator('.jc-chip').allTextContents();
     };
     const name = page.locator('.jc-link-pop input'), more = page.locator('.jc-chips>span').last();
-    let list = await offers('Pay now', 'cart');
+    let list = await offers('Pay now');
     check('what is in an open drawer comes first', list[0] === 'Close', list);
     await name.fill('');
     await expect('and it says that there is more', async () => /^Type to find \d+ more$/.test(await more.innerText()));
@@ -290,7 +289,7 @@ const parts = {
     await name.fill('Pay now');
     await page.keyboard.press('Escape');
 
-    list = await offers('Order 1043', 'table');
+    list = await offers('Order 1043');
     check('rows and boxes that can be pressed are there, before the bars at the top', list.join() === 'Order 1044,Order 1045,See all orders,Menu,Help,Account,Home,Orders', list);
     check('and what is hidden, switched off or has no name isn’t', !list.some((t) => /Not|Bar/.test(t)));
     await shot(page, 'buttons-rows');

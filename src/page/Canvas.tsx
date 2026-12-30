@@ -582,7 +582,9 @@ function CardBar({ journey, screen, at, onOpen, onSize, onPick, onRemove }: { jo
 
 function LinkEditor({ link, from, to, at, onSave, onRemove, onClose }: { link: Link; from: string; to: string; at: Point; onSave: (label: string) => void; onRemove: () => void; onClose: () => void }) {
   const [label, setLabel] = useState(link.label ?? '');
-  const taps = useMemo(() => buttonsOn(link.from), [link.from]);
+  const [taps, setTaps] = useState(() => buttonsOn(link.from));
+  // The screen may still be on its way.
+  useEffect(() => { if (taps.length) return; const again = setInterval(() => setTaps((t) => (t.length ? t : buttonsOn(link.from))), 300); return () => clearInterval(again); }, [taps.length]);
   const kept = useRef(link.label ?? '');
   const save = (text = label) => { const t = text.trim(); if (t !== kept.current) { kept.current = t; onSave(t); } };
   const latest = useRef(save);
