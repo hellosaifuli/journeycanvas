@@ -50,6 +50,9 @@ export function Panel({ name, counts, onOpen, onClose, children }: { name: Panel
 
 /* ---------- Missing ---------- */
 
+/** A state is only an idea, also when it has a story. The rest does keep people from getting through the journey. */
+export const isCertain = (g: Gap) => g.kind === 'missing' || g.kind === 'gone' || g.kind === 'alone';
+
 type Why = 'missing' | 'alone' | 'state';
 const ICONS = { missing: AlertIcon, alone: BranchIcon, state: BookmarkHollowIcon };
 
@@ -76,24 +79,33 @@ export function Fix({ gaps, journey: j, stories, readOnly, onEdit, onShow, onAdd
 
   // A state that no story covers is only an idea, so those stay folded away.
   const ideas = gaps.filter((g) => g.kind === 'states'), skipped = j.screens.filter((s) => s.skip?.length);
-  const sure = gaps.filter((g) => g.kind !== 'states');
+  const sure = gaps.filter(isCertain), others = gaps.filter((g) => g.kind === 'unused');
 
   return (
     <>
-      {!sure.length && <p className="jc-ok"><CheckIcon size={12} /> Nothing is missing</p>}
+      {!sure.length && j.screens.length > 1 && !j.links.length && <p className="jc-hint">Connect your screens, and this shows which ones are missing.</p>}
+      {!sure.length && !(j.screens.length > 1 && !j.links.length) && <p className="jc-ok"><CheckIcon size={12} /> Nothing is missing</p>}
       {sure.map((g) => {
         const show = <Button kind="line" aria-label={`Show ${g.name}`} onClick={() => onShow(g.screen)}>Show</Button>;
         if (g.kind === 'missing') return <Item key={g.screen} kind="missing" name={g.name} why="Not built yet">{show}</Item>;
         if (g.kind === 'alone') return <Item key={`${g.screen} alone`} kind="alone" name={g.name} why="Not connected">{show}</Item>;
         if (g.kind === 'gone') return <Item key={g.screen} kind="missing" name={g.name} why="Its story is gone">{readOnly ? show : <Button kind="line" aria-label={`Replace ${g.name}`} onClick={() => onPickStory(g.screen)}>Replace</Button>}</Item>;
-        if (g.kind !== 'unused') return null;
-        const name = `${g.name}, ${g.state}`;
-        return (
-          <Item key={`${g.screen} ${g.state}`} kind="state" name={name} why="Not in this journey">
-            {!readOnly && <><Skip name={name} onClick={() => skip(at(g.screen), [g.state])} /><Button kind="line" aria-label={`Add ${name}`} onClick={() => beside(at(g.screen), { story: g.story })}>Add</Button></>}
-          </Item>
-        );
+        return null;
       })}
+      {others.length > 0 && (
+        <section className="jc-others">
+          <h3>States you could add</h3>
+          {others.map((g) => {
+            if (g.kind !== 'unused') return null;
+            const name = `${g.name}, ${g.state}`;
+            return (
+              <Item key={`${g.screen} ${g.state}`} kind="state" name={g.name} why={STATES[g.state].label}>
+                {!readOnly && <><Skip name={name} onClick={() => skip(at(g.screen), [g.state])} /><Button kind="line" aria-label={`Add ${name}`} onClick={() => beside(at(g.screen), { story: g.story })}>Add</Button></>}
+              </Item>
+            );
+          })}
+        </section>
+      )}
       {!readOnly && ideas.length + skipped.length > 0 && (
         <section className="jc-ideas">
           <Button className="jc-fold" icon={more ? <ChevronSmallDownIcon size={8} /> : <ChevronSmallRightIcon size={8} />} aria-expanded={more} onClick={() => setMore(!more)}>States without a story</Button>
@@ -201,7 +213,7 @@ export function Approval({ journey: j, stories, prints, gaps, user, onName, read
   const mine = list.find((a) => a.by === user);
   const open = j.comments.filter((c) => !c.done).length;
   // The same number as on the Missing tab.
-  const missing = gaps.filter((g) => g.kind !== 'states').length;
+  const missing = gaps.filter(isCertain).length;
   const left = [missing && `${many(missing, 'thing')} ${missing === 1 ? 'is' : 'are'} missing`, open && `${many(open, 'comment')} ${open === 1 ? 'is' : 'are'} open`].filter(Boolean);
   const name = (id: string) => { const s = j.screens.find((o) => o.id === id); return s ? screenName(s, stories) : ''; };
 

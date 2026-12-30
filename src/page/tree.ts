@@ -1,10 +1,24 @@
 /** Groups stories the way Storybook's own sidebar does, so the list on the right reads the same as the one on the left. */
+import { stateOf } from '../journey';
 import type { Stories, Story } from '../journey';
 
 export interface Branch { id: string; name: string; kind: 'root' | 'folder' | 'component'; branches: Branch[]; stories: Story[]; open: boolean }
 
 /** Whole screens usually live under one of these names, so they start open. */
 const SCREENS = /^(screens?|pages?|views?|templates?|routes?|flows?|layouts?)$/i;
+/** A component can also say it itself, such as "CheckoutPage" or "Sign in screen". */
+const SCREEN = /(?:[a-z\d](?:Page|Screen|View)|\s(?:page|screen|view))$/;
+const parts = (title: string) => title.split('/').map((p) => p.trim()).filter(Boolean);
+
+/** One story for each component that looks like a whole screen, to start a journey with. Its loading or error state only when there is nothing else. */
+export function likelyScreens(stories: Stories): Story[] {
+  const found = new Map<string, Story>();
+  for (const s of Object.values(stories)) {
+    const path = parts(s.title), was = found.get(s.title);
+    if ((!was || (stateOf(was) && !stateOf(s))) && (path.slice(0, -1).some((p) => SCREENS.test(p)) || SCREEN.test(path.at(-1) ?? ''))) found.set(s.title, s);
+  }
+  return [...found.values()];
+}
 
 export function storyTree(stories: Stories, find = ''): Branch[] {
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);
@@ -12,7 +26,7 @@ export function storyTree(stories: Stories, find = ''): Branch[] {
   for (const story of Object.values(stories)) {
     const text = `${story.title} ${story.name}`.toLowerCase();
     if (!words.every((w) => text.includes(w))) continue;
-    const path = story.title.split('/').map((p) => p.trim()).filter(Boolean);
+    const path = parts(story.title);
     let at = top, open = words.length > 0;
     path.forEach((name, depth) => {
       open ||= SCREENS.test(name);
@@ -24,7 +38,12 @@ export function storyTree(stories: Stories, find = ''): Branch[] {
     if (at.kind === 'folder') at.kind = 'component';
     at.stories.push(story);
   }
-  return top.branches;
+  if (words.length) return top.branches;
+  // What holds whole screens comes first, all the way open. The rest waits closed, unless nothing here is called a screen.
+  const holds = (b: Branch): boolean => { const inside = b.branches.map(holds).some(Boolean) || SCREENS.test(b.name) || SCREEN.test(b.name); if (inside && b.kind !== 'component') b.open = true; return inside; };
+  const first = top.branches.filter(holds), rest = top.branches.filter((b) => !first.includes(b));
+  if (first.length) for (const b of rest) b.open = false;
+  return [...first, ...rest];
 }
 
 /** The rows to show, top to bottom. A component with one story takes one row, because opening it would only add a step. */

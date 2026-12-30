@@ -20,14 +20,14 @@ export const typing = (e: { target: EventTarget | null }) => !!(e.target as HTML
  * Single keys that work wherever you last clicked in the addon, and while the mouse is over it. `act` returns true when it used the key.
  * Storybook listens on the document for some of them, such as 1, 2 and 3, so this listens one step earlier.
  */
-export function useKeys(act: (key: string) => boolean) {
+export function useKeys(act: (key: string, e: globalThis.KeyboardEvent) => boolean) {
   const latest = useRef(act);
   latest.current = act;
   useEffect(() => {
     const press = (e: globalThis.KeyboardEvent) => {
       const t = e.target as Element | null;
       if (typing(e) || e.metaKey || e.ctrlKey || e.altKey || !(t?.closest?.('.jc') || (t === document.body && document.querySelector('.jc:hover'))) || t?.closest?.('[role=dialog]') || stillTyping(e)) return;
-      if (latest.current(e.key)) { e.preventDefault(); e.stopPropagation(); }
+      if (latest.current(e.key, e)) { e.preventDefault(); e.stopPropagation(); }
     };
     window.addEventListener('keydown', press, true);
     return () => window.removeEventListener('keydown', press, true);
@@ -66,6 +66,11 @@ export function useDismiss(close: () => void) {
   return ref;
 }
 
+/** How a key is written on the computer in front of you: ⌘ on a Mac, Ctrl elsewhere. */
+const MAC = /Mac|iP(hone|ad|od)/.test(globalThis.navigator?.platform ?? '');
+const SIGNS: Record<string, string> = { scroll: 'Scroll', space: 'Space', arrows: 'Arrows', ...(MAC ? { mod: '⌘', shift: '⇧', alt: '⌥', delete: '⌫' } : { mod: 'Ctrl', shift: 'Shift', alt: 'Alt', delete: 'Del' }) };
+export const keyText = (keys: string) => keys.split(' ').map((k) => SIGNS[k] ?? k).join(MAC && !/drag|scroll/.test(keys) ? '' : ' ');
+
 /** Up and down keys move between the buttons of a list. */
 export const arrows = (e: KeyboardEvent<HTMLElement>) => {
   // In a dropdown these keys choose from it.
@@ -79,12 +84,12 @@ export const arrows = (e: KeyboardEvent<HTMLElement>) => {
 };
 
 /** A floating box that stays inside its parent. */
-export function Popover({ x, y, label, className = '', focus = true, onClose, children }: { x: number; y: number; label: string; className?: string; focus?: boolean; onClose: () => void; children: ReactNode }) {
+export function Popover({ x, y, above, label, className = '', focus = true, onClose, children }: { x: number; y: number; /** `y` is where it ends, not where it begins. */ above?: boolean; label: string; className?: string; focus?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useDismiss(onClose);
   const [at, setAt] = useState({ x, y });
   useLayoutEffect(() => {
     const el = ref.current!, room = el.offsetParent as HTMLElement;
-    setAt({ x: Math.max(8, Math.min(x, room.clientWidth - el.offsetWidth - 8)), y: Math.max(8, Math.min(y, room.clientHeight - el.offsetHeight - 8)) });
+    setAt({ x: Math.max(8, Math.min(x, room.clientWidth - el.offsetWidth - 8)), y: Math.max(8, Math.min(above ? y - el.offsetHeight : y, room.clientHeight - el.offsetHeight - 8)) });
   }, [x, y]);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
@@ -96,7 +101,7 @@ export function Popover({ x, y, label, className = '', focus = true, onClose, ch
   /** Tab past either end closes it, and the keys are back on what opened it. */
   const keys = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Tab') return arrows(e);
-    const all = [...ref.current!.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled, [type=radio]:not(:checked)), select, textarea')];
+    const all = [...ref.current!.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled, [type=radio]:not(:checked)), select, textarea')];
     if (e.target === (e.shiftKey ? all[0] : all.at(-1)) || (e.shiftKey && e.target === ref.current)) { e.preventDefault(); onClose(); }
   };
   return (

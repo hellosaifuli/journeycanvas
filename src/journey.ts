@@ -14,6 +14,8 @@ export interface Screen {
   story?: string;
   /** Set instead of `story` when the screen still has to be built. Holds its name, such as "Sold out". */
   missing?: string;
+  /** What people call this screen, when that isn't the story's own name. */
+  name?: string;
   /** What the missing screen should do. */
   note?: string;
   /** Overrides the journey's screen size for this card. */
@@ -133,7 +135,7 @@ const readScreen = (v: any): Screen => {
   const missing = story ? undefined : text(v.missing, 200);
   if (!story && !missing) throw new Error(`Screen "${v.id}" needs a "story", or a "missing" name if it isn't built yet.`);
   const skip = Array.isArray(v.skip) ? v.skip.filter((s: unknown): s is State => typeof s === 'string' && Object.hasOwn(STATES, s)) : [];
-  return tidy({ id: v.id, x: Math.round(num(v.x)), y: Math.round(num(v.y)), story, missing, note: text(v.note) || undefined, size: isSize(v.size) ? v.size : undefined, skip: skip.length ? skip : undefined });
+  return tidy({ id: v.id, x: Math.round(num(v.x)), y: Math.round(num(v.y)), story, missing, name: (story && text(v.name, 200)?.trim()) || undefined, note: text(v.note) || undefined, size: isSize(v.size) ? v.size : undefined, skip: skip.length ? skip : undefined });
 };
 const readLink = (v: any): Link => {
   if (!obj(v) || typeof v.from !== 'string' || typeof v.to !== 'string') throw new Error('Every link needs a "from" and a "to" screen id.');
@@ -272,11 +274,17 @@ export const cardOf = (j: Journey, s: Screen) => SIZES[sizeOf(j, s)].card;
 
 /** "Cart", or "Cart, empty" when the story is a state of the screen. */
 export function screenName(s: Screen, stories: Stories): string {
-  if (s.missing) return s.missing;
+  if (s.missing || s.name) return s.missing ?? s.name!;
   const story = s.story ? stories[s.story] : undefined;
   if (!story) return s.story ?? 'Screen';
   const part = story.title.split('/').pop()!.trim();
   return /^(default|primary|basic|playground|index)$/i.test(story.name) || story.name.toLowerCase() === part.toLowerCase() ? part : `${part}, ${story.name.toLowerCase()}`;
+}
+
+/** Rows of screens that aren't connected yet, about as wide as a window. */
+export function inRows(stories: string[], size: Size): Screen[] {
+  const { width, height } = SIZES[size].card, across = Math.max(1, Math.min(stories.length, Math.ceil(Math.sqrt((stories.length * (height + GAP_Y) * 1.7) / (width + GAP_X)))));
+  return stories.map((story, i) => ({ id: newId(), story, x: (i % across) * (width + GAP_X), y: Math.floor(i / across) * (height + GAP_Y) }));
 }
 
 /** Where playing starts: the first screen that nothing leads to. */

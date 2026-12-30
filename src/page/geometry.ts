@@ -1,6 +1,6 @@
 /** Where cards sit and how the lines run between them. All in canvas units. */
 import { SIZES, cardOf } from '../journey';
-import type { Journey, Link, Screen, Size } from '../journey';
+import type { Journey, Link, Patch, Screen, Size } from '../journey';
 
 export interface Box { x: number; y: number; width: number; height: number }
 export interface Point { x: number; y: number }
@@ -9,6 +9,41 @@ export interface View { x: number; y: number; k: number }
 export const boxOf = (j: Journey, s: Screen): Box => ({ x: s.x, y: s.y, ...cardOf(j, s) });
 export const inside = (b: Box, p: Point, pad = 0) => p.x >= b.x - pad && p.x <= b.x + b.width + pad && p.y >= b.y - pad && p.y <= b.y + b.height + pad;
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** The smallest box around some boxes. */
+export const around = (boxes: Box[]): Box => {
+  const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y };
+};
+export const touching = (a: Box, b: Box, pad = 0) => a.x < b.x + b.width + pad && a.x + a.width + pad > b.x && a.y < b.y + b.height + pad && a.y + a.height + pad > b.y;
+
+/** The screens the way you read the canvas: along the lines from left to right, or row by row while there are no lines. */
+export const leftToRight = (j: Journey) => {
+  if (!j.links.length) return [...j.screens].sort((a, b) => Math.round((a.y - b.y) / 200) || a.x - b.x);
+  const step = SIZES[j.size].card.width / 2;
+  return [...j.screens].sort((a, b) => Math.round(a.x / step) - Math.round(b.x / step) || a.y - b.y);
+};
+
+export type Side = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
+export function alignScreens(j: Journey, ids: string[], side: Side): Patch {
+  const list = j.screens.filter((s) => ids.includes(s.id)), all = around(list.map((s) => boxOf(j, s)));
+  const at = (s: Screen) => {
+    const b = boxOf(j, s), part = { left: 0, top: 0, center: 0.5, middle: 0.5, right: 1, bottom: 1 }[side];
+    return side === 'left' || side === 'center' || side === 'right' ? { x: Math.round(all.x + (all.width - b.width) * part) } : { y: Math.round(all.y + (all.height - b.height) * part) };
+  };
+  return { screens: Object.fromEntries(list.map((s) => [s.id, { ...s, ...at(s) }])) };
+}
+
+/** Copies of some screens and the lines between them, on the first free place beside or below them. `by` puts them somewhere else. */
+export function copyScreens(j: Journey, from: { screens: Screen[]; links: Link[] }, newId: () => string, by?: Point): { patch: Patch; ids: string[] } {
+  const ids = new Map(from.screens.map((s) => [s.id, newId()])), boxes = from.screens.map((s) => boxOf(j, s)), all = around(boxes);
+  let shift = by ?? { x: all.width + 60, y: 0 };
+  const blocked = () => boxes.some((b) => j.screens.some((s) => touching({ ...b, x: b.x + shift.x, y: b.y + shift.y }, boxOf(j, s), 20)));
+  if (!by) for (let n = 1; n < 200 && blocked(); n++) shift = { x: 0, y: n * (all.height + 60) };
+  const screens = from.screens.map((s) => ({ ...s, id: ids.get(s.id)!, x: Math.round(s.x + shift.x), y: Math.round(s.y + shift.y) }));
+  const links = from.links.filter((l) => ids.has(l.from) && ids.has(l.to)).map((l) => ({ ...l, id: newId(), from: ids.get(l.from)!, to: ids.get(l.to)! }));
+  return { patch: { screens: Object.fromEntries(screens.map((s) => [s.id, s])), ...(links.length ? { links: Object.fromEntries(links.map((l) => [l.id, l])) } : {}) }, ids: [...ids.values()] };
+}
 
 /** A line through the points with its corners rounded. */
 export function rounded(points: Point[], radius = 16): string {
