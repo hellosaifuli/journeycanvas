@@ -5,7 +5,7 @@ import { AlertIcon, BookmarkHollowIcon, BranchIcon, CheckIcon, ChevronSmallDownI
 import { AGENTS, STARTERS } from '../agents';
 import { STATES, approvalStatus, freeSpot, holderOf, newId, orList, screenName } from '../journey';
 import type { Comment, Gap, Journey, Patch, Prints, Reply, Screen, State, Stories } from '../journey';
-import { Button, Copy, arrows, copyText, many, when } from './bits';
+import { Button, Copy, arrows, copyText, keyboard, many, when } from './bits';
 import type { Pin } from './Canvas';
 
 /** Three ways to look at the same journey share one panel, as tabs. */
@@ -21,8 +21,8 @@ export function Panel({ name, counts, onOpen, onClose, children }: { name: Panel
   const box = useRef<HTMLElement>(null), [from] = useState(() => document.activeElement as HTMLElement | null);
   useEffect(() => {
     if (from?.matches('.jc-review') && document.activeElement === from) box.current?.querySelector<HTMLElement>('[aria-selected=true]')?.focus({ preventScroll: true });
-    if (name === 'agents') box.current?.querySelector<HTMLElement>('select')?.focus({ preventScroll: true });
-    return () => { if (document.activeElement === document.body) (from?.isConnected && from !== document.body ? from : document.querySelector<HTMLElement>('.jc-top [aria-haspopup]:not(.jc-switch)'))?.focus({ preventScroll: true }); };
+    if (name === 'agents') (keyboard.used ? box.current?.querySelector<HTMLElement>('select') : box.current)?.focus({ preventScroll: true });
+    return () => { if (document.activeElement === document.body) (from?.isConnected && from !== document.body ? from : document.querySelector<HTMLElement>('.jc-play') ?? document.querySelector<HTMLElement>('.jc-top [aria-haspopup]:not(.jc-switch)'))?.focus({ preventScroll: true }); };
   }, []);
   const turn = (e: KeyboardEvent<HTMLElement>) => {
     const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];

@@ -30,7 +30,7 @@ export function Page() {
   // The address says which journey is open: /journeys/order-a-snack, or /journeys/order-a-snack/play/cart.
   const [asked, mode, step] = String(path ?? '').slice(PAGE_URL.length).split('/').map((p) => { try { return decodeURIComponent(p); } catch { return ''; } });
   const slugs = Object.keys(journeys).sort((a, b) => journeys[a].name.localeCompare(journeys[b].name));
-  const slug = isSlug(asked) && (Object.hasOwn(journeys, asked) || Object.hasOwn(data.broken, asked)) ? asked : slugs[0];
+  const slug = isSlug(asked) && (journeys[asked] || data.broken[asked]) ? asked : slugs[0];
   const journey = slug ? journeys[slug] : undefined;
   const playing = mode === 'play' && !!journey?.screens.length;
   const go = useCallback((to: string, rest = '', replace = false) => api.navigate(`${PAGE_URL}${to}${rest}`, { replace }), []);
@@ -59,14 +59,17 @@ export function Page() {
   }, [journey]);
 
   // Some buttons take themselves away, such as Resolve and Approve. Then the keys go on in the same part of the page.
-  const last = useRef<{ el: Element; part: string }>(undefined);
-  const focused = (e: FocusEvent) => { const part = ['.jc-panel', '.jc-play'].find((p) => e.target.closest(p)); last.current = part ? { el: e.target, part } : undefined; };
+  const last = useRef<{ el: Element; part: string }>(undefined), pressed = useRef({ key: '', deaf: 0 });
+  const focused = (e: FocusEvent) => { const part = ['.jc-panel', '.jc-play', '.jc-toast', '.jc-tip'].find((p) => e.target.closest(p)); last.current = part ? { el: e.target, part } : undefined; };
   const usable = (el: Element) => el.isConnected && !el.matches(':disabled');
   const blurred = (e: FocusEvent) => { if (usable(e.target)) last.current = undefined; };
   useLayoutEffect(() => {
     const was = last.current;
     if (!was || document.activeElement !== document.body || usable(was.el)) return;
-    page.current?.querySelector<HTMLElement>(was.part === '.jc-play' && !playing ? '.jc-btn-play' : was.part)?.focus({ preventScroll: true });
+    // Somebody else can resolve the comment you are answering. What you go on typing then isn't meant as shortcuts.
+    if (typing({ target: was.el }) && pressed.current.key.length === 1) pressed.current.deaf = Date.now();
+    const to = was.part === '.jc-panel' ? [was.part] : was.part === '.jc-play' && !playing ? ['.jc-btn-play'] : ['.jc-play', '.jc-canvas', '.jc-panel'];
+    to.map((part) => page.current?.querySelector<HTMLElement>(part)).find(Boolean)?.focus({ preventScroll: true });
   });
 
   const gaps = useMemo(() => (journey && loaded ? findGaps(journey, stories) : []), [journey, stories, loaded]);
@@ -114,6 +117,8 @@ export function Page() {
   };
 
   const key = (e: KeyboardEvent) => {
+    pressed.current.key = e.key;
+    if (Date.now() - pressed.current.deaf < 1500 && e.key.length === 1 && !e.metaKey && !e.ctrlKey) { pressed.current.deaf = Date.now(); return; }
     if (typing(e) || !slug || playing) return;
     const used = () => { e.preventDefault(); e.stopPropagation(); };
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !readOnly) { used(); if (e.shiftKey) data.redo(slug); else data.undo(slug); return; }
@@ -262,13 +267,19 @@ const Blank = ({ title, children }: { title: string; children: React.ReactNode }
 const Ghost = ({ story, x, y }: { story: Story; x: number; y: number }) => <div className="jc-ghost" style={{ left: x, top: y }}><WandIcon size={11} />{story.title.split('/').pop()}, {story.name}</div>;
 
 function Rename({ name, onName }: { name: string; onName: (name: string) => void }) {
-  const [text, setText] = useState(name), typed = useRef(false);
-  const save = () => { if (typed.current && text.trim() && text.trim() !== name) onName(text.trim()); typed.current = false; };
-  // A press beside the menu closes it before the box can say that it was left.
+  const [text, setText] = useState(name);
+  /** What this box last knew the name to be. Somebody else can change it in the meantime, and then only a name typed here replaces theirs. */
+  const known = useRef(name);
+  const save = () => { const now = text.trim(); if (now && now !== known.current) { known.current = now; onName(now); } };
+  // A press beside the menu closes it before the box can say that it was left. Escape means never mind.
   const latest = useRef(save);
   latest.current = save;
-  useEffect(() => () => latest.current(), []);
-  return <label className="jc-field"><span>Name</span><input data-first value={text} onChange={(e) => { typed.current = true; setText(e.target.value); }} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} /></label>;
+  useEffect(() => {
+    const drop = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') latest.current = () => {}; };
+    window.addEventListener('keydown', drop, true);
+    return () => { window.removeEventListener('keydown', drop, true); latest.current(); };
+  }, []);
+  return <label className="jc-field"><span>Name</span><input data-first value={text} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} /></label>;
 }
 
 function NewJourney({ onCreate }: { onCreate: (name: string, size: Size) => Promise<void> }) {

@@ -265,6 +265,7 @@ describe('fingerprints', () => {
       ['the nearest config', { 'tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./nope/*"] } } }', 'src/tsconfig.json': '{ "compilerOptions": { "paths": { "@/*": ["./*"] } } }' }],
       ['"imports" in package.json', { 'package.json': '{ "imports": { "#ui/*": "./src/ui/*.tsx" } }' }, '#ui/Button'],
       ['the file that "imports" keeps for Storybook', { 'package.json': '{ "imports": { "#button": { "storybook": "./src/ui/Button.tsx", "default": "./src/real.tsx" } } }', 'src/real.tsx': 'x' }, '#button'],
+      ['the first file in "imports" that is for a browser', { 'package.json': '{ "imports": { "#button": { "types": "./src/b.d.ts", "node": "./src/real.tsx", "default": "./src/ui/Button.tsx" } } }', 'src/b.d.ts': 'x', 'src/real.tsx': 'x' }, '#button'],
       ['"imports" of the nearest package only', { 'package.json': '{ "imports": { "#ui/*": "./gone/*.tsx" } }', 'src/package.json': '{ "imports": { "#ui/*": ["./ui/*.tsx"] } }' }, '#ui/Button'],
     ])('follows %s', (_, files, name) => {
       useAlias(name);
@@ -272,6 +273,15 @@ describe('fingerprints', () => {
       expect(names()).toEqual(both);
     });
     it('goes on without aliases when the config is broken', () => { useAlias(); put('tsconfig.json', '{ nope'); expect(names()).toEqual(['src/Cart.stories.tsx']); });
+    it('leaves out the preview file of Storybook, which some stories import', () => {
+      useAlias('#storybook/preview'); put('package.json', '{ "imports": { "#storybook/preview": "./.storybook/preview.tsx" } }'); put('.storybook/preview.tsx', 'x');
+      expect(names()).toEqual(['src/Cart.stories.tsx']);
+    });
+    it('takes the most exact name in "imports" first, and puts the star in twice', () => {
+      useAlias('#ui/Row.js'); put('src/any.tsx', 'x'); put('src/Row/Row.tsx', 'x');
+      put('package.json', '{ "imports": { "#ui/*": "./src/any.tsx", "#ui/*.js": "./src/*/*.tsx" } }');
+      expect(names()).toEqual(['src/Cart.stories.tsx', 'src/Row/Row.tsx']);
+    });
     it('goes on when package.json is broken, or names another package', () => {
       useAlias('#react');
       for (const text of ['{ nope', '[]', '{ "imports": null }', '{ "imports": { "#react": "react", "#*": null } }']) { put('package.json', text); expect(names()).toEqual(['src/Cart.stories.tsx']); }

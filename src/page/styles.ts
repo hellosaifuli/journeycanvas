@@ -155,6 +155,7 @@ main:first-child:has(>.jc){grid-area:1/1/-1/-1}
 .jc-select option{background:var(--surface);color:var(--ink)}
 .jc-select svg{position:absolute;right:9px;pointer-events:none}
 .jc-tip{position:absolute;left:50%;top:14px;display:flex;align-items:center;gap:8px;padding:4px 5px 4px 14px!important;border-radius:10px;transform:translateX(-50%);white-space:nowrap}
+.jc-pop,.jc-pop:focus-visible{box-shadow:0 0 0 1px var(--edge),0 12px 28px -10px var(--shade)}
 .jc-pop{position:absolute;z-index:20;width:264px;max-height:calc(100% - 16px);overflow:auto;padding:8px;border-radius:12px;cursor:default;user-select:auto;animation:jc-in .14s ease-out}
 @keyframes jc-in{from{opacity:0;translate:0 4px}}
 .jc-pop-title{padding:3px 8px 6px!important;font-weight:600}
@@ -213,6 +214,7 @@ main:first-child:has(>.jc){grid-area:1/1/-1/-1}
 .jc-leaf em svg{color:var(--ok)}
 
 /* Side panel */
+.jc :is(.jc-panel,.jc-pop):focus-visible{outline:0}
 .jc-panel:focus-visible{box-shadow:none}
 .jc-panel{display:flex;flex-direction:column;width:320px;flex:none;border-left:1px solid var(--edge);background:var(--surface);animation:jc-slide .2s cubic-bezier(.2,.8,.2,1)}
 @keyframes jc-slide{from{opacity:0;translate:16px 0}}

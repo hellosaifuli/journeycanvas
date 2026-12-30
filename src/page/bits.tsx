@@ -1,6 +1,6 @@
 /** Small shared parts of the page. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ButtonHTMLAttributes, FocusEvent, KeyboardEvent, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode } from 'react';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'plain' | 'solid' | 'play' | 'line' | 'danger'; icon?: ReactNode; count?: number; on?: boolean };
 
@@ -41,17 +41,18 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', () => { keyboard.used = false; }, true);
 }
 
-/** Calls back on Escape and on a press outside. The button that opened it closes it by itself. */
+/** Calls back on Escape, on a press outside, and when the Tab key leads outside. The button that opened it closes it by itself. */
 export function useDismiss(close: () => void) {
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(close);
   latest.current = close;
   useEffect(() => {
-    const press = (e: PointerEvent) => { const t = e.target as Element; if (!ref.current?.contains(t) && !t.closest?.('[aria-haspopup][aria-expanded=true]')) latest.current(); };
+    const press = (e: Event) => { const t = e.target as Element; if (!ref.current?.contains(t) && !t.closest?.('[aria-haspopup][aria-expanded=true]')) latest.current(); };
     const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); latest.current(); } };
     document.addEventListener('pointerdown', press, true);
+    document.addEventListener('focusin', press, true);
     document.addEventListener('keydown', key, true);
-    return () => { document.removeEventListener('pointerdown', press, true); document.removeEventListener('keydown', key, true); };
+    return () => { document.removeEventListener('pointerdown', press, true); document.removeEventListener('focusin', press, true); document.removeEventListener('keydown', key, true); };
   }, []);
   return ref;
 }
@@ -81,10 +82,8 @@ export function Popover({ x, y, label, className = '', focus = true, onClose, ch
     if (focus) (ref.current?.querySelector<HTMLElement>('[autofocus], [data-first]') ?? ref.current?.querySelector<HTMLElement>('input, textarea, button'))?.focus();
     return () => { if (before?.isConnected && (document.activeElement === document.body || !document.activeElement)) before.focus({ preventScroll: true }); };
   }, []);
-  // Tab leads out of it, and then it is done. The button that opened it closes it by itself.
-  const left = (e: FocusEvent) => { const to = e.relatedTarget as Element | null; if (to && !ref.current?.contains(to) && !to.closest('[aria-haspopup][aria-expanded=true]')) onClose(); };
   return (
-    <div ref={ref} className={`jc-pop ${className}`} role="dialog" aria-label={label} style={{ left: at.x, top: at.y }} onBlur={left} onKeyDown={arrows} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+    <div ref={ref} className={`jc-pop ${className}`} role="dialog" aria-label={label} tabIndex={-1} style={{ left: at.x, top: at.y }} onKeyDown={arrows} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
       {children}
     </div>
   );
@@ -107,10 +106,13 @@ export async function copyText(text: string) {
   try { await navigator.clipboard.writeText(text); } catch {
     // The clipboard API needs https or localhost, and teams do open Storybook over a local network address.
     const box = Object.assign(document.createElement('textarea'), { value: text });
-    document.body.append(box);
+    // Inside the open menu, which would close if the focus went elsewhere.
+    const from = document.activeElement as HTMLElement | null;
+    (from?.closest('[role=dialog]') ?? document.body).append(box);
     box.select();
     document.execCommand('copy');
     box.remove();
+    from?.focus({ preventScroll: true });
   }
 }
 

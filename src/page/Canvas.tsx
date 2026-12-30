@@ -331,7 +331,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     onSelect(null);
     root.current?.focus({ preventScroll: true });
   };
-  /** The tools of the chosen screen float above the canvas. Tab leads from the screen to them, and on to what is on the screen. */
+  /** The tools of the chosen screen float above the canvas, out of reach of the Tab key. So it's led there from the screen, and on to what is on the screen. */
   const tab = (e: KeyboardEvent) => {
     const el = root.current!, card = el.querySelector<HTMLElement>('.jc-card[data-on]'), tools = [...el.querySelectorAll<HTMLElement>('.jc-bar :is(button, select)')];
     if (!card || !tools.length) return;
@@ -351,7 +351,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
       if (chosen.length && !readOnly) onEdit({ screens: Object.fromEntries(j.screens.filter((s) => chosen.includes(s.id)).map((s) => [s.id, { ...s, x: s.x + by[0] * far, y: s.y + by[1] * far }])) });
       else setView((v) => ({ ...v, x: v.x - by[0] * 60, y: v.y - by[1] * 60 }));
     // On a comment, or in the list of screens to connect, these keys aren't about the screen.
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selection && (e.target === root.current || (e.target as Element).matches('[data-screen], .jc-label'))) { used(); removeChosen(); }
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selection && (e.target === root.current || (e.target as Element).matches('link' in selection ? '.jc-label' : '[data-screen]'))) { used(); removeChosen(); }
     else if (e.key === 'Escape' && selection) { used(); onSelect(null); }
   };
   useKeys((k) => {
@@ -544,13 +544,15 @@ function Missing({ screen: s, naming, readOnly, onNamed, onEdit }: { screen: Scr
     setName(missing);
     if (missing !== s.missing || note.trim() !== (s.note ?? '')) onEdit({ screens: { [s.id]: { ...s, missing, note: note.trim() || undefined } } });
   };
+  /** Leaving the box saves it. The keys go on with the screen, or with the canvas for somebody who uses the mouse. */
+  const leave = (el: HTMLElement) => el.closest<HTMLElement>(keyboard.used ? '[data-screen]' : '.jc-canvas')?.focus({ preventScroll: true });
   return (
     <div className="jc-missing">
       <span className="jc-tag">Not built yet</span>
       {readOnly ? <><b>{s.missing}</b><p>{s.note}</p></> : (
         <>
-          <input ref={input} data-keep value={name} aria-label="Name of the missing screen" onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.stopPropagation(); e.currentTarget.blur(); } }} />
-          <textarea data-keep rows={Math.max(2, Math.ceil(note.length / 24))} value={note} aria-label="What this screen should do" placeholder="What should this screen do?" onChange={(e) => setNote(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.blur(); } }} />
+          <input ref={input} data-keep value={name} aria-label="Name of the missing screen" onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); leave(e.currentTarget); } }} />
+          <textarea data-keep rows={Math.max(2, Math.ceil(note.length / 24))} value={note} aria-label="What this screen should do" placeholder="What should this screen do?" onChange={(e) => setNote(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); leave(e.currentTarget); } }} />
         </>
       )}
     </div>
@@ -565,15 +567,15 @@ function CardBar({ journey, screen, at, onOpen, onSize, onPick, onRemove }: { jo
   useLayoutEffect(() => { const el = ref.current!, half = el.offsetWidth / 2 + 8; setX(Math.max(half, Math.min(at.x, (el.offsetParent as HTMLElement).clientWidth - half))); }, [at.x]);
   return (
     <div ref={ref} className="jc-bar" data-keep style={{ left: x, top: Math.max(8, at.y - 44) }} onPointerDown={(e) => e.stopPropagation()}>
-      {onOpen && <Button icon={<OpenInNewTabIcon size={13} />} onClick={onOpen}>Open story</Button>}
-      {screen.missing && <Button onClick={onPick}>Use a story</Button>}
+      {onOpen && <Button tabIndex={-1} icon={<OpenInNewTabIcon size={13} />} onClick={onOpen}>Open story</Button>}
+      {screen.missing && <Button tabIndex={-1} onClick={onPick}>Use a story</Button>}
       <label className="jc-select">
-        <select value={sizeOf(journey, screen)} aria-label="Screen size" onChange={(e) => onSize(e.target.value as Size)}>
+        <select tabIndex={-1} value={sizeOf(journey, screen)} aria-label="Screen size" onChange={(e) => onSize(e.target.value as Size)}>
           {(Object.keys(SIZES) as Size[]).map((k) => <option key={k} value={k}>{SIZES[k].label}</option>)}
         </select>
         <ChevronSmallDownIcon size={9} />
       </label>
-      <Button icon={<TrashIcon size={13} />} aria-label="Remove from this journey" title="Remove from this journey" onClick={onRemove} />
+      <Button tabIndex={-1} icon={<TrashIcon size={13} />} aria-label="Remove from this journey" title="Remove from this journey" onClick={onRemove} />
     </div>
   );
 }
