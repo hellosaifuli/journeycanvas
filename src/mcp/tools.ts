@@ -55,6 +55,8 @@ function approvalText(j: Journey, prints: Prints, stories: Stories): string[] {
       a.added.length && `${plural(a.added.length, 'screen')} added (${name(a.added)})`,
       a.removed && `${plural(a.removed, 'screen')} removed`,
       a.linksChanged && 'the connections changed',
+      a.sizeChanged && 'the screen size changed',
+      a.stylesChanged && 'the styles for all screens changed',
     ].filter(Boolean);
     return `Approved by ${a.by} on ${day(a.at)}, but out of date: ${what.join(', ')}. A person has to approve it again on the canvas.`;
   });
@@ -78,15 +80,15 @@ export function addTools(server: McpServer, options: Options, me: () => string) 
     try { return { stories: await getStories(), offline: undefined }; } catch (e) { return { stories: {} as Stories, offline: (e as Error).message }; }
   };
   const printsFor = (journeys: Journey[], stories: Stories) => {
-    const used = new Set(journeys.flatMap((j) => j.screens.map((s) => s.story)));
-    return fingerprints(findProject(options).root, Object.fromEntries(Object.entries(stories).filter(([id]) => used.has(id))));
+    const used = new Set(journeys.flatMap((j) => j.screens.map((s) => s.story))), { root, config } = findProject(options);
+    return fingerprints(root, Object.fromEntries(Object.entries(stories).filter(([id]) => used.has(id))), config);
   };
 
   /** In words, or without a verdict when Storybook isn't there to compare with. */
   const approvals = (journeys: Journey[], stories: Stories, offline?: string) => {
     const prints = offline ? {} : printsFor(journeys, stories);
     return journeys.map((j) => !j.approvals.length ? ['Not approved yet.']
-      : offline ? j.approvals.map((a) => `Approved by ${a.by} on ${day(a.at)}. Start Storybook to see if that still holds.`)
+      : offline ? j.approvals.map((a) => `Approved by ${a.by} on ${day(a.at)}. ${offline.startsWith('Storybook can\'t read') ? 'Whether that still holds can\'t be checked until the error is fixed.' : 'Start Storybook to see if that still holds.'}`)
       : approvalText(j, prints, stories));
   };
 
@@ -111,7 +113,7 @@ export function addTools(server: McpServer, options: Options, me: () => string) 
     const holder = c.done ? undefined : holderOf(c);
     return {
       journey: slug, id: c.id, screen: c.screen, screen_name: screenName(screen, stories), story: screen.story,
-      pin: `${Math.round(c.x * 100)}% from the left, ${Math.round(c.y * 100)}% from the top`,
+      pin: `${Math.round(c.x * 100)}% from the left, ${Math.round(c.y * 100)}% from the top${c.scroll ? `, with the page scrolled down ${c.scroll} px` : ''}`,
       ...replyFacts(c), replies: (c.replies ?? []).map(replyFacts),
       taken_by: holder?.by, taken_by_you: holder ? isMine(slug, c) : undefined, resolved_by: c.done?.by,
     };

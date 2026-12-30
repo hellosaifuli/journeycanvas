@@ -11,6 +11,11 @@ export const rememberStory = (api: any) => {
 };
 export const lastStory = () => { try { return sessionStorage.getItem(KEY) ?? '/'; } catch { return '/'; } };
 
+/** What is chosen in Storybook's toolbar, such as a theme or a language, as Storybook writes it in its own address: "theme:dark;locale:nl". Empty while nothing is changed. */
+export const globalsOf = (api: any): string => api.getQueryParam('globals') ?? '';
+/** Storybook leaves these choices out of the address when an addon's page opens, so they go along here. Then a reload keeps them, and so does a link. */
+export const along = (api: any, path: string) => { const chosen = globalsOf(api); return chosen ? `${path}&globals=${encodeURIComponent(chosen).replace(/%3A/g, ':').replace(/%3B/g, ';')}` : path; };
+
 export const toolStyle: CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 7px', border: 0, borderRadius: 4,
   background: 'none', color: 'inherit', font: 'inherit', fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap',

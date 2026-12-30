@@ -6,7 +6,7 @@ import { dirname, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'tsup';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { approvalStatus, printJourney } from '../src/journey';
+import { EVERY, approvalStatus, printJourney } from '../src/journey';
 import type { Screen } from '../src/journey';
 import { experimental_serverChannel, managerEntries, staticDirs } from '../src/preset';
 import { EVENT, STATIC_FILE } from '../src/protocol';
@@ -118,6 +118,16 @@ describe('messages', () => {
     await (await start()).ask(EVENT.PATCH, { slug: 'order', patch: { comments: { c: comment } } });
     expect(loadJourney(dir, 'order').comments[0]).toMatchObject({ at, done: { at }, replies: [{ at }] });
   });
+  it('saves an edit that is sent twice only once, because a reloaded page sends it again', async () => {
+    createJourney(dir, 'Order', 'phone');
+    const page = await start(), send = () => page.channel.emit(EVENT.PATCH, { ask: 'one', slug: 'order', patch: { name: 'Mine' } });
+    send();
+    await page.ask(EVENT.PATCH, { slug: 'order', patch: { name: 'Theirs' } });
+    send();
+    await sleep(20);
+    expect(page.journeys().map((m) => [m.ask, m.journey?.name])).toEqual([['one', 'Mine'], ['ask-0', 'Theirs'], ['one', 'Theirs']]);
+  });
+
   it('explains what went wrong, with the id of the question', async () => {
     put('.storybook/journeys/bad.journey.json', '{');
     const page = await start();
@@ -268,6 +278,27 @@ describe('changes on disk', () => {
     page.sent.length = 0;
     put('src/parts/Cart.tsx', 'export const Cart = 22;');
     expect(await page.next(EVENT.PRINTS)).toEqual(changed);
+  });
+  it('sends a print for the styles of all screens', async () => {
+    createJourney(dir, 'Order', 'phone', { screens: { a: screen('a') } });
+    put('.storybook/preview.tsx', 'import "../src/theme/colours";');
+    put('src/theme/colours.ts', 'red');
+    const page = await start(), { prints } = await page.load();
+    expect(Object.keys(prints).sort()).toEqual([EVERY, 'cart--default']);
+    const { journey } = await page.ask(EVENT.APPROVE, { slug: 'order', by: 'Kim' });
+    expect(journey!.approvals).toMatchObject([{ size: 'phone', styles: prints[EVERY] }]);
+    put('src/theme/colours.ts', 'green');
+    const now = (await page.next<{ prints: Record<string, string> }>(EVENT.PRINTS)).prints;
+    expect(now).toEqual({ ...prints, [EVERY]: expect.not.stringMatching(prints[EVERY]) });
+    expect(approvalStatus(journey!, now)).toMatchObject([{ current: false, stylesChanged: true, changed: [] }]);
+  });
+  it('keeps following the code while a story file has a mistake in it', async () => {
+    createJourney(dir, 'Order', 'phone', { screens: { a: screen('a') } });
+    const page = await start(), { prints } = await page.load();
+    index = new Error('Unable to index ./src/Home.stories.tsx');
+    expect((await page.load()).prints).toEqual(prints);
+    put('src/parts/Cart.tsx', 'export const Cart = 22;');
+    expect((await page.next<{ prints: object }>(EVENT.PRINTS)).prints).toEqual({ 'cart--default': fingerprint(project, './src/Cart.stories.tsx') });
   });
   it('sends prints for a story that joins a journey', async () => {
     createJourney(dir, 'Order');

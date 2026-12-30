@@ -12,7 +12,7 @@ import { isSlug, makeApproval, printJourney } from './journey';
 import type { Journey, Patch, Prints, Size, Stories } from './journey';
 import { ADDON, AGENT_NOTES, EVENT, SERVER_NOTE, STATIC_FILE } from './protocol';
 import type { JourneyMessage, Pointer, Snapshot } from './protocol';
-import { changeJourney, createJourney, ensureProject, journeysDir, listJourneys, patchJourney, readAgentNotes, readOnline, readProject, readServerNote, removeJourney, removeServerNote, restoreJourney, trace, writeOnline, writeServerNote } from './store';
+import { changeJourney, createJourney, ensureProject, journeysDir, listJourneys, loadJourney, patchJourney, readAgentNotes, readOnline, readProject, readServerNote, removeJourney, removeServerNote, restoreJourney, trace, writeOnline, writeServerNote } from './store';
 
 interface Channel {
   on(event: string, listener: (message?: any) => void): unknown;
@@ -134,7 +134,7 @@ function serve(channel: Channel, options: Options) {
   /** What the open pages know about every journey, so that a change is sent once, whoever made it. */
   let told: Map<string, string> | undefined;
   const removed = new Map<string, Journey>();
-  let prints: Prints = {};
+  let prints: Prints = {}, known: Stories = {};
   let codeFolders: string[] = [];
 
   const stateOf = ({ journeys, broken }: ReturnType<typeof listJourneys>) =>
@@ -147,7 +147,7 @@ function serve(channel: Channel, options: Options) {
 
   /** Works out the prints again, and watches the code that went into them. True when one is different. */
   const updatePrints = (stories: Stories): boolean => {
-    const fresh = trace(root, onCanvas(listJourneys(dir).journeys, stories));
+    const fresh = trace(root, onCanvas(listJourneys(dir).journeys, stories), resolve(options.configDir));
     // A folder that is gone may come back, for example after switching branches twice.
     codeFolders = [...new Set([...fresh.files.map((f) => dirname(f)), ...codeFolders.filter((f) => !existsSync(f))])];
     watchCode(codeFolders);
@@ -156,8 +156,9 @@ function serve(channel: Channel, options: Options) {
     return changed;
   };
   const tellPrints = (stories: Stories) => { if (updatePrints(stories)) channel.emit(EVENT.PRINTS, { prints }); };
-  // While a story file has a mistake in it, the index can't be read. The old prints stay until it can.
-  const checkCode = soon(() => void readStories(options).then(tellPrints).catch(() => {}), 250);
+  /** While a story file has a mistake in it, the index can't be read. The stories from before still say which code to look at. */
+  const knownStories = () => readStories(options).then((stories) => (known = stories), () => known);
+  const checkCode = soon(() => void knownStories().then(tellPrints).catch(() => {}), 250);
   const watchCode = watcher(checkCode);
 
   const checkJourneys = () => {
@@ -208,8 +209,8 @@ function serve(channel: Channel, options: Options) {
 
   // Nothing may wait between reading a journey and telling the pages about it, or two answers could arrive in the wrong order.
   on(EVENT.LOAD, async () => {
-    const [name, stories] = await Promise.all([user, readStories(options).catch(() => undefined)]);
-    if (stories) updatePrints(stories);
+    const [name, stories] = await Promise.all([user, knownStories()]);
+    updatePrints(stories);
     // The note is gone after "npm ci", or when a second Storybook in this project has stopped.
     if (!readServerNote(root)) noteAddress();
     const disk = listJourneys(dir);
@@ -225,8 +226,12 @@ function serve(channel: Channel, options: Options) {
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
     if (typeof p?.id === 'string') channel.emit(EVENT.POINTERS, { id: p.id.slice(0, 40), name: cleanName(p.name), slug: isSlug(p.slug) ? p.slug : undefined, at: p.at && { x: num(p.at.x), y: num(p.at.y) }, hello: p.hello === true, gone: p.gone === true } satisfies Pointer);
   });
+  /** A page that was reloaded before its answer came sends the edit once more. */
+  const saved = new Set<string>();
   on(EVENT.PATCH, ({ ask, slug, patch }) => {
-    tell(slug, patchJourney(dir, slug, patch), ask);
+    tell(slug, ask && saved.has(ask) ? loadJourney(dir, slug) : patchJourney(dir, slug, patch), ask);
+    if (ask) saved.add(ask);
+    if (saved.size > 1000) saved.delete(saved.values().next().value!);
     if (patch.screens) checkCode();
   });
   on(EVENT.CREATE, ({ ask, name, size }) => {
@@ -300,7 +305,7 @@ export async function staticDirs(existing: StaticDir[] = [], options: Options): 
     const disk = listJourneys(folderOf(options));
     for (const [slug, why] of Object.entries(disk.broken)) warn(`The journey "${slug}" is left out of this build.`, why);
     let prints: Prints = {};
-    try { ({ prints } = trace(projectRoot(), onCanvas(disk.journeys, await readStories(options)))); } catch (e) { warn('Approvals may look out of date in this build, because the stories could not be read.', e); }
+    try { ({ prints } = trace(projectRoot(), onCanvas(disk.journeys, await readStories(options)), resolve(options.configDir))); } catch (e) { warn('Approvals may look out of date in this build, because the stories could not be read.', e); }
     // Storybook calls this hook more than once, also while it copies. A folder per call keeps those apart.
     const from = buildFolder();
     writeFileSync(join(from, basename(STATIC_FILE)), JSON.stringify({ ...disk, prints, user: '' } satisfies Snapshot));

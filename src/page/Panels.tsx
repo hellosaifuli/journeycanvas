@@ -1,12 +1,14 @@
 /** The boxes on the right: what's missing, comments, approval and AI agents. Adding screens has its own file. */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AlertIcon, BookmarkHollowIcon, BranchIcon, CheckIcon, ChevronSmallDownIcon, ChevronSmallRightIcon, CloseIcon, CopyIcon } from './icons';
 import { AGENTS, STARTERS } from '../agents';
 import { STATES, approvalStatus, freeSpot, holderOf, newId, orList, screenName } from '../journey';
-import type { Comment, Gap, Journey, Patch, Prints, Reply, Screen, State, Stories } from '../journey';
-import { Button, Copy, arrows, copyText, keyboard, many, when } from './bits';
+import type { ApprovalStatus, Comment, Gap, Journey, Patch, Prints, Reply, Screen, State, Stories } from '../journey';
+import { Button, Copy, Words, arrows, copyText, keyboard, many, when } from './bits';
 import type { Pin } from './Canvas';
+import { draftOf, useDraft } from './drafts';
+import { Unchecked } from './Notices';
 
 /** Three ways to look at the same journey share one panel, as tabs. */
 const REVIEW = { fix: 'Missing', comments: 'Comments', approval: 'Approval' };
@@ -54,14 +56,14 @@ type Why = 'missing' | 'alone' | 'state';
 const ICONS = { missing: AlertIcon, alone: BranchIcon, state: BookmarkHollowIcon };
 
 /** One thing to look at: an icon, a name, a few words on why, and what to do about it. */
-const Item = ({ kind, name, why, children }: { kind: Why; name: ReactNode; why: string; children?: ReactNode }) => {
+const Item = ({ kind, name, why, title, children }: { kind: Why; name: ReactNode; why: string; title?: string; children?: ReactNode }) => {
   const Icon = ICONS[kind];
-  return <div className="jc-item"><span className="jc-tile" data-kind={kind}><Icon size={14} /></span><p>{name}<small>{why}</small></p>{children}</div>;
+  return <div className="jc-item" title={title}><span className="jc-tile" data-kind={kind}><Icon size={14} /></span><p>{name}<small>{why}</small></p>{children}</div>;
 };
 
 const Skip = ({ name, onClick }: { name: string; onClick: () => void }) => <Button className="jc-skip" icon={<CloseIcon size={9} />} aria-label={`${name} isn’t needed`} title="Not needed" onClick={onClick} />;
 
-export function Fix({ gaps, journey: j, stories, readOnly, onEdit, onShow, onAdded, onPickStory }: { gaps: Gap[]; journey: Journey; stories: Stories; readOnly: boolean; onEdit: (p: Patch) => void; onShow: (screen: string) => void; onAdded: (screen: string) => void; onPickStory: (screen: string) => void }) {
+export function Fix({ unread, gaps, journey: j, stories, readOnly, onEdit, onShow, onAdded, onPickStory }: { unread?: string[]; gaps: Gap[]; journey: Journey; stories: Stories; readOnly: boolean; onEdit: (p: Patch) => void; onShow: (screen: string) => void; onAdded: (screen: string) => void; onPickStory: (screen: string) => void }) {
   const [more, setMore] = useState(false);
   const at = (id: string) => j.screens.find((s) => s.id === id)!;
   const beside = (screen: Screen, add: Pick<Screen, 'story' | 'missing'>) => {
@@ -80,7 +82,8 @@ export function Fix({ gaps, journey: j, stories, readOnly, onEdit, onShow, onAdd
 
   return (
     <>
-      {!sure.length && <p className="jc-ok"><CheckIcon size={12} /> Nothing is missing</p>}
+      <Unchecked files={unread} />
+      {!sure.length && !unread && <p className="jc-ok"><CheckIcon size={12} /> Nothing is missing</p>}
       {sure.map((g) => {
         const show = <Button kind="line" aria-label={`Show ${g.name}`} onClick={() => onShow(g.screen)}>Show</Button>;
         if (g.kind === 'missing') return <Item key={g.screen} kind="missing" name={g.name} why="Not built yet">{show}</Item>;
@@ -89,7 +92,7 @@ export function Fix({ gaps, journey: j, stories, readOnly, onEdit, onShow, onAdd
         if (g.kind !== 'unused') return null;
         const name = `${g.name}, ${g.state}`;
         return (
-          <Item key={`${g.screen} ${g.state}`} kind="state" name={name} why="Not in this journey">
+          <Item key={`${g.screen} ${g.state}`} kind="state" name={name} why="Not in this journey" title={`Adds the story “${stories[g.story].name}”, from ${stories[g.story].title}`}>
             {!readOnly && <><Skip name={name} onClick={() => skip(at(g.screen), [g.state])} /><Button kind="line" aria-label={`Add ${name}`} onClick={() => beside(at(g.screen), { story: g.story })}>Add</Button></>}
           </Item>
         );
@@ -115,18 +118,19 @@ export function Fix({ gaps, journey: j, stories, readOnly, onEdit, onShow, onAdd
 
 const Who = ({ by, agent, at, on }: { by: string; agent?: boolean; at: string; on?: string }) => <p className="jc-who"><b>{by}</b>{agent && <i className="jc-ai">AI</i>}{on && <span>{on}</span>}<time dateTime={at}>{when(at)}</time></p>;
 
-function Write({ placeholder, send, onSend, onCancel, focus }: { placeholder: string; send: string; onSend: (text: string) => void; onCancel?: () => void; focus?: boolean }) {
-  const [text, setText] = useState('');
+function Write({ draft, placeholder, send, onSend, onCancel, onClear, focus }: { draft: string; placeholder: string; send: string; onSend: (text: string) => void; onCancel?: () => void; onClear?: () => void; focus?: boolean }) {
+  const [text, setText] = useDraft(draft);
+  useEffect(() => { if (!text) onClear?.(); }, [!text]);
   const go = () => { if (text.trim()) { onSend(text.trim()); setText(''); } };
   return (
     <form className="jc-write" onSubmit={(e) => { e.preventDefault(); go(); }}>
-      <textarea autoFocus={focus} rows={focus ? 3 : 1} value={text} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
+      <textarea ref={useCallback((el: HTMLTextAreaElement | null) => el?.setSelectionRange(el.value.length, el.value.length), [])} autoFocus={focus} rows={focus ? 3 : 1} value={text} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go(); }
         // The first Escape only leaves the box, so that a half written answer is still there.
         if (e.key === 'Escape' && text.trim()) { e.stopPropagation(); e.currentTarget.closest<HTMLElement>('.jc-panel')?.focus({ preventScroll: true }); }
         else if (e.key === 'Escape' && onCancel) { e.stopPropagation(); onCancel(); }
       }} />
-      {(text || focus) && <div className="jc-acts"><Button kind="solid" type="submit" disabled={!text.trim()}>{send}</Button>{onCancel && <Button onClick={onCancel}>Cancel</Button>}</div>}
+      {(text || focus) && <div className="jc-acts"><Button kind="solid" type="submit" disabled={!text.trim()}>{send}</Button>{onCancel && <Button onClick={() => { setText(''); onCancel(); }}>Cancel</Button>}</div>}
     </form>
   );
 }
@@ -138,12 +142,14 @@ function YourName({ onName }: { onName: (name: string) => void }) {
   return <label className="jc-field"><span>Your name</span><input value={text} autoComplete="name" onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} /></label>;
 }
 
-export function Comments({ journey: j, stories, user, onName, readOnly, active, draftPin, onActive, onEdit, onDelete, onPosted, onCancel, onStart, onShow }: {
-  journey: Journey; stories: Stories; user: string; onName: (name: string) => void; readOnly: boolean; active?: string; draftPin?: Pin;
+export function Comments({ slug, journey: j, stories, user, onName, readOnly, active, draftPin, onActive, onEdit, onDelete, onPosted, onCancel, onStart, onShow }: {
+  slug: string; journey: Journey; stories: Stories; user: string; onName: (name: string) => void; readOnly: boolean; active?: string; draftPin?: Pin;
   onActive: (id: string) => void; onEdit: (p: Patch) => void; onDelete: (c: Comment) => void; onPosted: (id: string) => void; onCancel: () => void; onStart: () => void; onShow: (screen: string) => void;
 }) {
-  const [all, setAll] = useState(false);
-  const open = j.comments.filter((c) => !c.done), done = j.comments.filter((c) => c.done);
+  const [all, setAll] = useState(false), [, look] = useState(0);
+  // Somebody else can resolve the comment that you are answering. It stays where it is until you have posted or cleared your answer.
+  const replyTo = (c: Comment) => `${slug}/reply:${c.id}`, held = (c: Comment) => !!c.done && !readOnly && c.done.by !== user && !!draftOf(replyTo(c)).trim();
+  const open = j.comments.filter((c) => !c.done), done = j.comments.filter((c) => c.done && !held(c)), shown = j.comments.filter((c) => !c.done || held(c));
   const refs = useRef(new Map<string, HTMLElement>());
   useEffect(() => { if (active) refs.current.get(active)?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [active]);
   const name = (id: string) => { const s = j.screens.find((o) => o.id === id); return s ? screenName(s, stories) : ''; };
@@ -153,15 +159,16 @@ export function Comments({ journey: j, stories, user, onName, readOnly, active, 
   const thread = (c: Comment) => {
     const holder = holderOf(c), number = j.comments.indexOf(c) + 1;
     // The box to reply in only shows on the comment you're reading.
-    const on = c.id === active || (open.length === 1 && !c.done && !draftPin);
+    const on = c.id === active || (open.length === 1 && !c.done && !draftPin) || held(c);
     const read = () => { onActive(c.id); onShow(c.screen); };
     return (
-      <article key={c.id} ref={(el) => { if (el) refs.current.set(c.id, el); }} className="jc-thread" data-on={on || undefined} data-done={!!c.done || undefined} onClick={(e) => { if (c.id !== active && !(e.target as Element).closest('button, textarea')) read(); }}>
+      <article key={c.id} ref={(el) => { if (el) refs.current.set(c.id, el); }} className="jc-thread" data-on={on || undefined} data-done={!!c.done || undefined} onClick={(e) => { if (c.id !== active && !(e.target as Element).closest('button, textarea, a')) read(); }}>
         <button type="button" className="jc-num" aria-label={`Comment ${number}, on ${name(c.screen)}`} aria-expanded={on} onClick={read}>{c.done ? <CheckIcon size={10} /> : number}</button>
-        <Who {...c} on={name(c.screen)} /><p>{c.text}</p>
-        {c.replies?.map((r, i) => <div key={i} className="jc-reply"><Who {...r} /><p>{r.text}</p></div>)}
+        <Who {...c} on={name(c.screen)} /><Words text={c.text} />
+        {c.replies?.map((r, i) => <div key={i} className="jc-reply"><Who {...r} /><Words text={r.text} /></div>)}
         {holder && <p className="jc-busy">{holder.by} is working on this</p>}
-        {on && !readOnly && !c.done && <Write placeholder="Reply" send="Reply" onSend={(text) => put({ ...c, replies: [...(c.replies ?? []), sign(text)] })} />}
+        {held(c) && <p className="jc-hint">Resolved by {c.done!.by}</p>}
+        {on && !readOnly && (!c.done || held(c)) && <Write key={replyTo(c)} draft={replyTo(c)} onClear={() => { if (c.done) look((n) => n + 1); }} placeholder="Reply" send="Reply" onSend={(text) => put({ ...c, replies: [...(c.replies ?? []), sign(text)] })} />}
         {on && !readOnly && (
           <div className="jc-acts jc-quiet">
             {c.done ? <Button onClick={() => put({ ...c, done: undefined })}>Open again</Button> : <><Button onClick={() => put({ ...c, taken: undefined, done: { by: user || 'Someone', at: new Date().toISOString() } })}>Resolve</Button><Button onClick={() => onDelete(c)}>Delete</Button></>}
@@ -177,15 +184,15 @@ export function Comments({ journey: j, stories, user, onName, readOnly, active, 
       {draftPin && (
         <div className="jc-thread" data-new>
           <p className="jc-who"><b>{name(draftPin.screen)}</b></p>
-          <Write key={`${draftPin.screen}${draftPin.x}${draftPin.y}`} focus placeholder="What should change here?" send="Comment" onCancel={onCancel} onSend={(text) => {
+          <Write key={`${draftPin.screen}${draftPin.x}${draftPin.y}`} draft={`${slug}/new:${draftPin.screen}`} focus placeholder="What should change here?" send="Comment" onCancel={onCancel} onSend={(text) => {
             const id = newId();
             put({ id, ...draftPin, ...sign(text) });
             onPosted(id);
           }} />
         </div>
       )}
-      {open.map(thread)}
-      {!open.length && !draftPin && <p className="jc-hint">{done.length ? 'Every comment is resolved.' : 'No comments yet.'}</p>}
+      {shown.map(thread)}
+      {!shown.length && !draftPin && <p className="jc-hint">{done.length ? 'Every comment is resolved.' : 'No comments yet.'}</p>}
       {!readOnly && !draftPin && j.screens.length > 0 && <div><Button kind="line" onClick={onStart}>Comment on a screen</Button></div>}
       {done.length > 0 && <section><Button className="jc-fold" icon={all ? <ChevronSmallDownIcon size={8} /> : <ChevronSmallRightIcon size={8} />} aria-expanded={all} onClick={() => setAll(!all)}>Resolved</Button></section>}
       {all && done.map(thread)}
@@ -195,9 +202,14 @@ export function Comments({ journey: j, stories, user, onName, readOnly, active, 
 
 /* ---------- Approval ---------- */
 
-export function Approval({ journey: j, stories, prints, gaps, user, onName, readOnly, onApprove, onWithdraw, onShow }: { journey: Journey; stories: Stories; prints: Prints; gaps: Gap[]; user: string; onName: (name: string) => void; readOnly: boolean; onApprove: () => Promise<unknown>; onWithdraw: (by: string) => void; onShow: (screen: string) => void }) {
+const When = ({ at }: { at: string }) => <time className="jc-when" dateTime={at} title={new Date(at).toLocaleString()}>{when(at)}</time>;
+
+/** What changed besides the screens that have a name. "Styles for all screens, connections" */
+const others = (a: ApprovalStatus) => [a.stylesChanged && 'styles for all screens', a.sizeChanged && 'screen size', a.linksChanged && 'connections', a.removed > 0 && `${many(a.removed, 'screen')} removed`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
+
+export function Approval({ unread, journey: j, stories, prints, gaps, user, onName, readOnly, onApprove, onWithdraw, onShow }: { unread?: string[]; journey: Journey; stories: Stories; prints: Prints; gaps: Gap[]; user: string; onName: (name: string) => void; readOnly: boolean; onApprove: () => Promise<unknown>; onWithdraw: (by: string) => void; onShow: (screen: string) => void }) {
   const [busy, setBusy] = useState(false);
-  const list = approvalStatus(j, prints);
+  const list = approvalStatus(j, prints, !unread);
   const mine = list.find((a) => a.by === user);
   const open = j.comments.filter((c) => !c.done).length;
   // The same number as on the Missing tab.
@@ -207,27 +219,27 @@ export function Approval({ journey: j, stories, prints, gaps, user, onName, read
 
   return (
     <>
-      {list.map((a) => (a.current ? (
+      <Unchecked files={unread} />
+      {list.map((a) => (a.current || a.unsure ? (
         <div key={a.by} className="jc-approval">
-          <p className="jc-ok" title={when(a.at)}><CheckIcon size={12} /> Approved by {a.by}</p>
+          <div><p className={a.current ? 'jc-ok' : undefined}>{a.current && <CheckIcon size={12} />} Approved by {a.by}</p><When at={a.at} /></div>
           {!readOnly && a.by === user && <Button kind="line" onClick={() => onWithdraw(a.by)}>Take back</Button>}
         </div>
       ) : (
         <div key={a.by} className="jc-approval" data-old>
-          <p className="jc-warn">Changed since {a.by} approved it</p>
+          <p className="jc-warn">Changed since {a.by} approved it</p><When at={a.at} />
           <p className="jc-changes">
             {[...a.changed, ...a.added].map((id) => <button key={id} type="button" className="jc-chip" onClick={() => onShow(id)}>{name(id)}</button>)}
-            {a.removed > 0 && <span>{many(a.removed, 'screen')} removed</span>}
-            {a.linksChanged && <span>Connections</span>}
+            {others(a) && <span>{others(a)}</span>}
           </p>
         </div>
       )))}
-      {!list.length && (left.length || readOnly ? null : <p className="jc-hint">{j.screens.length ? 'Nothing is missing.' : 'Add a few screens first.'}</p>)}
-      {!readOnly && !mine?.current && (
+      {!list.length && !unread && (left.length || readOnly ? null : <p className="jc-hint">{j.screens.length ? 'Nothing is missing.' : 'Add a few screens first.'}</p>)}
+      {left.length > 0 && <p className={list.length ? 'jc-hint' : 'jc-warn'}>{left.join(' and ')}.</p>}
+      {!readOnly && !mine?.current && !mine?.unsure && (
         <>
-          {left.length > 0 && <p className={list.length ? 'jc-hint' : 'jc-warn'}>{left.join(' and ')}.</p>}
           {!user && <YourName onName={onName} />}
-          <div><Button kind="play" disabled={busy || !user || !j.screens.length} onClick={() => { setBusy(true); onApprove().catch(() => {}).finally(() => setBusy(false)); }}>{mine ? 'Approve again' : 'Approve this journey'}</Button></div>
+          <div><Button kind="play" disabled={busy || !user || !j.screens.length || !!unread} onClick={() => { setBusy(true); onApprove().catch(() => {}).finally(() => setBusy(false)); }}>{mine ? 'Approve again' : 'Approve this journey'}</Button></div>
         </>
       )}
       {readOnly && !list.length && <p className="jc-hint">Not approved yet.</p>}

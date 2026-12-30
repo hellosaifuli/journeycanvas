@@ -6,7 +6,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { applyPatch, isSlug, parseJourney, printJourney, readJourney, slugify } from './journey';
+import { EVERY, applyPatch, isSlug, parseJourney, printJourney, readJourney, slugify } from './journey';
 import type { Journey, Patch, Prints, Size, Stories } from './journey';
 import { AGENT_NOTES, AGENT_SEEN, SERVER_NOTE } from './protocol';
 import type { AgentNote } from './protocol';
@@ -201,7 +201,7 @@ const CODE_IMPORT = /(?:\bfrom|\bimport|\b(?:import|require(?:\.resolve)?|new\s+
 /** @import './x.css', @use './x', url(./x.png) and composes: a from './x.css'. */
 const STYLE_IMPORT = /(?:@(?:import|use|forward|reference)\s+(?:url\(\s*)?|\burl\(\s*|\bfrom\s+)(?:"([^"\n]+)"|'([^'\n]+)'|([^'"()\s;]+))/g;
 
-/** Some stories import this file and others don't, but it's behind all of them. Left out everywhere, so that a new addon in it doesn't end every approval. */
+/** Some stories import this file and others don't, but it's behind all of them. So it has a print of its own. */
 const PREVIEW = /[\\/]\.storybook[\\/]preview\.[cm]?[jt]sx?$/;
 
 interface Source { stamp: string; hash: string; imports: string[] }
@@ -340,10 +340,9 @@ function tracer(projectRoot: string) {
   };
 
   /** The story file and everything behind it, in the order in which the code names it. */
-  return (importPath: string): { print: string; files: string[] } => {
-    const first = inProject(resolve(root, importPath));
+  return (...paths: string[]): { print: string; files: string[] } => {
     const files = new Set<string>();
-    for (const stack = first ? [first] : []; stack.length; ) {
+    for (const stack = paths.flatMap((path) => inProject(resolve(root, path)) ?? []).reverse(); stack.length; ) {
       const file = stack.pop()!;
       if (files.has(file)) continue;
       files.add(file);
@@ -355,11 +354,15 @@ function tracer(projectRoot: string) {
   };
 }
 
-/** The prints of these stories, and every file that went into them. */
-export function trace(projectRoot: string, stories: Stories): { prints: Prints; files: string[] } {
+/** What Storybook puts around every story, in its config folder. */
+const AROUND = [...['ts', 'tsx', 'js', 'jsx', 'mts', 'mjs', 'cts', 'cjs'].map((e) => `preview.${e}`), 'preview-head.html', 'preview-body.html'];
+
+/** The prints of these stories and of what is around them all, and every file that went into them. */
+export function trace(projectRoot: string, stories: Stories, configDir?: string): { prints: Prints; files: string[] } {
   const follow = tracer(projectRoot);
   const done = new Map<string, ReturnType<typeof follow>>();
-  const prints: Prints = {}, files = new Set<string>();
+  const every = configDir ? follow(...AROUND.map((name) => resolve(configDir, name))) : { print: '', files: [] };
+  const prints: Prints = every.print ? { [EVERY]: every.print } : {}, files = new Set<string>(every.files);
   for (const { id, importPath } of Object.values(stories)) {
     if (!importPath) continue;
     let one = done.get(importPath);
@@ -372,7 +375,7 @@ export function trace(projectRoot: string, stories: Stories): { prints: Prints; 
   return { prints, files: [...files] };
 }
 
-export const fingerprints = (projectRoot: string, stories: Stories): Prints => trace(projectRoot, stories).prints;
+export const fingerprints = (projectRoot: string, stories: Stories, configDir?: string): Prints => trace(projectRoot, stories, configDir).prints;
 
 /** A short hash over a story file and everything it imports from the project. Empty when the file isn't there. */
 export const fingerprint = (projectRoot: string, importPath: string): string => tracer(projectRoot)(importPath).print;

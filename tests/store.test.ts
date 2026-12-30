@@ -5,8 +5,8 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'tsup';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { emptyJourney, makeApproval, printJourney } from '../src/journey';
-import type { Screen } from '../src/journey';
+import { EVERY, emptyJourney, makeApproval, printJourney } from '../src/journey';
+import type { Screen, Stories } from '../src/journey';
 import { AGENT_NOTES, AGENT_SEEN, SERVER_NOTE } from '../src/protocol';
 import {
   changeJourney, cleanAddress, createJourney, ensureProject, fingerprint, fingerprints, journeysDir, listJourneys, loadJourney, patchJourney, readAgentNotes, readOnline, readProject, readServerNote, removeJourney, removeServerNote,
@@ -169,6 +169,24 @@ describe('several programs at once', () => {
     await Promise.all(Array.from({ length: 6 }, () => run('for (let i = 0; i < 5; i++) store.createJourney(dir, "Same", "phone");')));
     expect(Object.keys(listJourneys(dir).journeys)).toHaveLength(30);
   }, 60_000);
+});
+
+describe('fingerprints of what is around every story', () => {
+  const story: Stories = { a: { id: 'a', title: 'A', name: 'A', importPath: './src/A.stories.tsx' } };
+  const print = () => fingerprints(project, story, join(project, '.storybook'));
+  beforeEach(() => { put('src/A.stories.tsx', 'import "../.storybook/preview";'); });
+  it('has none without a preview file', () => expect(Object.keys(print())).toEqual(['a']));
+  it('follows the preview file and the HTML beside it, apart from the stories', () => {
+    put('.storybook/preview.tsx', 'import "../src/theme";'); put('src/theme.ts', 'red');
+    const before = print();
+    expect(before[EVERY]).toMatch(/^[0-9a-f]{12}$/);
+    put('src/theme.ts', 'green!');
+    const theme = print();
+    put('.storybook/preview-head.html', '<link>');
+    const head = print();
+    expect(new Set([before, theme, head].map((p) => p[EVERY])).size).toBe(3);
+    expect(new Set([before, theme, head].map((p) => p.a)).size).toBe(1);
+  });
 });
 
 describe('fingerprints', () => {

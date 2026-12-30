@@ -13,7 +13,7 @@ A Storybook addon that connects your coded screens into user journeys. See the w
 | **Play** | Walk through the journey. Pressing the real button on a screen moves you on. |
 | **What's missing** | Screens nobody built, screens that aren't connected, and loading, empty and error states that were left out. |
 | **Comments** | Pin a comment to a spot on a screen, reply, and mark it done. |
-| **Approval** | It covers the code as it is now. When the code behind a screen changes, the approval is out of date and names the screen. |
+| **Approval** | It covers the code as it is now. When the code or the size of a screen changes, the approval is out of date and names the screen. |
 | **Together** | See the named pointers of teammates who have the same Storybook open. |
 | **Share** | Copy a link that opens the journey in your online Storybook, to look at and play. |
 | **AI agents** | Claude Code, Codex, VS Code Copilot and others, several at once. They draft journeys, find gaps and work through comments. They get no tool for approving. |
@@ -92,7 +92,7 @@ Open the ⋯ menu beside the journey's name, choose **AI agents**, and copy the 
 ## Good to know
 
 - **Approvals are a record, not a lock.** An approval is a line in a file, signed with the person's git name, or with the name that a teammate on your network typed in. Anyone who can edit your repo can edit that file, and so can an agent that writes files directly. Review changes to journey files in the pull request, as you do with code.
-- **What makes an approval out of date.** The addon follows the imports from the story file: relative paths, aliases in `tsconfig.json`, and `imports` in `package.json`. It leaves out `.storybook/preview`, with the styles and wrappers for all stories. It doesn't see aliases that are only in the Vite config, `import.meta.glob`, or code in `node_modules` and other packages of a monorepo. Every story in one file shares one check, so changing the file marks them all.
+- **What makes an approval out of date.** The addon follows the imports from the story file: relative paths, aliases in `tsconfig.json`, and `imports` in `package.json`. `.storybook/preview` and what it imports are checked apart from the screens, as "Styles for all screens". The size of the screens counts too. It doesn't see aliases that are only in the Vite config, `import.meta.glob`, or code in `node_modules` and other packages of a monorepo. Every story in one file shares one check, so changing the file marks them all.
 - **Cards are live.** A journey with 40 screens loads 40 small Storybook frames. They load four at a time, and only when you scroll near them.
 - **Whole screens work best.** If your Storybook has only small parts such as buttons and inputs, write a story for each page first, or plan the pages on the canvas.
 

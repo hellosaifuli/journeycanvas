@@ -1,6 +1,6 @@
 {
   "name": "storybook-addon-journey-canvas",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Connect your Storybook screens into user journeys, see which screens are missing, then comment and approve.",
   "author": {
     "name": "Saiful",
@@ -56,6 +56,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "node tests/e2e.mjs",
+    "test:screens": "node tests/e2e-screens.mjs",
     "example": "npm --prefix example run storybook",
     "prepack": "npm run build"
   },
