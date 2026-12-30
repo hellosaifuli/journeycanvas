@@ -8,7 +8,7 @@ const TOP = 'nav, [role=navigation], [role=banner], [role=menubar], [role=menu],
 const STORYBOOK = '.sb-wrapper, .sb-errordisplay, [id^="sb-"], [id^="storybook-"]:not(#storybook-root), vite-error-overlay';
 const LONG = 40, MOST = 300;
 
-export const cleanText = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
+const cleanText = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
 /** Names are the same when only the spaces or the capitals differ. */
 const plain = (t: string) => t.replace(/\s+/g, '').toLowerCase();
 const says = (t: string) => (t.match(/[\p{L}\p{N}]/gu)?.length ?? 0) > 1;

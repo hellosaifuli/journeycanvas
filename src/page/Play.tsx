@@ -53,6 +53,7 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
   if (step.now !== screen?.id) {
     const seen = drawn?.id === step.now || !j.screens.find((s) => s.id === step.now)?.story ? step.now : step.was;
     setStep({ now: screen?.id, was: seen === screen?.id ? undefined : seen });
+    setDrawn(seen === screen?.id && seen ? { id: seen } : undefined);
     setSaid(undefined);
     setChoice(undefined);
   }
@@ -96,6 +97,7 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
     onPress: (links, says, el) => {
       if (new Set(links.map((l) => l.to)).size === 1) return go(links[0].to);
       const f = frame.current!.getBoundingClientRect(), r = root.current!.getBoundingClientRect(), b = el.getBoundingClientRect();
+      setSaid(undefined);
       setChoice({ says, links, x: f.left - r.left + b.left * scale, y: f.top - r.top + b.bottom * scale + 6 });
     },
     onNothing: (says) => setSaid({ text: `${says || 'This'} isn’t connected`, n: (said?.n ?? 0) + 1 }),

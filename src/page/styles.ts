@@ -356,7 +356,7 @@ main:has(>.jc){flex:1;min-height:0}
 .jc-play-top{display:grid;grid-template-columns:1fr minmax(0,auto) 1fr;align-items:center;gap:4px;padding:8px 10px 0}
 .jc-play-top>:first-child{justify-self:start}
 .jc-play-top>:last-child{display:flex;justify-self:end}
-.jc-trail{position:relative;display:flex;justify-content:flex-end;max-width:100%;min-width:0;list-style:none;overflow:hidden;color:var(--soft);white-space:nowrap}
+.jc-trail{position:relative;display:flex;justify-content:flex-end;max-width:100%;min-width:0;padding:3px!important;list-style:none;overflow:hidden;color:var(--soft);white-space:nowrap}
 .jc-trail li{flex:none}
 .jc-trail [data-cut]{visibility:hidden}
 .jc-trail button{padding:0;border:0;border-radius:3px;background:none;color:inherit}
