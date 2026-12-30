@@ -5,6 +5,8 @@ export const styles = /* css */ `
 .jc:focus{outline:0}
 /* Storybook gives a page the last cell of its grid, and with the sidebar hidden that cell has no width. */
 main:first-child:has(>.jc){grid-area:1/1/-1/-1}
+/* Under 600 px it's a column instead, and Storybook 10 gives a page no height in it. */
+main:has(>.jc){flex:1;min-height:0}
 .jc[data-dark]{--ok:#6fd598;--warn:#ffc862}
 .jc *,.jc *::before{box-sizing:border-box}
 .jc :is(h1,h2,h3,p,ul,ol,fieldset){margin:0;padding:0;border:0}
@@ -322,6 +324,9 @@ main:first-child:has(>.jc){grid-area:1/1/-1/-1}
 .jc-ask span{flex:1}
 .jc-ask svg{flex:none;color:var(--soft)}
 
+/* An iPhone zooms in on a box with smaller letters, and then the page is wider than the phone. */
+@media (hover:none) and (max-width:599px){.jc :is(input,textarea,select){font-size:16px!important}}
+
 /* Empty pages */
 .jc-blank,.jc-start{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
 .jc-blank{position:absolute;inset:0;justify-content:center;padding:24px;background:var(--app);overflow:auto}
@@ -368,6 +373,8 @@ main:first-child:has(>.jc){grid-area:1/1/-1/-1}
 .jc-exit:hover small{color:inherit}
 .jc-exits[data-nudge=a] .jc-exit{animation:jc-nudge-a .4s}
 .jc-exits[data-nudge=b] .jc-exit{animation:jc-nudge-b .4s}
+/* On a phone many ways on would leave no room for the screen. Half a row that shows says that there are more. */
+@container (max-width:520px){.jc-exits{align-content:start;max-height:122px;padding-top:6px;margin-top:-6px;overflow-y:auto}}
 @keyframes jc-nudge-a{40%{translate:0 -6px}}
 @keyframes jc-nudge-b{40%{translate:0 -6px}}
 

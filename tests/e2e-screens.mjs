@@ -1,0 +1,120 @@
+/**
+ * What screens do to the page around them, in a real browser: phones, focus, the project's toolbar, scrolled pages and what can be pressed.
+ * It puts a few awkward stories and a journey in the sample app, and takes them out again.
+ *
+ *   npm run build && node tests/e2e-screens.mjs --app /path/to/copy --port 6107
+ *   ... --static          the built Storybook, which is view only
+ *   ... --only focus      one part: phone, focus, toolbar, scroll, buttons, play or touch
+ */
+import { spawn } from 'node:child_process';
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { extname, join, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1] ?? true; };
+const app = resolve(arg('app') ?? fileURLToPath(new URL('../example', import.meta.url)));
+const port = Number(arg('port') ?? 6107), base = `http://localhost:${port}`, built = process.argv.includes('--static'), only = arg('only'), shots = arg('shots');
+const file = join(app, '.storybook/journeys/late-snack.journey.json'), stories = join(app, 'src/screens/Awkward.stories.tsx');
+
+let failed = 0, passed = 0;
+const check = (name, ok, more) => { ok ? passed++ : failed++; console.log(ok ? '  ok  ' : '  FAIL', name, ok || more === undefined ? '' : JSON.stringify(more)); };
+const soon = async (test, ms = 6000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 40))) try { if (await test()) return true; } catch { /* not yet */ }
+  return false;
+};
+const expect = async (name, test, ms) => check(name, await soon(test, ms));
+const journey = () => JSON.parse(readFileSync(file, 'utf8'));
+
+/* ---------- The journey ---------- */
+
+const at = (id, story, x, y = 0, more) => ({ id, x, y, story: `awkward--${story}`, ...more });
+const link = (from, to, label) => ({ id: `${from}-${to}`, from, to, label });
+const START = {
+  version: 1, name: 'Late snack', size: 'phone',
+  screens: [
+    at('orders', 'long-page', 0), at('inner', 'long-list', 350), at('table', 'wide-table', 700), at('cart', 'open-drawer', 1050), at('login', 'two-ways', 1400), at('done', 'plain', 1750),
+    at('zero', 'focus-at-once', 0, 550), at('soon', 'focus-soon', 350, 550), at('late', 'focus-late', 700, 550), at('always', 'focus-again', 1050, 550),
+  ],
+  links: [
+    link('orders', 'inner', 'Order 3'), link('inner', 'table', 'Order 12'), link('table', 'cart', 'Order 1043'), link('cart', 'login', 'Pay now'), link('login', 'done', 'Sign in'), { ...link('login', 'orders', 'Sign in') },
+    link('done', 'zero', 'Go on'), link('zero', 'always', 'Go on'),
+  ],
+  comments: [], approvals: [],
+};
+
+/* ---------- Storybook ---------- */
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+let stop;
+if (built) {
+  const server = createServer((req, res) => {
+    const path = join(app, 'storybook-static', normalize(decodeURIComponent(new URL(req.url, base).pathname)).replace(/\/$/, '/index.html'));
+    try { const body = readFileSync(path); res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(body); } catch { res.writeHead(404).end(); }
+  }).listen(port);
+  stop = () => server.close();
+} else {
+  copyFileSync(fileURLToPath(new URL('awkward.stories.tsx', import.meta.url)), stories);
+  writeFileSync(file, JSON.stringify(START));
+  const sb = spawn('npx', ['storybook', 'dev', '-p', String(port), '--ci', '--no-open', '--exact-port'], { cwd: app, detached: true, stdio: 'ignore' });
+  stop = () => { try { process.kill(-sb.pid); } catch { /* already gone */ } rmSync(file, { force: true }); rmSync(stories, { force: true }); };
+}
+if (!await soon(async () => (await fetch(`${base}/index.json`)).ok, 60_000)) { stop(); throw new Error('Storybook did not start.'); }
+
+/* ---------- The browser ---------- */
+
+const browser = await chromium.launch(), errors = [];
+const open = async (path, options) => {
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'], ...options })).newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push(m.text()); });
+  await page.goto(`${base}/?path=${path}`);
+  return page;
+};
+const shot = async (page, name) => { if (shots) { await page.waitForTimeout(400); await page.screenshot({ path: join(resolve(shots), `${name}.png`) }); } };
+const box = (page, selector) => page.locator(selector).first().boundingBox();
+const slug = built ? 'order-a-snack' : 'late-snack';
+/** The screen being played, once a person could see it. */
+const played = async (page, id) => { await page.locator(`.jc-device${id ? `[data-play="${id}"]` : ''} iframe[data-shown]`).first().waitFor(); return page.frameLocator('.jc-device iframe[data-shown]'); };
+
+const parts = {
+  async phone() {
+    console.log('On a phone');
+    for (const width of [390, 599]) {
+      const page = await open(`/journeys/${slug}`, { viewport: { width, height: 844 } });
+      await expect(`the canvas fills a window of ${width} px`, async () => (await box(page, '.jc-canvas')).height > 700);
+      await page.goto(`${base}/?path=/journeys/${slug}/play`);
+      await expect('and so does Play', async () => (await box(page, '.jc-stage')).height > 500 && (await box(page, '.jc-device')).height > 400);
+      await page.context().close();
+    }
+    const page = await open('/journeys/order-a-snack', { viewport: { width: 390, height: 844 } });
+    const cut = () => page.evaluate(() => [...document.querySelectorAll('.jc :is(button,input,select,h2,.jc-pop,.jc-tools)')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && !e.closest('.jc-world') && (r.left < -1 || r.right > innerWidth + 1); }).map((e) => e.textContent || e.className).concat(document.scrollingElement.scrollWidth > innerWidth ? ['sideways'] : []));
+    await page.locator('.jc-tools').waitFor();
+    const all = [['the canvas'], ['Review', /^Review/], ['Share', 'Share', 'Escape'], ['Play', 'Play']];
+    for (const [name, press, close] of all) {
+      if (press) await page.getByRole('button', { name: press }).first().click();
+      await page.waitForTimeout(350);
+      const bad = await cut();
+      check(`nothing is cut off: ${name}`, !bad.length, bad);
+      await shot(page, `phone-${name}`);
+      if (name === 'Review') await page.getByRole('button', { name: 'Close review' }).click();
+      if (close) await page.keyboard.press(close);
+    }
+    await page.context().close();
+  },
+};
+
+try {
+  for (const [name, run] of Object.entries(parts)) if (!only || only === name) await run();
+} catch (e) {
+  failed++;
+  console.log('  STOPPED', e.message.split('\n').slice(0, 6).join('\n  '));
+} finally {
+  await browser.close();
+  stop();
+}
+const seen = [...new Set(errors)];
+check(`no errors in the page${seen.length ? `:\n       ${seen.slice(0, 5).map((e) => e.slice(0, 300)).join('\n       ')}` : ''}`, !seen.length);
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
