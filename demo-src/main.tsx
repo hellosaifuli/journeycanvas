@@ -52,10 +52,10 @@ function mount(host: HTMLElement, start: () => Start) {
   return {
     journey, patch, pointer, agents,
     path: () => read().path,
-    /** The journey that shows. As in Page.tsx: the one in the address, or else the first by name. */
+    /** The journey that shows. As in Page.tsx: the one in the address, or the first by name when it has none. */
     open: () => {
       const { path } = read(), all = everything(), asked = path.split('/')[2];
-      if (path.startsWith(PAGE_URL)) return all[asked] ? asked : Object.keys(all).sort((a, b) => all[a].name.localeCompare(all[b].name))[0];
+      if (path.startsWith(PAGE_URL)) return asked ? (all[asked] ? asked : undefined) : Object.keys(all).sort((a, b) => all[a].name.localeCompare(all[b].name))[0];
     },
     freePlace,
     navigate: api.navigate,
