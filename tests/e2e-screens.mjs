@@ -67,6 +67,7 @@ if (!await soon(async () => (await fetch(`${base}/index.json`)).ok, 60_000)) { s
 const browser = await chromium.launch(), errors = [];
 const open = async (path, options) => {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'], ...options })).newPage();
+  page.setDefaultTimeout(12000);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push(m.text()); });
   await page.goto(`${base}/?path=${path}`);
@@ -111,7 +112,7 @@ const parts = {
     let page = await open('/journeys/late-snack');
     await page.locator('.jc-canvas').waitFor();
     for (let i = 0; i < 50; i++) { await page.keyboard.press('='); await page.waitForTimeout(60); }
-    check('the keys stay on the canvas while the cards load', await page.locator('.jc-tools output').innerText() === '200%');
+    check('the keys stay on the canvas while the cards load', await page.locator('.jc-zoom').innerText().then((t) => t.includes('200%')));
     await page.keyboard.press('0');
     await page.keyboard.press('c');
     await expect('also at the end', () => page.locator('.jc-tip').count());
@@ -173,7 +174,7 @@ const parts = {
     await page.frameLocator('#storybook-preview-iframe').locator('#storybook-root *').first().waitFor();
     await page.getByRole('button', { name: 'Journeys' }).click();
     await expect('without a choice nothing is added to the address', async () => await paint(card(page)) !== dark && !page.url().includes('globals'));
-    await page.getByRole('button', { name: 'Back to your stories' }).click();
+    await page.getByRole('button', { name: 'Stories', exact: true }).click();
     await page.getByRole('button', { name: 'Preview background' }).click();
     await page.getByRole('option', { name: 'dark' }).click();
     await soon(() => page.url().includes(chosen));
@@ -197,7 +198,7 @@ const parts = {
     await page.goBack();
     await expect('and the way back does too', async () => await paint(await played(page)) === dark);
     await page.getByRole('button', { name: /^Stop/ }).click();
-    await page.getByRole('button', { name: 'Back to your stories' }).click();
+    await page.getByRole('button', { name: 'Stories', exact: true }).click();
     await expect('it is still chosen in Storybook afterwards', async () => page.url().includes(chosen) && await paint(page.frameLocator('#storybook-preview-iframe')) === dark);
     await page.context().close();
   },

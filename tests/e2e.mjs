@@ -60,6 +60,7 @@ if (!await up()) { stop(); throw new Error('Storybook did not start.'); }
 const browser = await chromium.launch(), errors = [];
 const open = async (options) => {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'], ...options })).newPage();
+  page.setDefaultTimeout(12000);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon|404/.test(m.text())) errors.push(m.text()); });
   return page;
@@ -369,8 +370,8 @@ const live = async () => {
   await page.locator('.jc-item').getByRole('button', { name: /^Show / }).first().click();
   await expect('a panel over the canvas makes room for the screen it shows', async () => !await page.locator('.jc-panel').count() && await page.locator('.jc-card[data-on]').count() === 1);
   await page.setViewportSize({ width: 640, height: 300 });
-  await page.locator('[data-screen=home] .jc-face').click({ button: 'right' });
-  await expect('a menu stays inside a low window', async () => { const [menu, all] = [await page.locator('.jc-menu').boundingBox(), await page.locator('.jc-body').boundingBox()]; return menu.y >= all.y && menu.y + menu.height <= all.y + all.height; });
+  await page.locator('.jc-card[data-on] .jc-face').click({ button: 'right', position: { x: 8, y: 8 } });
+  await expect('a menu stays inside a low window', async () => { const [menu, all] = [await page.locator('.jc-press').boundingBox(), await page.locator('.jc-body').boundingBox()]; return menu.y >= all.y && menu.y + menu.height <= all.y + all.height; });
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(500);
@@ -551,12 +552,12 @@ const live = async () => {
   console.log('Making and deleting a journey');
   await page.locator('.jc-switch').click();
   await press('New journey');
-  await page.getByRole('textbox', { name: 'Journey name' }).fill('Return an order');
+  await page.locator('.jc-new').getByRole('textbox', { name: 'Journey name' }).fill('Return an order');
   await page.locator('.jc-sizes span', { hasText: 'Phone' }).click();
   await page.locator('.jc-sizes legend').click();
   await page.waitForTimeout(150);
   check('pick the size with the mouse', await page.locator('.jc-sizes :checked[value=phone]').count() === 1);
-  await page.getByRole('textbox', { name: 'Journey name' }).press('Enter');
+  await page.locator('.jc-new').getByRole('textbox', { name: 'Journey name' }).press('Enter');
   await expect('make a journey', () => journey('return-an-order').name === 'Return an order' && page.url().includes('/return-an-order'));
   await shot('8-new');
   await page.keyboard.press('Escape');
@@ -599,6 +600,7 @@ const keeping = async () => {
   }));
   const go = async (path = mine) => { await page.goto(`${base}/?path=/journeys/${path}`); await page.locator('.jc-canvas, .jc-blank h1').first().waitFor(); };
   const toast = (text) => page.locator('.jc-toast', { hasText: text }).count();
+  const menuUndo = async () => { await press('More for this journey'); await page.locator('.jc-menu').getByRole('button', { name: /^Undo/ }).click(); await page.keyboard.press('Escape'); };
   start();
   await go();
 
@@ -620,7 +622,7 @@ const keeping = async () => {
 
   console.log('Undo with somebody else around');
   await page.locator('[data-screen=plan]').focus();
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Shift+ArrowRight');
   await expect('move a screen', () => at('plan').x === 360);
   write((j) => { j.screens[1].note = 'Offer something close to it'; j.screens[1].size = 'tablet'; });
   await expect('a teammate writes on the same screen', () => page.locator('[data-screen=plan] textarea').inputValue().then((v) => v.startsWith('Offer')));
@@ -633,7 +635,7 @@ const keeping = async () => {
   const added = journey(mine).screens[2].id;
   write((j) => { j.comments = [{ id: 'theirs', screen: added, x: 0.5, y: 0.5, text: 'Keep this one', by: 'Teammate', at: new Date().toISOString() }]; });
   await expect('a teammate comments on it', () => page.locator(`[data-screen="${added}"] .jc-pin`).count());
-  await press('Undo');
+  await menuUndo();
   await expect('undo says that it stays', () => toast('“New screen” stays'));
   await page.waitForTimeout(200);
   check('and it does, with the comment', journey(mine).screens.length === 3 && journey(mine).comments.length === 1);
@@ -642,14 +644,14 @@ const keeping = async () => {
   await page.keyboard.press('0');
   await page.waitForTimeout(400);
   await page.locator('[data-screen=cart] .jc-name').click();
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Shift+ArrowDown');
   await expect('move another screen', () => at('cart').y === 10);
-  await page.locator('.jc-bar').getByRole('button', { name: 'Open story' }).click();
+  await press('Close add screens');
+  await page.locator('.jc-inspect').getByRole('button', { name: 'Open story' }).click();
   await expect('look at its story', () => page.url().includes('/story/screens-cart--default'));
   await press('Journeys');
-  await expect('undo is still there after that', () => button('Undo').getAttribute('aria-disabled').then((off) => off === 'false'));
-  await press('Undo');
-  await expect('and works', () => at('cart').y === 0);
+  await menuUndo();
+  await expect('undo still works after that', () => at('cart').y === 0);
 
   console.log('Storybook stops');
   const calm = errors.length, asks = [], ask = (d) => { asks.push(d.type()); void d.dismiss(); }, warning = page.locator('.jc-unsaved b');
@@ -661,13 +663,13 @@ const keeping = async () => {
   await page.waitForTimeout(500);
   check('nothing is said while there is nothing to save', !await warning.count());
   await page.locator('[data-screen=plan]').focus();
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Shift+ArrowDown');
   await page.locator('[data-screen=cart]').focus();
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Shift+ArrowUp');
   await expect('a change made now shows, with a short warning', async () => await warning.innerText() === 'Not saved yet' && await page.locator('.jc-unsaved small').innerText() === 'Storybook has stopped');
   check('and isn’t in the file', at('plan').y === 0);
   await shot('11-not-saved');
-  await page.locator('.jc-bar').getByRole('button', { name: 'Open story' }).click();
+  await page.locator('.jc-inspect').getByRole('button', { name: 'Open story' }).click();
   await press('Journeys');
   await expect('it is still there after looking at a story', async () => await warning.count() === 1 && (await middle('[data-screen=plan] .jc-name')).y > (await middle('[data-screen=cart] .jc-name')).y + 5);
   await page.close({ runBeforeUnload: true });
@@ -719,12 +721,11 @@ const keeping = async () => {
   await shot('13-styles-changed');
   writeFileSync(everywhere, baseCode);
   await expect('until they are as before', current);
-  await press('More for this journey');
-  await page.getByLabel('Screen size').selectOption('desktop');
+  const sizeTo = async (size) => { await press('Close review'); await page.getByLabel('Screen size').selectOption(size); await review('Approval'); };
+  await sizeTo('desktop');
   await expect('the size of the journey', async () => await changes.innerText() === 'Screen size');
-  await page.getByLabel('Screen size').selectOption('phone');
+  await sizeTo('phone');
   await expect('until that is as before too', current);
-  await page.keyboard.press('Escape');
   write((j) => { j.screens[0].size = 'tablet'; });
   await expect('the size of one screen, by its name', async () => await changes.innerText() === 'Cart');
   write((j) => { const { by, at, screens, links } = j.approvals[0]; j.approvals = [{ by, at, screens, links }]; });
@@ -759,7 +760,7 @@ const keeping = async () => {
   await go();
   writeFileSync(states, `${statesCode}\nexport const ErrorDesktop = meta.story();\nexport const ErrorMobile = meta.story();\n`);
   await review(/^Missing/);
-  const row = page.locator('.jc-item', { hasText: 'Cart, error' });
+  const row = page.locator('.jc-item').filter({ has: button('Add Cart, error') });
   await expect('a phone journey is offered the story for phones, and says which', () => row.getAttribute('title').then((t) => t === 'Adds the story “Error Mobile”, from Screens/Cart'), 15_000);
   await row.getByRole('button', { name: /^Add/ }).click();
   await expect('and gets it', () => journey(mine).screens.some((s) => s.story === 'screens-cart--error-mobile'));
@@ -833,7 +834,7 @@ const keeping = async () => {
   await shot('16-comments');
   await review('Approval');
   await press('Approve this journey');
-  await expect('the approval has its date in sight, and what is still missing', async () => await page.locator('.jc-approval .jc-when').innerText() === 'just now' && /things are missing and 2 comments are open/.test(await page.locator('.jc-panel').innerText()));
+  await expect('the approval has its date in sight, and what is still missing', async () => await page.locator('.jc-approval .jc-when').innerText() === 'just now' && /1 thing is missing and 2 comments are open/.test(await page.locator('.jc-panel').innerText()));
   await shot('17-approved');
   await page.locator('[data-screen=cart] .jc-name').click();
   await page.keyboard.press('Delete');

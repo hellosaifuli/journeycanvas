@@ -47,6 +47,8 @@ export function Page() {
   useEffect(() => { if (!asked) deleting.current = undefined; }, [asked]);
   const playing = mode === 'play' && !!journey?.screens.length;
   const go = useCallback((to: string, rest = '', replace = false) => api.navigate(along(api, `${PAGE_URL}${encodeURIComponent(to)}${rest}`), { replace }), []);
+  // The address always says which journey it is, so that a copied one leads there too.
+  useEffect(() => { if (!asked && journey) go(slug!, '', true); }, [asked, slug, !journey]);
 
   const [panel, setPanel] = useState<PanelName | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
@@ -91,7 +93,7 @@ export function Page() {
     if (!was || document.activeElement !== document.body || usable(was.el)) return;
     // Somebody else can resolve the comment you are answering. What you go on typing then isn't meant as shortcuts.
     if (typing({ target: was.el }) && pressed.current.length === 1) keyboard.lost = Date.now();
-    const to = was.part === '.jc-panel' ? [was.part] : was.part === '.jc-play' && !playing ? ['.jc-btn-play'] : ['.jc-play', '.jc-canvas', '.jc-panel'];
+    const to = was.part === '.jc-panel' ? [was.part, '.jc-canvas'] : was.part === '.jc-play' && !playing ? ['.jc-btn-play'] : ['.jc-play', '.jc-canvas', '.jc-panel'];
     to.map((part) => page.current?.querySelector<HTMLElement>(part)).find(Boolean)?.focus({ preventScroll: true });
   });
 

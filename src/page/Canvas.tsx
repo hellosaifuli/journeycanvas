@@ -159,12 +159,11 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   useEffect(() => { if (!had.current && j.screens.length > 1) fit(); had.current = j.screens.length; }, [j.screens.length]);
   // Keep what's in the middle in the middle when a side panel opens.
   useEffect(() => {
-    let last = root.current!.clientWidth;
+    let last = { width: root.current!.clientWidth, height: root.current!.clientHeight };
     const watch = new ResizeObserver(([e]) => {
-      const now = e.contentRect.width;
-      const by = (now - last) / 2;
-      if (last && by) { if (fitted.current === live.current.view) fit(); else setView((v) => ({ ...v, x: v.x + by })); }
-      last = now;
+      const { width, height } = e.contentRect, x = (width - last.width) / 2, y = (height - last.height) / 2;
+      if (last.width && last.height && (x || y)) { if (fitted.current === live.current.view) fit(); else setView((v) => ({ ...v, x: v.x + x, y: v.y + y })); }
+      last = { width, height };
     });
     watch.observe(root.current!);
     return () => watch.disconnect();

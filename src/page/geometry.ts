@@ -19,7 +19,7 @@ export const touching = (a: Box, b: Box, pad = 0) => a.x < b.x + b.width + pad &
 
 /** The screens the way you read the canvas: along the lines from left to right, or row by row while there are no lines. */
 export const leftToRight = (j: Journey) => {
-  if (!j.links.length) return [...j.screens].sort((a, b) => Math.round((a.y - b.y) / 200) || a.x - b.x);
+  if (!j.links.length) return [...j.screens].sort((a, b) => Math.round(a.y / 200) - Math.round(b.y / 200) || a.x - b.x);
   const step = SIZES[j.size].card.width / 2;
   return [...j.screens].sort((a, b) => Math.round(a.x / step) - Math.round(b.x / step) || a.y - b.y);
 };

@@ -49,7 +49,7 @@ export function NewJourney({ stories, onCreate }: { stories?: Stories; onCreate:
   const [name, setName] = useState(''), [chosen, setSize] = useState<Size>(), [busy, setBusy] = useState(false), [find, setFind] = useState('');
   const [turned, setTurned] = useState<Record<string, boolean>>({});
   // Most Storybooks say it themselves, with stories that are called "Mobile" or "Phone".
-  const size = chosen ?? useMemo(() => usualSize(stories ?? {}), [stories]);
+  const usual = useMemo(() => usualSize(stories ?? {}), [stories]), size = chosen ?? usual;
   const found = useMemo(() => (stories ? likelyScreens(stories, size) : []), [stories, size]);
   const on = (id: string) => turned[id] ?? found.length <= FEW, picked = found.filter((s) => on(s.id));
   const label = (s: (typeof found)[number]) => s.title.split('/').pop()!.trim();

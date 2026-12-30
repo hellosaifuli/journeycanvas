@@ -207,7 +207,7 @@ a.jc-row{color:inherit;text-decoration:none}
 .jc-keys :is(dt,dd){margin:0}
 .jc-keys kbd{padding:0}
 @container (max-width:640px){.jc-pop.jc-keys{grid-template-columns:minmax(0,1fr);width:300px}}
-@container (max-width:500px){.jc-tools .jc-btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-tools .jc-tool-add{width:32px;padding:0}.jc-tools{gap:2px}.jc-help{bottom:70px}.jc-corner{bottom:112px}}
+@container (max-width:500px){.jc-tools .jc-btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-tools .jc-tool-add{width:32px;padding:0}.jc-tools{gap:2px}.jc-help{bottom:70px}}
 .jc-select{position:relative;display:flex;align-items:center;font-weight:600}
 .jc-select select{height:30px;padding:0 24px 0 9px;border:0;border-radius:6px;background:none;appearance:none;font-weight:600}
 .jc-select select:hover{background:var(--tint)}
@@ -490,6 +490,7 @@ a.jc-row{color:inherit;text-decoration:none}
 
 /* Get started */
 .jc-corner{position:absolute;right:14px;bottom:62px;z-index:1}
+@container (max-width:500px){.jc-corner{right:56px;bottom:65px}}
 .jc-steps{width:252px;border-radius:12px;animation:jc-in .2s ease-out}
 .jc-inspect .jc-steps{width:auto;margin:0 8px 8px;background:color-mix(in srgb,var(--ink) 4%,var(--surface));box-shadow:none;animation:none}
 .jc-steps>header{display:flex;align-items:center;padding:6px 6px 0}
