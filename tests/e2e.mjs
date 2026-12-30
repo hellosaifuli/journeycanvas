@@ -602,6 +602,22 @@ const keeping = async () => {
   start();
   await go();
 
+  console.log('A key at the moment that the last change is saved');
+  // The page hears that a change is saved, and in the same instant somebody presses the next key.
+  await page.evaluate(() => {
+    const canvas = document.querySelector('.jc-canvas');
+    window.keysLeft = 4; window.gone = 0;
+    window.__STORYBOOK_ADDONS_CHANNEL__.on('journey-canvas/journey', () => { if (window.keysLeft-- > 0) canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); });
+    new MutationObserver((all) => { for (const m of all) for (const n of m.removedNodes) if (n.dataset?.screen) window.gone++; }).observe(canvas, { childList: true, subtree: true });
+  });
+  await page.locator('.jc-tools').getByRole('button', { name: 'Add screens' }).click();
+  await page.locator('.jc-tree').getByRole('button', { name: /^Snack/ }).first().click();
+  await expect('each key counts for the new screen', () => page.evaluate(() => window.keysLeft < 0));
+  await page.waitForTimeout(300);
+  check('it never leaves the canvas, and stays chosen', await page.evaluate(() => window.gone) === 0 && await page.locator('.jc-card[data-on]').getAttribute('data-screen') === journey(mine).screens.at(-1).id);
+  start();
+  await go();
+
   console.log('Undo with somebody else around');
   await page.locator('[data-screen=plan]').focus();
   await page.keyboard.press('ArrowRight');
