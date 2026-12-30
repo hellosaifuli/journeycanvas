@@ -140,6 +140,16 @@ const live = async () => {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(200);
   check('Enter closes the name of a line', !await page.locator('.jc-link-pop').count());
+  const onLine = await page.evaluate(() => {
+    for (const line of document.querySelectorAll('.jc-line-hit')) for (let at = 0, m = line.getScreenCTM(); at < line.getTotalLength(); at += 8) {
+      const p = line.getPointAtLength(at), x = p.x * m.a + m.e, y = p.y * m.d + m.f;
+      if (document.elementFromPoint(x, y) === line) return { x, y };
+    }
+  });
+  await page.mouse.click(onLine.x, onLine.y);
+  await page.waitForTimeout(250);
+  check('pressing the line itself opens it too', await page.locator('.jc-link-pop input:focus').count() === 1);
+  await page.keyboard.press('Escape');
   await drag(await middle('[data-port=placed]'), { x: 720, y: 760 });
   await page.locator('.jc-missing input:focus').waitFor();
   await page.keyboard.type('Rate your order');
@@ -163,6 +173,14 @@ const live = async () => {
   const row = (id) => `[data-item-id="${id}"]`;
   await drag(await middle(row('screens-orders')), { x: 640, y: 700 });
   await expect('drag a component from Storybook’s sidebar', () => journey().screens.some((s) => s.story === 'screens-orders--default') && page.url().includes('/journeys/'));
+  const held = await middle(row('screens-orders')), amount = journey().screens.length;
+  await page.mouse.move(held.x, held.y);
+  await page.mouse.down();
+  await page.waitForTimeout(900);
+  await page.mouse.move(held.x + 40, held.y + 10, { steps: 4 });
+  await page.mouse.move(760, 720, { steps: 8 });
+  await page.mouse.up();
+  await expect('drag it after holding it for a while', () => journey().screens.length === amount + 1);
   await page.locator(row('screens-cart--empty')).waitFor();
   await drag(await middle(row('screens-cart--empty')), { x: 460, y: 760 });
   await expect('drag one of its stories', () => journey().screens.some((s) => s.story === 'screens-cart--empty') && page.url().includes('/journeys/'));
@@ -216,7 +234,7 @@ const live = async () => {
   await review(/^Missing/);
   await shot('3-missing');
   const count = journey().screens.length;
-  await page.locator('.jc-item').getByRole('button', { name: 'Add', exact: true }).first().click();
+  await page.locator('.jc-item').getByRole('button', { name: /^Add / }).first().click();
   await expect('add a state that has a story', () => journey().screens.length === count + 1 && journey().links.some((l) => l.to === journey().screens.at(-1).id));
 
   await page.locator('.jc-item', { hasText: 'Not in this journey' }).first().hover();
@@ -226,11 +244,26 @@ const live = async () => {
   await page.locator('.jc-idea[data-off]').getByRole('button', { name: 'Undo' }).click();
   await expect('and change your mind', () => !journey().screens.some((s) => s.skip?.length));
 
+  console.log('With the sidebar hidden');
+  const sidebar = async () => { await page.keyboard.press('Alt+s'); await page.waitForTimeout(400); };
+  await sidebar();
+  await expect('the page fills the window', async () => (await page.locator('.jc').boundingBox()).width > 1400);
+  await sidebar();
+  await expect('and makes room when it is back', async () => (await page.locator('.jc').boundingBox()).width < 1300);
+
   console.log('In a small window');
   await page.setViewportSize({ width: 1024, height: 760 });
   await page.waitForTimeout(500);
   const [tools, space] = [await page.locator('.jc-tools').boundingBox(), await page.locator('.jc-canvas').boundingBox()];
   check('the tools fit beside a side panel', tools.x >= space.x && tools.x + tools.width <= space.x + space.width);
+  await page.setViewportSize({ width: 640, height: 760 });
+  await page.waitForTimeout(500);
+  await page.locator('.jc-item').getByRole('button', { name: /^Show / }).first().click();
+  await expect('a panel over the canvas makes room for the screen it shows', async () => !await page.locator('.jc-panel').count() && await page.locator('.jc-card[data-on]').count() === 1);
+  await page.setViewportSize({ width: 640, height: 300 });
+  await press('More for this journey');
+  await expect('a menu stays inside a low window', async () => { const [menu, all] = [await page.locator('.jc-menu').boundingBox(), await page.locator('.jc-body').boundingBox()]; return menu.y >= all.y && menu.y + menu.height <= all.y + all.height; });
+  await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(500);
 
@@ -251,6 +284,32 @@ const live = async () => {
   await page.keyboard.press('Enter');
   await expect('reply', () => mine().replies?.length === 1);
   await shot('4-comments');
+  const box = thread.getByRole('textbox', { name: 'Reply' });
+  await box.fill('Half a tho');
+  await box.press('Escape');
+  await page.waitForTimeout(100);
+  check('Escape keeps a half written reply', await box.inputValue() === 'Half a tho' && await page.locator('.jc-panel:focus').count() === 1);
+  await box.fill('');
+  await thread.getByRole('button', { name: 'Delete' }).click();
+  await expect('delete a comment', () => !mine());
+  await expect('the keys stay in the panel', () => page.locator('.jc-panel:focus').count());
+  await press('Bring it back');
+  await expect('bring it back with its replies', () => mine()?.replies?.length === 1);
+  await expect('the keys stay on the page after that too', () => page.evaluate(() => document.activeElement !== document.body));
+  await thread.getByRole('button', { name: /^Comment \d/ }).click();
+  await box.pressSequentially('sto');
+  const without = journey();
+  without.comments = without.comments.filter((c) => c.text !== 'Show the delivery fee here');
+  const whole2 = readFileSync(file('order-a-snack'), 'utf8');
+  writeFileSync(file('order-a-snack'), JSON.stringify(without));
+  await box.waitFor({ state: 'detached' });
+  const stood = await world();
+  await page.keyboard.type('p, c 1+', { delay: 40 });
+  await page.waitForTimeout(200);
+  check('what you go on typing when a comment goes away isn’t a shortcut', await world() === stood && !page.url().includes('/play') && !await page.locator('.jc-tip').count());
+  writeFileSync(file('order-a-snack'), whole2);
+  await expect('the comment is there again', () => page.locator('.jc-thread', { hasText: 'Show the delivery fee here' }).count());
+  await thread.getByRole('button', { name: /^Comment \d/ }).click();
   await thread.getByRole('button', { name: 'Resolve' }).click();
   await expect('resolve', () => !!mine().done);
   check('only the comment being read can be replied to', await page.locator('.jc-thread .jc-write').count() <= 1);
@@ -293,6 +352,7 @@ const live = async () => {
   await page.evaluate(() => navigator.clipboard.writeText(''));
   await press('Copy link');
   await expect('copy it again without changing the address', async () => (await page.evaluate(() => navigator.clipboard.readText())).startsWith('https://ui.example.com/'));
+  await expect('the client link only says it is coming', async () => /Coming soon/.test(await page.locator('.jc-share .jc-soon').innerText()) && !await page.locator('.jc-soon button, .jc-soon a, .jc-soon input').count());
   await page.waitForTimeout(5200); // A late complaint about the server would show up as an error in the page.
   await page.keyboard.press('Escape');
 
@@ -324,10 +384,50 @@ const live = async () => {
   await expect('the browser’s back button goes back', () => page.url().includes('/play/snack'));
   await page.keyboard.press('Escape');
   await expect('escape stops playing', () => !page.url().includes('/play'));
+  await expect('and leads back to the Play button', () => page.locator('.jc-btn-play:focus').count());
+
+  console.log('With only the keyboard');
+  await page.goto(`${base}/?path=/story/screens-cart--default`);
+  await page.locator('#storybook-preview-iframe').waitFor();
+  await button('Journeys').waitFor();
+  await page.mouse.move(100, 700); // over the sidebar, not over the addon
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('j');
+  await page.locator('[data-screen=cart]').waitFor();
+  await page.keyboard.press('c');
+  await expect('C works as soon as the page opens', () => page.locator('.jc-tip').count());
+  await page.keyboard.press('Escape');
+  await page.locator('[data-screen=cart]').focus();
+  await page.keyboard.press('Tab');
+  await expect('Tab goes from a screen to its tools', () => page.locator('.jc-bar button:focus', { hasText: 'Open story' }).count());
+  for (const _ of 'abc') await page.keyboard.press('Tab');
+  await expect('and on to what is on the screen', () => page.evaluate(() => !!document.activeElement.closest('[data-screen=cart]')));
+  for (const _ of 'abcd') await page.keyboard.press('Shift+Tab');
+  await expect('and the same way back', () => page.locator('[data-screen=cart]:focus').count());
+  for (let i = 0; i < 90 && await page.evaluate(() => !!document.activeElement.closest('.jc-canvas')); i++) await page.keyboard.press('Tab');
+  check('Tab leaves the canvas after the last screen', await page.evaluate(() => !document.activeElement.closest('.jc-canvas')));
+  await page.locator('[data-screen=cart]').focus();
+  const total = journey().screens.length, lines = journey().links.length;
+  await page.locator('.jc-label').first().focus();
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(250);
+  check('Delete on the name of a line leaves the chosen screen alone', journey().screens.length === total && journey().links.length === lines);
+  await page.locator('[data-port=cart]').press('Enter');
+  await page.locator('.jc-pop [data-row]:focus').waitFor();
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(250);
+  check('Delete in the list of screens removes no screen', journey().screens.length === total);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-screen=cart]').focus();
+  await page.keyboard.press('Delete');
+  await expect('but on a screen it does', () => journey().screens.length === total - 1);
+  await page.keyboard.press('Control+z');
+  await expect('and that can be undone', () => journey().screens.length === total);
 
   console.log('The “…” menu');
   await press('More for this journey');
   await shot('8-more');
+  await expect('version history only says it is coming', async () => /Version history\s*Coming soon/.test(await page.locator('.jc-more .jc-soon').innerText()) && !await page.locator('.jc-soon button, .jc-soon a').count());
   await press('AI agents');
   await expect('open the AI agents from it', async () => await page.getByRole('complementary', { name: 'AI agents' }).count() === 1 && await page.getByRole('combobox', { name: 'Your agent' }).count() === 1 && !await page.locator('.jc-menu').count());
   await press('Close ai agents');
@@ -342,14 +442,39 @@ const live = async () => {
   await page.locator('.jc-switch').click();
   await press('New journey');
   await page.getByRole('textbox', { name: 'Journey name' }).fill('Return an order');
-  await page.keyboard.press('Enter');
+  await page.locator('.jc-sizes span', { hasText: 'Phone' }).click();
+  await page.locator('.jc-sizes legend').click();
+  await page.waitForTimeout(150);
+  check('pick the size with the mouse', await page.locator('.jc-sizes :checked[value=phone]').count() === 1);
+  await page.getByRole('textbox', { name: 'Journey name' }).press('Enter');
   await expect('make a journey', () => journey('return-an-order').name === 'Return an order' && page.url().includes('/return-an-order'));
   await shot('8-new');
+  await page.keyboard.press('Escape');
+  await page.locator('.jc-canvas').focus();
+  await page.keyboard.press('j');
+  await page.waitForTimeout(250);
+  check('J stays in the open journey', page.url().includes('/return-an-order'));
+  await press('More for this journey');
+  const box2 = page.locator('.jc-menu').getByRole('textbox', { name: 'Name' });
+  await box2.fill('Never mind');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  check('Escape leaves the name as it was', journey('return-an-order').name === 'Return an order');
+  await press('More for this journey');
+  await page.keyboard.press('Shift+Tab');
+  await expect('a menu closes when Tab leaves it', async () => !await page.locator('.jc-menu').count() && await page.locator('[aria-label="More for this journey"]:focus').count() === 1);
+  await press('More for this journey');
+  await box2.fill('Send it back');
+  await page.mouse.click(700, 500);
+  await expect('a new name is kept when you press beside the menu', () => journey('return-an-order').name === 'Send it back');
   await press('More for this journey');
   await press('Delete this journey');
   await expect('delete it', () => !existsSync(file('return-an-order')));
   await press('Bring it back');
   await expect('bring it back', () => existsSync(file('return-an-order')));
+  await expect('the keys work after that', () => page.evaluate(() => !!document.activeElement.closest('.jc')));
+  await page.goto(`${base}/?path=/journeys/constructor`);
+  await expect('an address without a journey opens the first one', () => page.locator('.jc-switch').count());
 };
 
 const viewOnly = async () => {

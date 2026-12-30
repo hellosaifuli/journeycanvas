@@ -197,9 +197,12 @@ const STYLE = /\.(?:css|pcss|s[ac]ss|less|vue|svelte)$/i;
 const ENDINGS = ['.tsx', '.ts', '.jsx', '.js', '.mts', '.mjs', '.cts', '.cjs', '.json', '.mdx', '.vue', '.svelte', '.css', '.scss', '.sass', '.less'];
 
 /** import x from './x', export from './x', import './x', import('./x'), require('./x') and new URL('./x', import.meta.url). */
-const CODE_IMPORT = /(?:\bfrom|\bimport|\b(?:import|require(?:\.resolve)?|new\s+URL)\s*\()(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*(?:"([^"\n]+)"|'([^'\n]+)'|`([^`$\n]+)`)/g;
+const CODE_IMPORT = /(?:\bfrom|\bimport|\b(?:import|require(?:\.resolve)?|new\s+URL)\s*\()(?:\s|\/\*[^*]*\*+(?:[^*/][^*]*\*+)*\/|\/\/[^\n]*\n)*(?:"([^"\n]+)"|'([^'\n]+)'|`([^`$\n]+)`)/g;
 /** @import './x.css', @use './x', url(./x.png) and composes: a from './x.css'. */
 const STYLE_IMPORT = /(?:@(?:import|use|forward|reference)\s+(?:url\(\s*)?|\burl\(\s*|\bfrom\s+)(?:"([^"\n]+)"|'([^'\n]+)'|([^'"()\s;]+))/g;
+
+/** Some stories import this file and others don't, but it's behind all of them. Left out everywhere, so that a new addon in it doesn't end every approval. */
+const PREVIEW = /[\\/]\.storybook[\\/]preview\.[cm]?[jt]sx?$/;
 
 interface Source { stamp: string; hash: string; imports: string[] }
 const sources = new Map<string, Source>();
@@ -221,6 +224,14 @@ function readSource(file: string): Source {
 interface Config { paths?: Record<string, unknown>; pathsFrom?: string; baseUrl?: string }
 interface Alias { before: string; after?: string; to: string[] }
 
+/** What stands before and after the star in "@/*". Whole names go first, then the longest beginning, then the longest ending, as Node does. */
+const toAliases = (entries: [string, string[]][]): Alias[] =>
+  entries.map(([pattern, to]) => { const [before, after] = pattern.split('*'); return { before, after, to }; })
+    .sort((a, b) => Number(a.after !== undefined) - Number(b.after !== undefined) || b.before.length - a.before.length || (b.after?.length ?? 0) - (a.after?.length ?? 0));
+
+/** The conditions that a Storybook in the browser uses. The others are for Node, for types, or for another platform. */
+const CONDITIONS = /^(?:storybook|stories|test|browser|module|import|development|webpack|default)$/;
+
 /** tsconfig files hold comments and trailing commas. Strings are matched first, so that "https://" and "@/*" stay whole. */
 const parseLoose = (text: string) =>
   JSON.parse(text.replace(/^\uFEFF/, '').replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '$1').replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, '$1'));
@@ -231,6 +242,7 @@ function tracer(projectRoot: string) {
   const found = new Map<string, string | undefined>();
   const nodes = new Map<string, { hash: string; next: string[] }>();
   const aliases = new Map<string, Alias[]>();
+  const privates = new Map<string, Alias[]>();
 
   /** The real path of a file in the project, or undefined for anything outside it or in node_modules. */
   const inProject = (path: string): string | undefined => {
@@ -271,22 +283,32 @@ function tracer(projectRoot: string) {
     let list: Alias[] = [];
     if (file) {
       const { paths = {}, pathsFrom, baseUrl } = readConfig(file);
-      list = Object.entries(paths).map(([pattern, to]) => {
-        const [before, after] = pattern.split('*');
-        return { before, after, to: [to].flat().filter((t) => typeof t === 'string').map((t) => resolve(baseUrl ?? pathsFrom ?? dir, t.replace('${configDir}', dir))) };
-      });
-      list.sort((a, b) => Number(a.after !== undefined) - Number(b.after !== undefined) || b.before.length - a.before.length);
+      list = toAliases(Object.entries(paths).map(([pattern, to]) => [pattern, [to].flat().filter((t) => typeof t === 'string').map((t) => resolve(baseUrl ?? pathsFrom ?? dir, t.replace('${configDir}', dir)))]));
       if (baseUrl) list.push({ before: '', after: '', to: [join(baseUrl, '*')] });
     } else if (dir !== root && dirname(dir) !== dir) list = aliasesFor(dirname(dir));
     aliases.set(dir, list);
     return list;
   };
 
+  /** Names that start with #, from "imports" in the nearest package.json. A name can have one file per condition, and the first that fits is the one that Storybook uses. */
+  const privatesFor = (dir: string): Alias[] => {
+    const known = privates.get(dir);
+    if (known) return known;
+    const file = inProject(join(dir, 'package.json'));
+    let list: Alias[] = [];
+    if (file) {
+      const files = (to: unknown): string[] => (typeof to === 'string' ? (to.startsWith('./') ? [resolve(dirname(file), to)] : []) : Array.isArray(to) ? to.flatMap(files) : to && typeof to === 'object' ? Object.entries(to).flatMap(([on, file]) => (CONDITIONS.test(on) ? files(file) : [])) : []);
+      try { list = toAliases(Object.entries(JSON.parse(readFileSync(file, 'utf8')).imports ?? {}).map(([name, to]) => [name, files(to)])); } catch { /* Not a package.json that Node could read either. */ }
+    } else if (dir !== root && dirname(dir) !== dir) list = privatesFor(dirname(dir));
+    privates.set(dir, list);
+    return list;
+  };
+
   const fromAlias = (dir: string, name: string): string[] =>
-    aliasesFor(dir).flatMap(({ before, after, to }) => {
+    [...aliasesFor(dir), ...(name.startsWith('#') ? privatesFor(dir) : [])].flatMap(({ before, after, to }) => {
       if (after === undefined) return name === before ? to : [];
       if (!name.startsWith(before) || !name.endsWith(after) || name.length < before.length + after.length) return [];
-      return to.map((t) => t.replace('*', () => name.slice(before.length, name.length - after.length)));
+      return to.map((t) => t.replaceAll('*', () => name.slice(before.length, name.length - after.length)));
     });
 
   /** Fills in what an import leaves out: "./Cart" is Cart.tsx or Cart/index.tsx, and "./Cart.js" may be Cart.ts. */
@@ -302,7 +324,7 @@ function tracer(projectRoot: string) {
     const starts = /^\.\.?(\/|$)/.test(path) ? [resolve(dir, path)]
       : path.startsWith('/') ? [join(root, path), join(root, 'public', path)]
       : [...(STYLE.test(from) ? [resolve(dir, path)] : []), ...fromAlias(dir, path)];
-    for (const start of starts) { const file = withEnding(start); if (file) return file; }
+    for (const start of starts) { const file = withEnding(start); if (file) return PREVIEW.test(file) ? undefined : file; }
   };
 
   const nodeOf = (file: string) => {

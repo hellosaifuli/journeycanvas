@@ -111,9 +111,10 @@ export const STATES: Record<State, { label: string; match: RegExp }> = {
 export const newId = () => Math.random().toString(36).slice(2, 8).padEnd(6, '0');
 
 export const slugify = (name: string) =>
-  name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'journey';
+  name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '').replace(/^constructor$/, 'constructor-journey') || 'journey';
 
-export const isSlug = (slug: unknown): slug is string => typeof slug === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && slug.length <= 80;
+/** Every object in JavaScript has something called "constructor", so a journey can't be found by that name. */
+export const isSlug = (slug: unknown): slug is string => typeof slug === 'string' && slug !== 'constructor' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && slug.length <= 80;
 
 export const emptyJourney = (name: string, size: Size = 'desktop'): Journey => ({ version: 1, name, size, screens: [], links: [], comments: [], approvals: [] });
 

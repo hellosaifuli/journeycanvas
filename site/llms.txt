@@ -4,7 +4,7 @@
 
 - Package: `storybook-addon-journey-canvas`
 - Install: `npx storybook add storybook-addon-journey-canvas`
-- Needs: React, Storybook 10.6 or 11, and Node 20.19 or later. Tested with Vite.
+- Needs: React, Storybook 10.6 or 11, and Node 22.12 or later (Storybook 10.6 also runs on Node 20.19). Tested with Vite, Next.js and webpack.
 - Works best when Storybook has stories for whole screens, not only small parts.
 - Ready today: canvas, play, missing screens and states, comments, approval, sharing a link to your own online Storybook, and AI agents over MCP.
 - Planned, not available yet: review links for clients and a paid Team plan.

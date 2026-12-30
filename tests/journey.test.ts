@@ -27,6 +27,7 @@ describe('names', () => {
     expect(slugify('Order a snack!')).toBe('order-a-snack');
     expect(slugify('  Café \u2014 Über/uns ')).toBe('cafe-uber-uns');
     expect(slugify('注文')).toBe('journey');
+    expect(slugify('Constructor')).toBe('constructor-journey');
     expect(slugify('../../etc/passwd')).toBe('etc-passwd');
     for (const name of ['x'.repeat(200), `${'a'.repeat(59)} b`, '', '--', 'Order a snack']) expect(isSlug(slugify(name))).toBe(true);
   });

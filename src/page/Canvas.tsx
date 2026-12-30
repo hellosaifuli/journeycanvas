@@ -4,7 +4,7 @@ import type { CSSProperties, FocusEvent, KeyboardEvent, PointerEvent as ReactPoi
 import { AddIcon, ChevronSmallDownIcon, OpenInNewTabIcon, TrashIcon } from './icons';
 import { SIZES, cardOf, freeSpot, holderOf, newId, screenName, sizeOf, stateOf } from '../journey';
 import type { Comment, Journey, Link, Patch, Screen, Size, Stories } from '../journey';
-import { Button, Popover, typing, useKeys } from './bits';
+import { Button, Popover, keyboard, typing, useKeys } from './bits';
 import { Live, buttonsOn } from './Live';
 import { colorsOf, iconOf } from './look';
 import { NAME, STOPS, boxOf, clamp, fitView, inside, nameRoom, realZoom, rounded, routes } from './geometry';
@@ -207,15 +207,13 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   /* Holding the space bar turns the mouse into a hand, while the mouse is over the addon or the keys go there. */
   const [hand, setHand] = useState(false);
   useEffect(() => {
-    let held = false, tabbed = false;
-    const mouse = () => { tabbed = false; };
+    let held = false;
     const press = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Tab') tabbed = true;
       if (e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
       const t = e.target as HTMLElement, all = root.current!.closest('.jc')!, here = all.contains(t);
       if (!held && ((!here && !all.matches(':hover')) || t.closest?.('[role=dialog]'))) return;
       // Somebody who reached a button with the keyboard means to press it.
-      if (!held && tabbed && (t.closest?.('button, a, summary') || (!here && t !== document.body))) return;
+      if (!held && keyboard.used && (t.closest?.('button, a, summary') || (!here && t !== document.body))) return;
       e.preventDefault();
       held = true;
       setHand(true);
@@ -225,8 +223,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     window.addEventListener('keydown', press, true);
     window.addEventListener('keyup', release, true);
     window.addEventListener('blur', stop);
-    window.addEventListener('pointerdown', mouse, true);
-    return () => { window.removeEventListener('pointerdown', mouse, true); window.removeEventListener('keydown', press, true); window.removeEventListener('keyup', release, true); window.removeEventListener('blur', stop); };
+    return () => { window.removeEventListener('keydown', press, true); window.removeEventListener('keyup', release, true); window.removeEventListener('blur', stop); };
   }, []);
 
   const fingers = useRef(new Map<number, Point>());
@@ -334,7 +331,16 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     onSelect(null);
     root.current?.focus({ preventScroll: true });
   };
+  /** The tools of the chosen screen float above the canvas, out of reach of the Tab key. So it's led there from the screen, and on to what is on the screen. */
+  const tab = (e: KeyboardEvent) => {
+    const el = root.current!, card = el.querySelector<HTMLElement>('.jc-card[data-on]'), tools = [...el.querySelectorAll<HTMLElement>('.jc-bar :is(button, select)')];
+    if (!card || !tools.length) return;
+    const stops = [...el.querySelectorAll<HTMLElement>('.jc-world :is([tabindex="0"], button, input, textarea)')];
+    const way = [card, ...tools, stops[stops.indexOf(card) + 1]], at = way.indexOf(e.target as HTMLElement), to = at < 0 ? undefined : way[at + (e.shiftKey ? -1 : 1)];
+    if (to) { e.preventDefault(); to.focus(); }
+  };
   const key = (e: KeyboardEvent) => {
+    if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) return tab(e);
     if (typing(e) || e.defaultPrevented) return;
     const steps: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const by = steps[e.key];
@@ -344,7 +350,8 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
       const far = e.shiftKey ? 50 : 10;
       if (chosen.length && !readOnly) onEdit({ screens: Object.fromEntries(j.screens.filter((s) => chosen.includes(s.id)).map((s) => [s.id, { ...s, x: s.x + by[0] * far, y: s.y + by[1] * far }])) });
       else setView((v) => ({ ...v, x: v.x - by[0] * 60, y: v.y - by[1] * 60 }));
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selection) { used(); removeChosen(); }
+    // On a comment, or in the list of screens to connect, these keys aren't about the screen.
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selection && (e.target === root.current || (e.target as Element).matches('link' in selection ? '.jc-label' : '[data-screen]'))) { used(); removeChosen(); }
     else if (e.key === 'Escape' && selection) { used(); onSelect(null); }
   };
   useKeys((k) => {
@@ -358,6 +365,8 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   /** Brings what Tab reached into sight. The browser would scroll the canvas for it, which has no scroll position. */
   const follow = (e: FocusEvent<HTMLElement>) => {
     const t = e.target, el = root.current!, world = t.closest<HTMLElement>('.jc-world');
+    // A frame around the whole canvas is for somebody who tabbed to it, not for the first click.
+    if (t === el) el.toggleAttribute('data-ring', keyboard.used);
     if (!world || typing(e) || !t.matches(':focus-visible')) return;
     // The canvas can still be gliding, so measure from where it is now to where it is going.
     const now = new DOMMatrix(getComputedStyle(world).transform), box = el.getBoundingClientRect(), r = t.getBoundingClientRect(), v = live.current.view;
@@ -404,7 +413,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
             const on = picked?.link.id === r.link.id, touching = chosen.includes(r.link.from) || chosen.includes(r.link.to);
             return (
               <g key={r.link.id} className="jc-line" data-on={on || undefined} data-near={touching || undefined} style={{ '--c': colors.get(r.link.to) } as CSSProperties}>
-                <path d={r.d} className="jc-line-hit" onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); onSelect({ link: r.link.id }); } }} />
+                <path d={r.d} className="jc-line-hit" onMouseDown={(e) => e.preventDefault()} onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); onSelect({ link: r.link.id }); } }} />
                 <path d={r.d} className="jc-line-ink" />
                 <path className="jc-line-tip" d={r.down ? 'M-5 -7L0 0L5 -7' : 'M-7 -5L0 0L-7 5'} transform={`translate(${r.end.x} ${r.end.y}) scale(${Math.min(1, 1.4 / view.k)})`} />
               </g>
@@ -535,13 +544,15 @@ function Missing({ screen: s, naming, readOnly, onNamed, onEdit }: { screen: Scr
     setName(missing);
     if (missing !== s.missing || note.trim() !== (s.note ?? '')) onEdit({ screens: { [s.id]: { ...s, missing, note: note.trim() || undefined } } });
   };
+  /** Leaving the box saves it. The keys go on with the screen, or with the canvas for somebody who uses the mouse. */
+  const leave = (el: HTMLElement) => el.closest<HTMLElement>(keyboard.used ? '[data-screen]' : '.jc-canvas')?.focus({ preventScroll: true });
   return (
     <div className="jc-missing">
       <span className="jc-tag">Not built yet</span>
       {readOnly ? <><b>{s.missing}</b><p>{s.note}</p></> : (
         <>
-          <input ref={input} data-keep value={name} aria-label="Name of the missing screen" onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.stopPropagation(); e.currentTarget.blur(); } }} />
-          <textarea data-keep rows={Math.max(2, Math.ceil(note.length / 24))} value={note} aria-label="What this screen should do" placeholder="What should this screen do?" onChange={(e) => setNote(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.blur(); } }} />
+          <input ref={input} data-keep value={name} aria-label="Name of the missing screen" onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); leave(e.currentTarget); } }} />
+          <textarea data-keep rows={Math.max(2, Math.ceil(note.length / 24))} value={note} aria-label="What this screen should do" placeholder="What should this screen do?" onChange={(e) => setNote(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); leave(e.currentTarget); } }} />
         </>
       )}
     </div>
@@ -556,15 +567,15 @@ function CardBar({ journey, screen, at, onOpen, onSize, onPick, onRemove }: { jo
   useLayoutEffect(() => { const el = ref.current!, half = el.offsetWidth / 2 + 8; setX(Math.max(half, Math.min(at.x, (el.offsetParent as HTMLElement).clientWidth - half))); }, [at.x]);
   return (
     <div ref={ref} className="jc-bar" data-keep style={{ left: x, top: Math.max(8, at.y - 44) }} onPointerDown={(e) => e.stopPropagation()}>
-      {onOpen && <Button icon={<OpenInNewTabIcon size={13} />} onClick={onOpen}>Open story</Button>}
-      {screen.missing && <Button onClick={onPick}>Use a story</Button>}
+      {onOpen && <Button tabIndex={-1} icon={<OpenInNewTabIcon size={13} />} onClick={onOpen}>Open story</Button>}
+      {screen.missing && <Button tabIndex={-1} onClick={onPick}>Use a story</Button>}
       <label className="jc-select">
-        <select value={sizeOf(journey, screen)} aria-label="Screen size" onChange={(e) => onSize(e.target.value as Size)}>
+        <select tabIndex={-1} value={sizeOf(journey, screen)} aria-label="Screen size" onChange={(e) => onSize(e.target.value as Size)}>
           {(Object.keys(SIZES) as Size[]).map((k) => <option key={k} value={k}>{SIZES[k].label}</option>)}
         </select>
         <ChevronSmallDownIcon size={9} />
       </label>
-      <Button icon={<TrashIcon size={13} />} aria-label="Remove from this journey" title="Remove from this journey" onClick={onRemove} />
+      <Button tabIndex={-1} icon={<TrashIcon size={13} />} aria-label="Remove from this journey" title="Remove from this journey" onClick={onRemove} />
     </div>
   );
 }

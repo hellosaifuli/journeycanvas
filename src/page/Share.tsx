@@ -36,7 +36,7 @@ export function Share({ slug, rest, online = '', readOnly, onOnline, onClose }: 
       )}
       {wrong && <p className="jc-warn" role="alert">{wrong}</p>}
       <Button kind="solid" icon={<LinkIcon size={12} />} disabled={ask && !text.trim()} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</Button>
-      {ask && <p className="jc-soon">Password <span className="jc-tag">Planned</span></p>}
+      {ask && <p className="jc-soon">Client link with a password <span>Coming soon</span></p>}
       <b className="jc-sr" role="status">{copied ? 'Copied' : ''}</b>
     </Popover>
   );
