@@ -20,6 +20,8 @@ export const api = {
   /** Storybook opens the first story for an address without one. */
   navigate: (path: string, _options?: unknown) => change({ path: path === '/' ? `/story/${Object.keys(state.internal_index.entries)[0]}` : path }),
   selectStory: (id: string) => change({ path: `/story/${id}` }),
+  /** The demo has no toolbar to choose a theme in. */
+  getQueryParam: (_key: string) => undefined,
   getUrlState: () => { const [, viewMode, storyId] = state.path.split('/'); return { path: state.path, viewMode, storyId }; },
 };
 export const useStorybookApi = () => api;

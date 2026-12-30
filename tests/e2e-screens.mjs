@@ -164,6 +164,43 @@ const parts = {
     check('and Tab leads into the drawer that is open there', await (await played(page)).locator(':focus').getAttribute('aria-label') === 'Close');
     await page.context().close();
   },
+
+  async toolbar() {
+    console.log('What is chosen in Storybook’s toolbar');
+    const dark = 'rgb(51, 51, 51)', paint = (frame) => frame.locator('body').evaluate((b) => getComputedStyle(b).backgroundColor);
+    const card = (page) => page.frameLocator('.jc-live[data-state=shown] iframe').first(), chosen = '&globals=backgrounds.value:dark';
+    let page = await open('/story/screens-cart--default');
+    await page.frameLocator('#storybook-preview-iframe').locator('#storybook-root *').first().waitFor();
+    await page.getByRole('button', { name: 'Journeys' }).click();
+    await expect('without a choice nothing is added to the address', async () => await paint(card(page)) !== dark && !page.url().includes('globals'));
+    await page.getByRole('button', { name: 'Back to your stories' }).click();
+    await page.getByRole('button', { name: 'Preview background' }).click();
+    await page.getByRole('option', { name: 'dark' }).click();
+    await soon(() => page.url().includes(chosen));
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Journeys' }).click();
+    await expect('a card shows the background that was chosen', async () => await paint(card(page)) === dark);
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await expect('so does Play', async () => await paint(await played(page)) === dark);
+    check('and the address keeps it', page.url().endsWith(`/play${chosen}`), page.url());
+    await page.reload();
+    await expect('also after a reload', async () => await paint(await played(page)) === dark);
+    if (built) {
+      await page.getByRole('button', { name: 'Share' }).click();
+      await page.getByRole('button', { name: 'Copy link' }).click();
+      const text = () => page.evaluate(() => navigator.clipboard.readText());
+      await expect('a link carries it', async () => (await text()).endsWith(`/play${chosen}`));
+      await page.keyboard.press('Escape');
+    }
+    await page.evaluate((path) => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')); }, `?path=/journeys/${slug}&globals=backgrounds.value:light`);
+    await expect('a change while the page is open reaches the cards', async () => await card(page).locator('body').evaluate((b) => getComputedStyle(b).backgroundColor) === 'rgb(248, 248, 248)');
+    await page.goBack();
+    await expect('and the way back does too', async () => await paint(await played(page)) === dark);
+    await page.getByRole('button', { name: /^Stop/ }).click();
+    await page.getByRole('button', { name: 'Back to your stories' }).click();
+    await expect('it is still chosen in Storybook afterwards', async () => page.url().includes(chosen) && await paint(page.frameLocator('#storybook-preview-iframe')) === dark);
+    await page.context().close();
+  },
 };
 
 try {

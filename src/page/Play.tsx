@@ -1,11 +1,13 @@
 /** Walks through a journey one screen at a time, on the real, working screens. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
+import { useStorybookApi } from 'storybook/manager-api';
 import { ArrowLeftIcon, CloseIcon, CommentIcon } from './icons';
 import { SIZES, exitsOf, screenName, sizeOf, startOf } from '../journey';
 import type { Journey, Link, Stories } from '../journey';
 import { Button, typing, useKeys } from './bits';
 import { calm } from './calm';
+import { globalsOf } from './entry';
 import { colorsOf } from './look';
 import { cleanText, storyUrl, tappable, textOf } from './Live';
 import type { Pin } from './Canvas';
@@ -86,7 +88,7 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
 
   const size = screen ? SIZES[sizeOf(j, screen)] : SIZES.desktop;
   const scale = Math.min(1, room.width / size.width || 1, room.height / size.height || 1);
-  const src = useMemo(() => (screen?.story ? storyUrl(screen.story) : ''), [screen?.story]);
+  const globals = globalsOf(useStorybookApi()), src = screen?.story ? storyUrl(screen.story, globals) : '';
   const gone = !!screen?.story && !stories[screen.story];
   // A screen that focuses itself when it opens doesn't take the keys away. Somebody who presses in it does get the keyboard there.
   useEffect(() => (frame.current ? calm(frame.current, () => {}) : undefined), [screen?.id, gone]);

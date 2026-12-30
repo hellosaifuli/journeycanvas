@@ -15,7 +15,7 @@ import type { PanelName, Review } from './Panels';
 import { Pointers, useOthers } from './Others';
 import { Play } from './Play';
 import { Share } from './Share';
-import { lastStory } from './entry';
+import { along, lastStory } from './entry';
 import { styles } from './styles';
 import { useSidebarDrag, useStoryDrag } from './useStoryDrag';
 import { useJourneys, useStories } from './useJourneys';
@@ -33,7 +33,7 @@ export function Page() {
   const slug = isSlug(asked) && (journeys[asked] || data.broken[asked]) ? asked : slugs[0];
   const journey = slug ? journeys[slug] : undefined;
   const playing = mode === 'play' && !!journey?.screens.length;
-  const go = useCallback((to: string, rest = '', replace = false) => api.navigate(`${PAGE_URL}${to}${rest}`, { replace }), []);
+  const go = useCallback((to: string, rest = '', replace = false) => api.navigate(along(api, `${PAGE_URL}${to}${rest}`), { replace }), []);
 
   const [panel, setPanel] = useState<PanelName | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
@@ -143,7 +143,7 @@ export function Page() {
   const bar = (
     <header className="jc-top">
       <div className="jc-top-side">
-        {!playing && <Button icon={<ArrowLeftIcon size={13} />} aria-label="Back to your stories" title="Back to your stories" onClick={() => api.navigate(lastStory())} />}
+        {!playing && <Button icon={<ArrowLeftIcon size={13} />} aria-label="Back to your stories" title="Back to your stories" onClick={() => api.navigate(along(api, lastStory()))} />}
         {slug ? (
           <button type="button" className="jc-switch" aria-haspopup="dialog" aria-expanded={menu === 'journeys'} onClick={openMenu('journeys')}>
             <b>{journey?.name ?? slug}</b><ChevronSmallDownIcon size={10} />
@@ -254,7 +254,7 @@ export function Page() {
             </div>
           </Popover>
         )}
-        {menu === 'share' && journey && <Share key={slug} slug={slug!} journey={journey} prints={data.prints} stories={stories} rest={playing ? `/play${step ? `/${step}` : ''}` : ''} online={data.online} project={data.project} readOnly={readOnly} onOnline={data.setOnline} onProject={data.needProject} onClose={() => setMenu(null)} />}
+        {menu === 'share' && journey && <Share key={slug} slug={slug!} journey={journey} prints={data.prints} stories={stories} rest={along(api, playing ? `/play${step ? `/${step}` : ''}` : '')} online={data.online} project={data.project} readOnly={readOnly} onOnline={data.setOnline} onProject={data.needProject} onClose={() => setMenu(null)} />}
         <div role="status">{toast && <div className="jc-toast" data-bad={toast.bad || undefined}>{toast.text}{toast.action && <button type="button" onClick={toast.action.run}>{toast.action.label}</button>}<button type="button" aria-label="Close message" onClick={() => setToast(undefined)}><CloseIcon size={9} /></button></div>}</div>
         {drag.ghost && <Ghost {...drag.ghost} />}
       </div>
