@@ -66,9 +66,14 @@ function finish() {
 }
 
 /* ---------- Pressing the addon's own buttons ---------- */
-const tool = name => all('.jc-top .jc-btn').find(b => name.test(b.textContent)), isOn = b => b?.getAttribute('aria-pressed') === 'true';
-const TOOL = { fix: /^Missing/, comments: /^Comments/, approval: /^(Approv|Out of date)/ };
-const openPanel = name => { const b = tool(TOOL[name]); if (b && !isOn(b)) b.click(); };
+const tool = name => all('.jc-top .jc-btn').find(b => name.test(b.textContent)), review = () => q('.jc-review');
+/* What is missing (fix), the comments and the approval are tabs in one panel. Review opens it at the tab that needs a look first, and that can be another one */
+const tab = name => q(`#jc-tab-${name}`), onTab = name => tab(name)?.getAttribute('aria-selected') === 'true';
+async function openPanel(name) {
+  const me = s.run, painted = test => until(() => me !== s.run || test(), 1000); if (!review()) return;
+  if (!tab(name)) { review().click(); await painted(() => tab(name)); if (me !== s.run) return; }
+  if (!onTab(name)) { tab(name)?.click(); await painted(() => onTab(name)); }
+}
 const closePanel = () => q('.jc-panel > header .jc-btn')?.click();
 const commenting = is => { const c = q('.jc-canvas'), b = all('.jc-tools .jc-btn').find(x => x.textContent.startsWith('Comment')); if (b && c && !!c.dataset.commenting !== is) b.click(); };
 const fit = () => q('.jc-canvas')?.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true }));
@@ -143,11 +148,11 @@ function stepWords() {
     return l ? ['Now say what takes people there.', 'Pick Purchase Ticket', name] : ['Drag the dot on Event to Tickets.', 'Connect it for me', connect];
   }
   if (s.step === 1) return built() ? ['Found and fixed before anyone tested it.', 'Next: get it approved', () => step(2)] : ['An event can sell out, but nobody has built that screen.', 'Let an agent build it', build];
-  const open = q('.jc-panel[aria-label=Approval]'), approve = () => q('.jc-panel .jc-btn-play')?.click(), old = /^Out/.test(tool(TOOL.approval)?.textContent);
+  const open = onTab('approval'), approve = () => q('.jc-panel .jc-btn-play')?.click(), old = review()?.dataset.status === 'old';
   if (j().approvals.length && !old) return ['Signed off. Everyone can see what was agreed.', 'Start again', reset];
   if (j().approvals.length) return ['It changed after you approved it.', ...(open ? ['Approve it again', approve] : ['Look at the approval', () => openPanel('approval')])];
   if (open) return ['You’re the reviewer now. Happy with the journey?', 'Approve it for me', approve];
-  return [!s.set || q('.jc-canvas[data-commenting]') ? 'You’re the reviewer now. Press a screen to comment on it.' : j().comments.some(c => c.by === 'You' && !c.done) ? 'Your comment is on the screen.' : 'You’re the reviewer now. Comment on a screen, or approve it.', 'Review and approve', () => { commenting(false); openPanel('approval'); }];
+  return [!s.set || q('.jc-canvas[data-commenting]') ? 'You’re the reviewer now. Press a screen to comment on it.' : j().comments.some(c => c.by === 'You' && !c.done) ? 'Your comment is on the screen.' : 'You’re the reviewer now. Comment on a screen, or approve it.', 'Review and approve', () => { commenting(false); return openPanel('approval'); }];
 }
 
 /* ---------- Step 1: connect ---------- */
@@ -202,8 +207,8 @@ async function stand(n, joined = n > 0) {
   if (n > 0) { if (!built()) putScreens(['soldout']); putLines(['nx']); if (n > 1 || still) ask(); } else point();
   if (n > 1) { finish(); complete(); const c = comment(); if (c && !c.done) answer({ replies: c.replies ?? [say('Built it from Banner and Button. It’s in Screens/Sold out.', 'Claude Code', { agent: true })], done: { by: 'Tom', at: now() } }); }
   guide(); await shown(n ? [...FOUR, 'soldout'] : FOUR); await wait(60); if (me !== s.run) return false;
-  if (n === 1 && wide()) openPanel('fix'); else closePanel();
-  commenting(n === 2); await wait(80); if (me !== s.run) return false;
+  if (n === 1 && wide()) await openPanel('fix'); else closePanel();
+  if (me !== s.run) return false; commenting(n === 2); await wait(80); if (me !== s.run) return false;
   if (n === 1 && phone()) look(['event', 'soldout'], .7); else fit();
   if (n === 2) agent();
   s.set = true; guide(); return true;
@@ -235,7 +240,7 @@ const SHOW = {
   play: { step: 0, press: () => tool(/^Play/)?.click() },
   real: { step: 0, press: () => q(`[data-screen="${card('event')?.id}"]`)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })), say: 'This is Event at its real size. Its buttons are real too.', on: () => q('.jc-tools output')?.textContent === '100%' },
   missing: { step: 1, press: () => openPanel('fix') },
-  comments: { step: 1, press: () => { ask(); openPanel('comments'); }, say: 'Tom asks something, right on the spot he means.', on: () => isOn(tool(TOOL.comments)) && !comment()?.done },
+  comments: { step: 1, press: () => { ask(); openPanel('comments'); }, say: 'Tom asks something, right on the spot he means.', on: () => onTab('comments') && !comment()?.done },
   approval: { step: 2, press: () => { commenting(false); openPanel('approval'); } },
   together: { step: 0, press: together, say: 'Tom and an AI agent are here too. You see where they point.', on: () => q('.jc-pointer') },
   share: { step: 0, press: () => tool(/^Share/)?.click(), say: 'This link opens the journey in your online Storybook.', on: () => q('.jc-share') },
@@ -258,7 +263,7 @@ document.addEventListener('click', e => { const a = e.target.closest?.('[data-sh
 let due = false;
 const soon = () => { if (due) return; due = true; requestAnimationFrame(() => { due = false; const v = spread(); host.toggleAttribute('data-close', !!v && (v.b - v.t > v.h + 40 || v.r - v.l > v.w + 40)); guide(); }); };
 demo.follow(soon);
-new MutationObserver(soon).observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'data-commenting', 'style'] });
+new MutationObserver(soon).observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-selected', 'data-status', 'data-commenting', 'style'] });
 /* A phone turned on its side, or a window made smaller: the four screens take the other layout if nobody moved them */
 let form = phone();
 new ResizeObserver(() => { if (form === phone()) return; form = phone(); const was = form ? [350, 0] : [320, 0], x = card('search'); if (!x || x.x !== was[0] || x.y !== was[1]) return; const at = AT(); patch({ screens: Object.fromEntries(j().screens.filter(c => at[c.id]).map(c => [c.id, { ...c, x: at[c.id][0], y: at[c.id][1] }])) }); setTimeout(fit, 60); }).observe(host);
