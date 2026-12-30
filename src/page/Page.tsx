@@ -7,7 +7,7 @@ import { SIZES, approvalStatus, arrange, findGaps, isSlug, screenName } from '..
 import type { Comment, Size, Story } from '../journey';
 import { PAGE_URL } from '../protocol';
 import { AddScreens } from './AddScreens';
-import { Button, Popover, many, typing } from './bits';
+import { Button, Popover, keyboard, many, stillTyping, typing } from './bits';
 import { Canvas } from './Canvas';
 import type { CanvasHandle, Pin, Selection } from './Canvas';
 import { Agents, Approval, Comments, Fix, Panel, isReview } from './Panels';
@@ -59,15 +59,15 @@ export function Page() {
   }, [journey]);
 
   // Some buttons take themselves away, such as Resolve and Approve. Then the keys go on in the same part of the page.
-  const last = useRef<{ el: Element; part: string }>(undefined), pressed = useRef({ key: '', deaf: 0 });
-  const focused = (e: FocusEvent) => { const part = ['.jc-panel', '.jc-play', '.jc-toast', '.jc-tip'].find((p) => e.target.closest(p)); last.current = part ? { el: e.target, part } : undefined; };
+  const last = useRef<{ el: Element; part: string }>(undefined), pressed = useRef('');
+  const focused = (e: FocusEvent) => { const part = ['.jc-pop', '.jc-panel', '.jc-play', '.jc-toast', '.jc-tip', '.jc-canvas'].find((p) => e.target.closest(p)); last.current = part && part !== '.jc-pop' ? { el: e.target, part } : undefined; };
   const usable = (el: Element) => el.isConnected && !el.matches(':disabled');
   const blurred = (e: FocusEvent) => { if (usable(e.target)) last.current = undefined; };
   useLayoutEffect(() => {
     const was = last.current;
     if (!was || document.activeElement !== document.body || usable(was.el)) return;
     // Somebody else can resolve the comment you are answering. What you go on typing then isn't meant as shortcuts.
-    if (typing({ target: was.el }) && pressed.current.key.length === 1) pressed.current.deaf = Date.now();
+    if (typing({ target: was.el }) && pressed.current.length === 1) keyboard.lost = Date.now();
     const to = was.part === '.jc-panel' ? [was.part] : was.part === '.jc-play' && !playing ? ['.jc-btn-play'] : ['.jc-play', '.jc-canvas', '.jc-panel'];
     to.map((part) => page.current?.querySelector<HTMLElement>(part)).find(Boolean)?.focus({ preventScroll: true });
   });
@@ -117,8 +117,8 @@ export function Page() {
   };
 
   const key = (e: KeyboardEvent) => {
-    pressed.current.key = e.key;
-    if (Date.now() - pressed.current.deaf < 1500 && e.key.length === 1 && !e.metaKey && !e.ctrlKey) { pressed.current.deaf = Date.now(); return; }
+    pressed.current = e.key;
+    if (stillTyping(e)) return;
     if (typing(e) || !slug || playing) return;
     const used = () => { e.preventDefault(); e.stopPropagation(); };
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !readOnly) { used(); if (e.shiftKey) data.redo(slug); else data.undo(slug); return; }

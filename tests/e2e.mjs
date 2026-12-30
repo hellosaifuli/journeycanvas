@@ -140,6 +140,16 @@ const live = async () => {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(200);
   check('Enter closes the name of a line', !await page.locator('.jc-link-pop').count());
+  const onLine = await page.evaluate(() => {
+    for (const line of document.querySelectorAll('.jc-line-hit')) for (let at = 0, m = line.getScreenCTM(); at < line.getTotalLength(); at += 8) {
+      const p = line.getPointAtLength(at), x = p.x * m.a + m.e, y = p.y * m.d + m.f;
+      if (document.elementFromPoint(x, y) === line) return { x, y };
+    }
+  });
+  await page.mouse.click(onLine.x, onLine.y);
+  await page.waitForTimeout(250);
+  check('pressing the line itself opens it too', await page.locator('.jc-link-pop input:focus').count() === 1);
+  await page.keyboard.press('Escape');
   await drag(await middle('[data-port=placed]'), { x: 720, y: 760 });
   await page.locator('.jc-missing input:focus').waitFor();
   await page.keyboard.type('Rate your order');
@@ -163,6 +173,14 @@ const live = async () => {
   const row = (id) => `[data-item-id="${id}"]`;
   await drag(await middle(row('screens-orders')), { x: 640, y: 700 });
   await expect('drag a component from Storybook’s sidebar', () => journey().screens.some((s) => s.story === 'screens-orders--default') && page.url().includes('/journeys/'));
+  const held = await middle(row('screens-orders')), amount = journey().screens.length;
+  await page.mouse.move(held.x, held.y);
+  await page.mouse.down();
+  await page.waitForTimeout(900);
+  await page.mouse.move(held.x + 40, held.y + 10, { steps: 4 });
+  await page.mouse.move(760, 720, { steps: 8 });
+  await page.mouse.up();
+  await expect('drag it after holding it for a while', () => journey().screens.length === amount + 1);
   await page.locator(row('screens-cart--empty')).waitFor();
   await drag(await middle(row('screens-cart--empty')), { x: 460, y: 760 });
   await expect('drag one of its stories', () => journey().screens.some((s) => s.story === 'screens-cart--empty') && page.url().includes('/journeys/'));
@@ -285,9 +303,10 @@ const live = async () => {
   const whole2 = readFileSync(file('order-a-snack'), 'utf8');
   writeFileSync(file('order-a-snack'), JSON.stringify(without));
   await box.waitFor({ state: 'detached' });
-  await page.keyboard.type('p, c', { delay: 40 });
+  const stood = await world();
+  await page.keyboard.type('p, c 1+', { delay: 40 });
   await page.waitForTimeout(200);
-  check('what you go on typing when a comment goes away isn’t a shortcut', !page.url().includes('/play') && !await page.locator('.jc-tip').count());
+  check('what you go on typing when a comment goes away isn’t a shortcut', await world() === stood && !page.url().includes('/play') && !await page.locator('.jc-tip').count());
   writeFileSync(file('order-a-snack'), whole2);
   await expect('the comment is there again', () => page.locator('.jc-thread', { hasText: 'Show the delivery fee here' }).count());
   await thread.getByRole('button', { name: /^Comment \d/ }).click();
@@ -443,7 +462,7 @@ const live = async () => {
   check('Escape leaves the name as it was', journey('return-an-order').name === 'Return an order');
   await press('More for this journey');
   await page.keyboard.press('Shift+Tab');
-  await expect('a menu closes when Tab leaves it', () => page.locator('.jc-menu').count().then((n) => !n));
+  await expect('a menu closes when Tab leaves it', async () => !await page.locator('.jc-menu').count() && await page.locator('[aria-label="More for this journey"]:focus').count() === 1);
   await press('More for this journey');
   await box2.fill('Send it back');
   await page.mouse.click(700, 500);
@@ -453,6 +472,7 @@ const live = async () => {
   await expect('delete it', () => !existsSync(file('return-an-order')));
   await press('Bring it back');
   await expect('bring it back', () => existsSync(file('return-an-order')));
+  await expect('the keys work after that', () => page.evaluate(() => !!document.activeElement.closest('.jc')));
   await page.goto(`${base}/?path=/journeys/constructor`);
   await expect('an address without a journey opens the first one', () => page.locator('.jc-switch').count());
 };

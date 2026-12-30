@@ -26,7 +26,7 @@ export function useKeys(act: (key: string) => boolean) {
   useEffect(() => {
     const press = (e: globalThis.KeyboardEvent) => {
       const t = e.target as Element | null;
-      if (typing(e) || e.metaKey || e.ctrlKey || e.altKey || !(t?.closest?.('.jc') || (t === document.body && document.querySelector('.jc:hover'))) || t?.closest?.('[role=dialog]')) return;
+      if (typing(e) || e.metaKey || e.ctrlKey || e.altKey || !(t?.closest?.('.jc') || (t === document.body && document.querySelector('.jc:hover'))) || t?.closest?.('[role=dialog]') || stillTyping(e)) return;
       if (latest.current(e.key)) { e.preventDefault(); e.stopPropagation(); }
     };
     window.addEventListener('keydown', press, true);
@@ -34,8 +34,17 @@ export function useKeys(act: (key: string) => boolean) {
   }, []);
 }
 
-/** If somebody got to where they are with the Tab key. Then a key is for the button it is on, and it may show where it is. */
-export const keyboard = { used: false };
+/**
+ * `used`: somebody got to where they are with the Tab key. Then a key is for the button it is on, and it may show where it is.
+ * `lost`: when the box they were typing in went away under their hands.
+ */
+export const keyboard = { used: false, lost: 0 };
+/** The rest of a sentence isn't meant as shortcuts, until there is a pause. */
+export const stillTyping = (e: { key: string; metaKey: boolean; ctrlKey: boolean }) => {
+  if (Date.now() - keyboard.lost > 1500 || e.key.length !== 1 || e.metaKey || e.ctrlKey) return false;
+  keyboard.lost = Date.now();
+  return true;
+};
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (e) => { if (e.key === 'Tab') keyboard.used = true; }, true);
   window.addEventListener('pointerdown', () => { keyboard.used = false; }, true);
@@ -79,11 +88,19 @@ export function Popover({ x, y, label, className = '', focus = true, onClose, ch
   }, [x, y]);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
-    if (focus) (ref.current?.querySelector<HTMLElement>('[autofocus], [data-first]') ?? ref.current?.querySelector<HTMLElement>('input, textarea, button'))?.focus();
+    const box = ref.current!, first = box.querySelector<HTMLElement>('[autofocus], [data-first]') ?? box.querySelector<HTMLElement>('input, textarea, button');
+    // Somebody who opened it with the mouse only needs the keys to be in here, unless there is something to fill in.
+    if (focus) (keyboard.used || first?.matches('input, textarea') ? first : box)?.focus();
     return () => { if (before?.isConnected && (document.activeElement === document.body || !document.activeElement)) before.focus({ preventScroll: true }); };
   }, []);
+  /** Tab past either end closes it, and the keys are back on what opened it. */
+  const keys = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'Tab') return arrows(e);
+    const all = [...ref.current!.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select, textarea')];
+    if (e.target === (e.shiftKey ? all[0] : all.at(-1)) || (e.shiftKey && e.target === ref.current)) { e.preventDefault(); onClose(); }
+  };
   return (
-    <div ref={ref} className={`jc-pop ${className}`} role="dialog" aria-label={label} tabIndex={-1} style={{ left: at.x, top: at.y }} onKeyDown={arrows} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+    <div ref={ref} className={`jc-pop ${className}`} role="dialog" aria-label={label} tabIndex={-1} style={{ left: at.x, top: at.y }} onKeyDown={keys} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
       {children}
     </div>
   );

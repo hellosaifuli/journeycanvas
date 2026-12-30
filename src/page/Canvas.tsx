@@ -413,7 +413,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
             const on = picked?.link.id === r.link.id, touching = chosen.includes(r.link.from) || chosen.includes(r.link.to);
             return (
               <g key={r.link.id} className="jc-line" data-on={on || undefined} data-near={touching || undefined} style={{ '--c': colors.get(r.link.to) } as CSSProperties}>
-                <path d={r.d} className="jc-line-hit" onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); onSelect({ link: r.link.id }); } }} />
+                <path d={r.d} className="jc-line-hit" onMouseDown={(e) => e.preventDefault()} onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); onSelect({ link: r.link.id }); } }} />
                 <path d={r.d} className="jc-line-ink" />
                 <path className="jc-line-tip" d={r.down ? 'M-5 -7L0 0L5 -7' : 'M-7 -5L0 0L-7 5'} transform={`translate(${r.end.x} ${r.end.y}) scale(${Math.min(1, 1.4 / view.k)})`} />
               </g>
