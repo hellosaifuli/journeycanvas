@@ -79,6 +79,7 @@ export interface Story {
   title: string;
   name: string;
   importPath?: string;
+  tags?: string[];
 }
 export type Stories = Record<string, Story>;
 
@@ -113,10 +114,13 @@ export const SIZES: Record<Size, { label: string; width: number; height: number;
 };
 
 export const STATES: Record<State, { label: string; match: RegExp }> = {
-  loading: { label: 'loading', match: /\b(loading|skeleton|pending|fetching|busy)\b/i },
-  empty: { label: 'empty', match: /\b(empty|blank|zero|no (results?|items?|data|orders?|matches))\b/i },
-  error: { label: 'error', match: /\b(error|errors|failed|failure|declined|invalid|offline|denied|unavailable)\b/i },
+  // Words in -ing count when they say what the app is doing. "Shipping" and "Settings" are screens, "Checking account" is a thing.
+  loading: { label: 'loading', match: /\b(loading|skeletons?|pending|fetching|busy|spinner|please wait|(?:logging|signing) (?:you )?(?:in|out|up)|(?:submitting|uploading|downloading|verifying|validating|authenticating|redirecting|syncing|reconnecting|refreshing|searching|processing|connecting|saving|sending|checking|creating|placing|preparing|generating)(?=\W*$|\W+(?:the|your|codes?|e-?mails?|passwords?|orders?|payments?|files?|photos?|messages?|requests?|details|changes|links?|sms|otp|cards?|results|session|data)\b)|creating (?:an )?account)\b/i },
+  empty: { label: 'empty', match: /\b(empty(?! (?:fields?|inputs?|forms?|names?|e-?mails?|passwords?|values?)\b)|blank|zero|no (?:results?|items?|data|orders?|matches|messages|notifications|history|activity|favou?rites|payments|transactions)|no (?!longer\b)(?:[\w-]+ ){1,3}(?:yet|found|(?:in|for) (?:this|the|your)\b.*)|nothing (?:here|yet|found|to show)|(?<=^\W*)fresh(?=\W*$)|fresh (?:accounts?|starts?|users?|installs?|workspaces?|projects?|profiles?)|first[ -]?time(?! (?:offers?|discounts?|deals?|promos?|coupons?)\b))\b/i },
+  error: { label: 'error', match: /\b((?<!\b(?:no|without|zero) )errors?|failed|failure|declined|invalid|offline|denied|unavailable|wrong|incorrect|expired|locked|not found|timed? ?out|no (?:connection|internet)|unauthori[sz]ed|forbidden)\b/i },
 };
+/** "Loading failed" is an error, and "No data, error" isn't an empty screen. */
+const FIRST: State[] = ['error', 'loading', 'empty'];
 
 export const newId = () => Math.random().toString(36).slice(2, 8).padEnd(6, '0');
 
@@ -375,8 +379,27 @@ export type Gap =
   /** Nothing leads to or from this screen. */
   | { kind: 'alone'; screen: string; name: string };
 
-export function stateOf(story: Story): State | undefined {
-  return (Object.keys(STATES) as State[]).find((k) => STATES[k].match.test(story.name.replace(/[-_]/g, ' ')));
+export const stateOf = ({ name }: Pick<Story, 'name'>): State | undefined => FIRST.find((k) => STATES[k].match.test(name.replace(/[-_]/g, ' ')));
+
+/** "Mobile" is a size, but a mobile number and "Verify phone" are not. */
+const FORM = /\b(?:(?:invalid|wrong|verify|your|enter|change|add|edit|update|confirm|by|via|the|call|missing) (?:mobile|phone)|(?:mobile|phone) (?:phone )?(?:numbers?|no|fields?|inputs?|codes?|verif\w*|otp|calls?|support|bills?|payments?|money|wallets?|top ?up|recharge|plans?|data|operators?|login|required|taken|format)|desktop (?:notifications?|sharing|apps?))\b/gi;
+const SIZE_WORDS: Record<Size, RegExp> = { phone: /\b(mobile|phone|smartphone|iphone|android)\b/i, tablet: /\b(tablet|ipad)\b/i, desktop: /\b(desktop|laptop)\b/i };
+
+/** The size that a story is made for, when its name says so, or else its tags or its title. */
+export function sizeOfStory({ name, tags = [], title }: Pick<Story, 'name' | 'title' | 'tags'>): Size | undefined {
+  // A component that is called "Phone" is a field to fill in.
+  for (const text of [name, tags.join(' , '), title.replace(/(^|\/)\s*phone\s*$/i, '')]) {
+    const words = text.replace(/([a-z]{2})([A-Z][a-z])/g, '$1 $2').replace(/[-_]/g, ' ').replace(FORM, ' ');
+    const sizes = (Object.keys(SIZES) as Size[]).filter((size) => SIZE_WORDS[size].test(words));
+    if (sizes.length) return sizes.length === 1 ? sizes[0] : undefined;
+  }
+}
+
+/** The story to add for a state: one for this size of screen, or for none in particular, and then the one that is most like the screen by name. */
+function bestFor(size: Size, like: Story, stories: Story[]): Story | undefined {
+  const words = (s: Story) => new Set(s.name.toLowerCase().match(/[a-z\d]{3,}/g)), mine = words(like);
+  const score = (s: Story) => (sizeOfStory(s) === size ? 100 : 0) + [...words(s)].filter((w) => mine.has(w)).length;
+  return stories.filter((s) => (sizeOfStory(s) ?? size) === size).sort((a, b) => score(b) - score(a))[0];
 }
 
 export function findGaps(j: Journey, stories: Stories): Gap[] {
@@ -397,13 +420,18 @@ export function findGaps(j: Journey, stories: Stories): Gap[] {
     if (stateOf(story) || checked.has(story.title)) continue;
     checked.add(story.title);
     const skip = new Set(j.screens.filter((o) => o.story && stories[o.story]?.title === story.title).flatMap((o) => o.skip ?? []));
-    const family = all.filter((o) => o.title === story.title);
+    const family = all.filter((o) => o.title === story.title), part = story.title.split('/').pop()!.trim().toLowerCase();
+    // What the journey has already: the screens that this component leads to, and the ones that are planned for it.
+    const cards = new Set(j.screens.filter((o) => o.story && stories[o.story]?.title === story.title).map((o) => o.id)), next = new Set(j.links.filter((l) => cards.has(l.from)).map((l) => l.to));
+    const near = j.screens.filter((o) => next.has(o.id) || o.missing?.toLowerCase().startsWith(part)), stateHere = (o: Screen) => stateOf({ name: screenName(o, stories) });
     const none: State[] = [];
     for (const state of Object.keys(STATES) as State[]) {
       if (skip.has(state)) continue;
       const have = family.filter((o) => stateOf(o) === state);
-      if (!have.length) none.push(state);
-      else if (!have.some((o) => used.has(o.id))) gaps.push({ kind: 'unused', screen: s.id, name, state, story: have[0].id });
+      if (have.some((o) => used.has(o.id)) || near.some((o) => o.missing && stateHere(o) === state)) continue;
+      const best = bestFor(sizeOf(j, s), story, have);
+      if (best) gaps.push({ kind: 'unused', screen: s.id, name, state, story: best.id });
+      else if (!near.some((o) => stateHere(o) === state)) none.push(state);
     }
     if (none.length) gaps.push({ kind: 'states', screen: s.id, name, states: none });
   }

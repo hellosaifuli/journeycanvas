@@ -196,6 +196,6 @@ export function useStories(): { stories: Stories; loaded: boolean; unread?: stri
     // Without a prototype, so that a story called "constructor" that is gone isn't found on every object.
     stories: Object.assign(Object.create(null) as Stories, Object.fromEntries(Object.values(entries ?? {})
       .filter((e) => e.type === 'story' && e.subtype !== 'test')
-      .map(({ id, title, name, importPath }) => [id, { id, title, name, importPath }]))),
+      .map(({ id, title, name, importPath, tags }) => [id, { id, title, name, importPath, tags }]))),
   }), [entries, wrong]);
 }

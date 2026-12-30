@@ -65,7 +65,7 @@ async function readIndex(url: string): Promise<Stories> {
   const data: any = answer?.ok ? await answer.json().catch(() => undefined) : undefined;
   if (typeof data?.v !== 'number' || !data.entries || typeof data.entries !== 'object') throw new Error(`no Storybook answered at ${url}`);
   const stories = Object.values<any>(data.entries).filter((e) => e?.type === 'story' && typeof e.id === 'string');
-  return Object.fromEntries(stories.map((e) => [e.id, { id: e.id, title: String(e.title), name: String(e.name), importPath: e.importPath }]));
+  return Object.fromEntries(stories.map((e) => [e.id, { id: e.id, title: String(e.title), name: String(e.name), importPath: e.importPath, tags: Array.isArray(e.tags) ? e.tags.map(String) : undefined }]));
 }
 
 /** The stories of the Storybook that is running, or an error that says how to start it. */

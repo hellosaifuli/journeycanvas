@@ -20,7 +20,7 @@ const app = resolve(arg('app') ?? fileURLToPath(new URL('../example', import.met
 const port = Number(arg('port') ?? 6106), base = `http://localhost:${port}`, built = process.argv.includes('--static');
 const shots = arg('shots');
 const file = (slug) => join(app, '.storybook/journeys', `${slug}.journey.json`);
-const kept = readFileSync(file('order-a-snack'), 'utf8'), cart = join(app, 'src/screens/Cart.tsx'), code = readFileSync(cart, 'utf8'), home = join(app, 'src/screens/Home.stories.tsx'), homeCode = readFileSync(home, 'utf8'), everywhere = join(app, 'src/base.css'), baseCode = readFileSync(everywhere, 'utf8');
+const kept = readFileSync(file('order-a-snack'), 'utf8'), cart = join(app, 'src/screens/Cart.tsx'), code = readFileSync(cart, 'utf8'), home = join(app, 'src/screens/Home.stories.tsx'), homeCode = readFileSync(home, 'utf8'), states = join(app, 'src/screens/Cart.stories.tsx'), statesCode = readFileSync(states, 'utf8'), everywhere = join(app, 'src/base.css'), baseCode = readFileSync(everywhere, 'utf8');
 const settings = join(app, '.storybook/journeys/settings.json'), agentNote = join(app, `node_modules/.cache/journey-canvas/agents/${process.pid}.json`);
 const journey = (slug = 'order-a-snack') => JSON.parse(readFileSync(file(slug), 'utf8'));
 
@@ -630,6 +630,18 @@ const keeping = async () => {
     await shot('14-only-broken');
   } finally { for (const f of others) renameSync(join(app, '.storybook/journeys', `${f}.away`), join(app, '.storybook/journeys', f)); }
 
+  console.log('A state for this size of screen');
+  start();
+  await go();
+  writeFileSync(states, `${statesCode}\nexport const ErrorDesktop = meta.story();\nexport const ErrorMobile = meta.story();\n`);
+  await review(/^Missing/);
+  const row = page.locator('.jc-item', { hasText: 'Cart, error' });
+  await expect('a phone journey is offered the story for phones, and says which', () => row.getAttribute('title').then((t) => t === 'Adds the story “Error Mobile”, from Screens/Cart'), 15_000);
+  await row.getByRole('button', { name: /^Add/ }).click();
+  await expect('and gets it', () => journey(mine).screens.some((s) => s.story === 'screens-cart--error-mobile'));
+  await expect('then it is there', async () => !await row.count());
+  writeFileSync(states, statesCode);
+
   console.log('Half written text');
   const said = (id, text, more) => ({ id, screen: 'cart', x: 0.5, y: 0.5, text, by: 'Teammate', at: new Date().toISOString(), ...more }), notes = () => journey(mine).comments;
   const box = page.locator('.jc-write textarea'), commentOn = async (id) => { await page.locator('.jc-canvas').focus(); await page.keyboard.press('c'); await page.locator(`[data-screen=${id}] .jc-face, [data-screen=${id}] .jc-missing`).first().click({ position: { x: 60, y: 150 }, force: true }); await box.waitFor(); };
@@ -720,7 +732,7 @@ try {
   console.log('  STOPPED', e.message.split('\n').slice(0, 6).join('\n  '));
   await page.screenshot({ path: join(resolve(shots ?? '/tmp'), 'stopped.png') });
 } finally {
-  if (!built) { writeFileSync(file('order-a-snack'), kept); writeFileSync(cart, code); writeFileSync(home, homeCode); writeFileSync(everywhere, baseCode); for (const f of [file('return-an-order'), file('keep-this'), settings, agentNote]) rmSync(f, { force: true }); }
+  if (!built) { writeFileSync(file('order-a-snack'), kept); writeFileSync(cart, code); writeFileSync(home, homeCode); writeFileSync(everywhere, baseCode); writeFileSync(states, statesCode); for (const f of [file('return-an-order'), file('keep-this'), settings, agentNote]) rmSync(f, { force: true }); }
   await browser.close();
   stop();
 }

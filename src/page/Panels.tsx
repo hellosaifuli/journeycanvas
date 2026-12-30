@@ -56,9 +56,9 @@ type Why = 'missing' | 'alone' | 'state';
 const ICONS = { missing: AlertIcon, alone: BranchIcon, state: BookmarkHollowIcon };
 
 /** One thing to look at: an icon, a name, a few words on why, and what to do about it. */
-const Item = ({ kind, name, why, children }: { kind: Why; name: ReactNode; why: string; children?: ReactNode }) => {
+const Item = ({ kind, name, why, title, children }: { kind: Why; name: ReactNode; why: string; title?: string; children?: ReactNode }) => {
   const Icon = ICONS[kind];
-  return <div className="jc-item"><span className="jc-tile" data-kind={kind}><Icon size={14} /></span><p>{name}<small>{why}</small></p>{children}</div>;
+  return <div className="jc-item" title={title}><span className="jc-tile" data-kind={kind}><Icon size={14} /></span><p>{name}<small>{why}</small></p>{children}</div>;
 };
 
 const Skip = ({ name, onClick }: { name: string; onClick: () => void }) => <Button className="jc-skip" icon={<CloseIcon size={9} />} aria-label={`${name} isn’t needed`} title="Not needed" onClick={onClick} />;
@@ -92,7 +92,7 @@ export function Fix({ unread, gaps, journey: j, stories, readOnly, onEdit, onSho
         if (g.kind !== 'unused') return null;
         const name = `${g.name}, ${g.state}`;
         return (
-          <Item key={`${g.screen} ${g.state}`} kind="state" name={name} why="Not in this journey">
+          <Item key={`${g.screen} ${g.state}`} kind="state" name={name} why="Not in this journey" title={`Adds the story “${stories[g.story].name}”, from ${stories[g.story].title}`}>
             {!readOnly && <><Skip name={name} onClick={() => skip(at(g.screen), [g.state])} /><Button kind="line" aria-label={`Add ${name}`} onClick={() => beside(at(g.screen), { story: g.story })}>Add</Button></>}
           </Item>
         );

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   EVERY, SIZES, applyPatch, approvalStatus, arrange, cardOf, emptyJourney, exitsOf, findGaps, freeSpot, gapText, isEmptyPatch, isSlug, makeApproval, newId, orList,
-  parseJourney, printJourney, readJourney, replay, screenName, slugify, startOf, stateOf, stepOf, undoPatch, unreadable,
+  parseJourney, printJourney, readJourney, replay, screenName, sizeOfStory, slugify, startOf, stateOf, stepOf, undoPatch, unreadable,
 } from '../src/journey';
-import type { Comment, Gap, Journey, Link, Patch, Screen, Stories } from '../src/journey';
+import type { Comment, Gap, Journey, Link, Patch, Screen, Size, Stories, Story } from '../src/journey';
 
 const screen = (id: string, more: Partial<Screen> = {}): Screen => ({ id, x: 0, y: 0, story: `${id}--default`, ...more });
 const link = (from: string, to: string, label?: string): Link => ({ id: `${from}-${to}`, from, to, ...(label ? { label } : {}) });
@@ -236,6 +236,42 @@ describe('gaps', () => {
 
   it('reads the state from the name of a story', () => {
     expect(['Default', 'Loading', 'NoResults', 'No results', 'Zero-orders', 'Card declined', 'Terror', 'Emptying'].map((n) => stateOf(story('a', 'A', n)))).toEqual([undefined, 'loading', undefined, 'empty', 'empty', 'error', undefined, undefined]);
+  });
+  it.each<[string | undefined, string[]]>([
+    ['error', ['Wrong password', 'Account locked', 'Link expired', 'Not found', 'Card declined', 'Something went wrong', 'Timed out', 'No internet', 'Loading failed', 'No data, error', 'Logging in - wrong code']],
+    ['empty', ['No orders yet', 'No saved cards yet', 'No messages', 'No coupons found', 'No orders in this period', 'Nothing here', 'Fresh', 'Fresh account', 'First time', 'First-time user', 'Empty cart']],
+    ['loading', ['Logging in', 'Signing you in', 'Sending', 'Sending the code', 'Sending…', 'Checking email', 'Creating account', 'Creating your account', 'Placing order', 'Processing payment', 'Saving', 'Please wait']],
+    [undefined, ['Shipping', 'Settings', 'Billing', 'Tracking', 'Booking', 'Pricing', 'Greeting', 'Onboarding', 'Landing', 'Checking account', 'Checking out', 'Saving accounts', 'Savings', 'Connecting flights', 'Refreshing drinks', 'Processing fee', 'Waiting list',
+      'Fresh fruit', 'Baked fresh', 'First time offer', 'Empty fields', 'No errors', 'No access', 'No thanks', 'No longer available for this area', 'Unlocked', 'Founder', 'Night']],
+  ])('knows %s from other names', (state, names) => { for (const name of names) expect([name, stateOf({ name })]).toEqual([name, state]); });
+  it.each<[Size | undefined, Partial<Story>[]]>([
+    ['phone', [{ name: 'Mobile' }, { name: 'Error — Mobile' }, { name: 'Mobile error' }, { name: 'Small phone' }, { name: 'iPhone 15' }, { name: 'Empty_mobile' }, { title: 'Mobile/Cart' }, { title: 'Screens/MobileCart' }, { title: 'Cart/Mobile' }, { tags: ['dev', 'phone'] }, { tags: ['size:mobile'] }, { name: 'Mobile', title: 'Desktop/Cart' }]],
+    ['tablet', [{ name: 'Tablet' }, { name: 'On an iPad' }, { tags: ['tablet-only'] }]],
+    ['desktop', [{ name: 'Error, desktop' }, { title: 'Desktop/Cart' }, { name: 'Laptop' }]],
+    [undefined, [{}, { name: 'Mobile number error' }, { name: 'Wrong phone' }, { name: 'Verify phone' }, { name: 'Phone verification' }, { name: 'Mobile payment' }, { title: 'Fields/Phone' }, { title: 'Forms/PhoneNumber' }, { name: 'Mobile and desktop' }, { name: 'Automobile' }, { name: 'Desktop notifications' }, { name: 'Microphone' }]],
+  ])('sees that a story is for %s', (size, all) => { for (const s of all) expect([s, sizeOfStory({ name: 'Default', title: 'Screens/Cart', ...s })]).toEqual([s, size]); });
+  it('offers the story that is for the size of the screen, and none that is for another', () => {
+    const twins = stories(story('cart', 'Cart', 'Full'), story('x-d', 'Cart', 'Error, desktop'), story('x-m', 'Cart', 'Error, mobile'), story('e', 'Cart', 'Empty'), story('l-d', 'Cart', 'Loading, desktop'));
+    const found = (size: Size, own?: Size) => findGaps(journey({ size, screens: [screen('a', { story: 'cart', size: own })] }), twins).map((g) => [g.kind, g.kind === 'unused' ? g.story : g.kind === 'states' && g.states.join()]);
+    expect(found('phone')).toEqual([['unused', 'e'], ['unused', 'x-m'], ['states', 'loading']]);
+    expect(found('desktop')).toEqual([['unused', 'l-d'], ['unused', 'e'], ['unused', 'x-d']]);
+    expect(found('desktop', 'phone')).toEqual(found('phone'));
+    expect(found('tablet')).toEqual([['unused', 'e'], ['states', 'loading,error']]);
+  });
+  it('offers the story that is most like the screen', () => {
+    const all = stories(story('p', 'Sign in', 'With password'), story('code', 'Sign in', 'Wrong code'), story('pass', 'Sign in', 'Wrong password'));
+    expect(findGaps(journey({ screens: [screen('a', { story: 'p' })] }), all)[0]).toMatchObject({ kind: 'unused', state: 'error', story: 'pass' });
+  });
+  it('counts the states that the journey has already, planned or on a screen of its own', () => {
+    const all = stories(...complete, story('declined', 'Payment declined')), at = (missing: string, id = 'm'): Screen => ({ id, x: 0, y: 0, missing });
+    const states = (j: Partial<Journey>) => findGaps(journey({ ...j, screens: [screen('a', { story: 'cart' }), ...(j.screens ?? [])] }), all).flatMap((g) => (g.kind === 'unused' ? [g.state] : g.kind === 'states' ? g.states : []));
+    expect(states({})).toEqual(['loading', 'empty', 'error']);
+    expect(states({ screens: [at('Cart, error')] })).toEqual(['loading', 'empty']);
+    expect(states({ screens: [at('Payment failed')], links: [link('a', 'm')] })).toEqual(['loading', 'empty']);
+    expect(states({ screens: [at('Payment failed')] })).toEqual(['loading', 'empty', 'error']);
+    const plain = stories(story('cart', 'Cart'), story('declined', 'Payment declined'));
+    const j = journey({ screens: [screen('a', { story: 'cart' }), screen('d', { story: 'declined' })], links: [link('a', 'd')] });
+    expect(findGaps(j, plain).find((g) => g.screen === 'a')).toMatchObject({ kind: 'states', states: ['loading', 'empty'] });
   });
   it('finds a screen that nobody built, first', () => {
     const gaps = findGaps(journey({ screens: [screen('a', { story: 'cart' }), { id: 'b', x: 0, y: 0, missing: 'Sold out' }], links: [link('a', 'b')] }), stories(story('cart', 'Cart')));
