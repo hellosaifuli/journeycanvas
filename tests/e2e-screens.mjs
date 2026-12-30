@@ -130,7 +130,6 @@ const parts = {
     check('a comment keeps every letter while the cards load', await page.locator('.jc-write textarea').inputValue() === text.repeat(2), await page.locator('.jc-write textarea').inputValue());
     check('and only the browser’s own dialog could touch the box', await page.evaluate(() => window.lefts) <= 1, await page.evaluate(() => window.lefts));
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Close review' }).click();
     await page.getByRole('button', { name: 'Add screens' }).first().click();
     const search = page.getByRole('searchbox', { name: 'Find a story' });
     for (const name of ['Focus again', 'Focus dialog', 'Open drawer', 'Focus soon']) {
