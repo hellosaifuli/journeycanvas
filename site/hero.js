@@ -120,6 +120,7 @@
     /* By themselves they only fly to a canvas that shows, not while somebody reads a story */
     const auto = () => { idle = setTimeout(() => { if (!document.hidden && JC.here()) all(); else auto(); }, 4200); }, go = () => JC.here() && all();
     auto();
+    for (const type of ['pointerdown', 'keydown']) host.addEventListener(type, e => { if (e.isTrusted) clearTimeout(idle); }, true);   // somebody is at work in the window, so nothing moves by itself
     seen(host, () => { if (scrollY > 60) go(); else addEventListener('scroll', go, { once: true, passive: true }); }, .4);
   });
 })();
