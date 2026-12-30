@@ -4,6 +4,7 @@ import { useStorybookApi } from 'storybook/manager-api';
 import { calm } from './calm';
 import { globalsOf } from './entry';
 import { tellPins } from './Pins';
+import { pressable } from './press';
 
 export const storyUrl = (id: string, globals = '') => `iframe.html?id=${encodeURIComponent(id)}&viewMode=story${globals && `&globals=${encodeURIComponent(globals)}`}`;
 
@@ -72,18 +73,7 @@ function Picture({ screen, story, name, width, height, scale, globals }: LivePro
   );
 }
 
-const TAPPABLE = 'button, a[href], [role="button"], [role="link"], [role="tab"], [role="menuitem"], input[type="submit"], summary';
-export const cleanText = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
-
-/** What a button says: its text, or its label when it only shows an icon. */
-export const textOf = (el: Element) => cleanText(el.textContent) || cleanText(el.getAttribute('aria-label')) || cleanText((el as HTMLInputElement).value);
-export const tappable = (el: EventTarget | null) => (el as Element | null)?.closest?.(TAPPABLE) ?? null;
-
-/** The texts of the real buttons and links on a screen, in the order they appear. */
+/** The names of what can be pressed on a screen, the likeliest first. */
 export function buttonsOn(screen: string): string[] {
-  try {
-    const root = frames.get(screen)?.contentDocument?.getElementById('storybook-root');
-    const all = [...(root?.querySelectorAll<HTMLElement>(TAPPABLE) ?? [])].filter((el) => !(el as HTMLButtonElement).disabled && el.getClientRects().length);
-    return [...new Set(all.map(textOf))].filter((t) => t && t.length <= 40);
-  } catch { return []; }
+  try { return pressable(frames.get(screen)!.contentDocument!); } catch { return []; }
 }

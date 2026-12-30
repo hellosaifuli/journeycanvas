@@ -267,6 +267,53 @@ const parts = {
     await expect('the keyboard can still place one', () => page.locator('.jc-pin-new').count());
     await page.context().close();
   },
+
+  async buttons() {
+    if (built) return;
+    console.log('What can be pressed on a screen');
+    let page = await open('/journeys/late-snack');
+    /** Opens a connection by its name, and reads what is offered for it. */
+    const offers = async (label, screen) => {
+      await page.locator(`[data-screen=${screen}] .jc-live[data-state=shown]`).waitFor();
+      await page.waitForTimeout(300);
+      await page.locator('.jc-label', { hasText: label }).first().click();
+      return page.locator('.jc-chip').allTextContents();
+    };
+    const name = page.locator('.jc-link-pop input'), more = page.locator('.jc-chips>span').last();
+    let list = await offers('Pay now', 'cart');
+    check('what is in an open drawer comes first', list[0] === 'Close', list);
+    await name.fill('');
+    await expect('and it says that there is more', async () => /^Type to find \d+ more$/.test(await more.innerText()));
+    await name.fill('check');
+    await expect('typing finds the rest', async () => (await page.locator('.jc-chip').allTextContents()).join() === 'Checkout');
+    await shot(page, 'buttons-typed');
+    await name.fill('Pay now');
+    await page.keyboard.press('Escape');
+
+    list = await offers('Order 1043', 'table');
+    check('rows and boxes that can be pressed are there, before the bars at the top', list.join() === 'Order 1044,Order 1045,See all orders,Menu,Help,Account,Home,Orders', list);
+    check('and what is hidden, switched off or has no name isn’t', !list.some((t) => /Not|Bar/.test(t)));
+    await shot(page, 'buttons-rows');
+    await page.locator('.jc-chip', { hasText: 'See all orders' }).click();
+    await expect('choosing one names the connection', () => journey().links.find((l) => l.id === 'table-cart').label === 'See all orders');
+    await page.context().close();
+
+    page = await open('/journeys/late-snack/play/table');
+    await (await played(page, 'table')).getByText('See all orders').click();
+    await expect('pressing that box in Play follows it', () => page.url().endsWith('/play/cart'));
+    await (await played(page, 'cart')).getByRole('button', { name: 'Pay now' }).click();
+    await expect('so does a button in a drawer', () => page.url().endsWith('/play/login'));
+    const file_ = journey();
+    file_.links.find((l) => l.id === 'table-cart').label = 'Order 1043';
+    writeFileSync(file, JSON.stringify(file_));
+    await page.goto(`${base}/?path=/journeys/late-snack/play/table`);
+    await (await played(page, 'table')).getByText('Order 1044').click();
+    await page.waitForTimeout(300);
+    check('another row doesn’t lead anywhere', page.url().endsWith('/play/table'));
+    await (await played(page, 'table')).getByText('Donut').first().click();
+    await expect('a row leads on, wherever it is pressed', () => page.url().endsWith('/play/cart'));
+    await page.context().close();
+  },
 };
 
 try {

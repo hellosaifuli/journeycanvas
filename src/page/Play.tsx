@@ -9,8 +9,9 @@ import { Button, typing, useKeys } from './bits';
 import { calm } from './calm';
 import { globalsOf } from './entry';
 import { colorsOf } from './look';
-import { cleanText, storyUrl, tappable, textOf } from './Live';
+import { storyUrl } from './Live';
 import { Pins, tellPins } from './Pins';
+import { pressed } from './press';
 import { pressFor, scrollAt } from './scroll';
 import type { Pin } from './Canvas';
 
@@ -69,14 +70,11 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
     tellPins(frame.current);
     pressFor(doc, () => (latest.current.commenting ? latest.current.pin : undefined));
     doc.addEventListener('click', (e) => {
-      const el = tappable(e.target);
-      if (!el) return;
-      const says = textOf(el).toLowerCase();
-      const link = latest.current.exits.find((l) => l.label && cleanText(l.label).toLowerCase() === says);
-      if (link) { e.preventDefault(); e.stopPropagation(); latest.current.go(link.to); } else {
-        if (el.closest('a[href]')) e.preventDefault();
-        setMiss((n) => n + 1);
-      }
+      if (!(e.target as Element).closest) return;
+      const hit = pressed(e.target as Element, latest.current.exits), link = hit?.links[0];
+      if (link) { e.preventDefault(); e.stopPropagation(); latest.current.go(link.to); return; }
+      if ((e.target as Element).closest('a[href]')) e.preventDefault();
+      if (hit) setMiss((n) => n + 1);
     }, true);
     doc.addEventListener('keydown', (e) => { if (e.key === 'Escape') root.current?.focus(); });
   };

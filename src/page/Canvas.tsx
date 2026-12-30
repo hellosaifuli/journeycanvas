@@ -587,8 +587,8 @@ function LinkEditor({ link, from, to, at, onSave, onRemove, onClose }: { link: L
   const save = (text = label) => { const t = text.trim(); if (t !== kept.current) { kept.current = t; onSave(t); } };
   const latest = useRef(save);
   latest.current = save;
-  const wanted = label.trim().toLowerCase();
-  const show = taps.filter((t) => t !== label.trim()).sort((a, b) => Number(b.toLowerCase().includes(wanted)) - Number(a.toLowerCase().includes(wanted))).slice(0, 8);
+  // Only typing narrows the list: who opens a connection that has a name may want another button.
+  const typed = label === (link.label ?? '') ? '' : label.trim().toLowerCase(), others = taps.filter((t) => t !== label.trim() && t.toLowerCase().includes(typed)), show = others.slice(0, 8);
   return (
     <Popover x={at.x - 130} y={at.y + 20} label={`Connection from ${from} to ${to}`} className="jc-link-pop" onClose={() => { latest.current(); onClose(); }}>
       <label className="jc-field">
@@ -599,6 +599,7 @@ function LinkEditor({ link, from, to, at, onSave, onRemove, onClose }: { link: L
         <div className="jc-chips">
           <span>Buttons on {from}</span>
           {show.map((t) => <button key={t} type="button" className="jc-chip" onClick={() => { setLabel(t); save(t); onClose(); }}>{t}</button>)}
+          {others.length > 8 && <span>{typed ? `and ${others.length - 8} more` : `Type to find ${others.length - 8} more`}</span>}
         </div>
       )}
       <Button kind="danger" icon={<TrashIcon size={12} />} onClick={onRemove}>Remove connection</Button>
