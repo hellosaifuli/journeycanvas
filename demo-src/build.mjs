@@ -25,6 +25,8 @@ const made = await build({
       b.onResolve({ filter: /^(react|react-dom|@storybook\/icons)(\/|$)/ }, ({ path, pluginData, kind }) => (pluginData === 'here' ? undefined : b.resolve(path, { resolveDir: here, kind, pluginData: 'here' })));
       // The demo plays a Storybook on the visitor's own computer.
       b.onResolve({ filter: /\/where$/ }, () => ({ path: join(here, 'where.ts') }));
+      // Links with a password need a server. The demo plays them, so the real client and the screen copier stay out of this file.
+      b.onResolve({ filter: /\/share\/client$/ }, () => ({ path: join(here, 'client.ts') }));
       // server.ts borrows one function from the addon's file storage, and the rest of that file needs Node.
       b.onLoad({ filter: /src\/store\.ts$/ }, ({ path }) => ({ loader: 'ts', contents: readFileSync(path, 'utf8').match(/export function cleanAddress[^]+?\n}\n/)[0] }));
     },

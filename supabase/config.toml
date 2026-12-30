@@ -1,0 +1,5 @@
+project_id = "journeycanvas"
+
+# The function checks who is calling by itself: a token of the addon, a sign-in token, or nobody at all for the shared page.
+[functions.api]
+verify_jwt = false
