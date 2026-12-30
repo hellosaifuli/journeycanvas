@@ -314,7 +314,7 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
   await page.getByRole('button', { name: 'Sign in with GitHub' }).click();
   await expect('lists the links', async () => (await page.locator('.row').count()) === 5);
   check('with the team and its plan', await page.getByText('Snack Shop').isVisible() && await page.getByText('Team plan until 30 Dec 2027').isVisible());
-  await page.getByRole('button', { name: 'Copy the link to Order a snack' }).click();
+  await page.getByRole('button', { name: 'Copy link to Order a snack' }).click();
   await expect('answers a press on Copy link', async () => /Copied|Can’t copy/.test(await page.locator('.small').first().textContent()));
   check('nothing scrolls sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await picture(page, `account-${size}`);
@@ -329,6 +329,7 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
   check('asks before it deletes', !world.calls.some(([c]) => c.startsWith('DELETE')) && await page.getByText('Delete Order a snack?').isVisible());
   await picture(page, `account-delete-${size}`);
   await page.keyboard.press('Escape');
+  await expect('gives the keyboard back to the button', () => page.evaluate(() => document.activeElement.getAttribute('aria-label') === 'More for Order a snack'));
   await expect('Escape keeps it', async () => !(await page.locator('dialog').count()) && (await page.locator('.row').count()) === 5);
   await more('Delete');
   world.trouble['DELETE /shares/abc123'] = [500, { error: 'down', message: 'That didn’t work. Try again.' }];
@@ -336,7 +337,7 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
   await expect('says when deleting didn’t work', () => page.getByText('That didn’t work. Try again.').isVisible());
   world.trouble = {};
   await page.locator('dialog').getByRole('button', { name: 'Delete' }).click();
-  await expect('deletes', async () => (await page.locator('.row').count()) === 4);
+  await expect('deletes, says so, and goes back to the title', async () => (await page.locator('.row').count()) === 4 && await page.getByText('Order a snack is deleted.').isVisible() && await page.evaluate(() => document.activeElement.tagName === 'H1'));
   await account('Disconnect Storybook');
   await picture(page, `account-disconnect-${size}`);
   await page.locator('dialog').getByRole('button', { name: 'Cancel' }).click();
@@ -354,7 +355,7 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
   await picture(page, `account-ended-${size}`);
   world.until = null; world.shares = [];
   await page.reload();
-  await expect('shows an account without links', () => page.getByRole('heading', { name: 'Share your first journey' }).isVisible());
+  await expect('shows an account without links', () => page.getByRole('heading', { name: 'Make your first journey' }).isVisible());
   check('with three steps to start', (await page.locator('.start li').count()) === 3 && await page.locator('.start').getByText('coming soon').isVisible());
   check('that doesn’t scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.locator('.cmd').click();
