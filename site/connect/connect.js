@@ -1,6 +1,6 @@
 /* Connects a Storybook: sign in, compare the code, press once.
    It never connects by itself. Whoever has the code gets into the account, so somebody could send this link with their own code in it. */
-import { CODE, api, comeBack, doors, el, gate, note, says, show, bar, signOut, signedIn } from './auth.js';
+import { CODE, api, comeBack, door, el, gate, note, says, show, bar, signOut, signedIn } from './auth.js';
 
 /* The code waits in the tab while the person is at GitHub or Google. */
 const KEPT = 'journey-canvas/code';
@@ -10,7 +10,7 @@ const kept = () => { try { return sessionStorage.getItem(KEPT); } catch { return
 const gone = () => { keep(); gate('cut', 'This code has run out', says('Press Sign in in your Storybook to get a new one.')); };
 const stuck = e => gate('cut', 'This isn’t working right now', says(e.message), el('button', { type: 'button', class: 'btn', onclick: () => location.reload() }, 'Try again'));
 const failed = e => (e.code === 'code_gone' ? gone() : e.code === 'signed_out' ? ask() : stuck(e));
-const ask = wrong => gate('in', 'Sign in to connect your Storybook', doors(), wrong && note('Signing in didn’t work. Try again.'));
+const ask = wrong => door('Connect your Storybook', 'Sign in, and you can send journeys from your Storybook to clients as links with a password.', wrong);
 
 async function confirm(code) {
   const [info, me] = await Promise.all([api('/connect/info', { method: 'POST', body: { code } }), api('/me')]);
