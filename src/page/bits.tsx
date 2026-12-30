@@ -36,9 +36,10 @@ export function useKeys(act: (key: string) => boolean) {
 
 /**
  * `used`: somebody got to where they are with the Tab key. Then a key is for the button it is on, and it may show where it is.
+ * `last`: the last thing they used was a key, and not the mouse.
  * `lost`: when the box they were typing in went away under their hands.
  */
-export const keyboard = { used: false, lost: 0 };
+export const keyboard = { used: false, last: false, lost: 0 };
 /** The rest of a sentence isn't meant as shortcuts, until there is a pause. */
 export const stillTyping = (e: { key: string; metaKey: boolean; ctrlKey: boolean }) => {
   if (Date.now() - keyboard.lost > 1500 || e.key.length !== 1 || e.metaKey || e.ctrlKey) return false;
@@ -46,22 +47,21 @@ export const stillTyping = (e: { key: string; metaKey: boolean; ctrlKey: boolean
   return true;
 };
 if (typeof window !== 'undefined') {
-  window.addEventListener('keydown', (e) => { if (e.key === 'Tab') keyboard.used = true; }, true);
-  window.addEventListener('pointerdown', () => { keyboard.used = false; }, true);
+  window.addEventListener('keydown', (e) => { keyboard.last = true; if (e.key === 'Tab') keyboard.used = true; }, true);
+  window.addEventListener('pointerdown', () => { keyboard.used = keyboard.last = false; }, true);
 }
 
-/** Calls back on Escape, on a press outside, and when the Tab key leads outside. The button that opened it closes it by itself. */
+/** Calls back on Escape and on a press outside. The button that opened it closes it by itself. */
 export function useDismiss(close: () => void) {
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(close);
   latest.current = close;
   useEffect(() => {
-    const press = (e: Event) => { const t = e.target as Element; if (!ref.current?.contains(t) && !t.closest?.('[aria-haspopup][aria-expanded=true]')) latest.current(); };
+    const press = (e: PointerEvent) => { const t = e.target as Element; if (!ref.current?.contains(t) && !t.closest?.('[aria-haspopup][aria-expanded=true]')) latest.current(); };
     const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); latest.current(); } };
     document.addEventListener('pointerdown', press, true);
-    document.addEventListener('focusin', press, true);
     document.addEventListener('keydown', key, true);
-    return () => { document.removeEventListener('pointerdown', press, true); document.removeEventListener('focusin', press, true); document.removeEventListener('keydown', key, true); };
+    return () => { document.removeEventListener('pointerdown', press, true); document.removeEventListener('keydown', key, true); };
   }, []);
   return ref;
 }
@@ -90,13 +90,13 @@ export function Popover({ x, y, label, className = '', focus = true, onClose, ch
     const before = document.activeElement as HTMLElement | null;
     const box = ref.current!, first = box.querySelector<HTMLElement>('[autofocus], [data-first]') ?? box.querySelector<HTMLElement>('input, textarea, button');
     // Somebody who opened it with the mouse only needs the keys to be in here, unless there is something to fill in.
-    if (focus) (keyboard.used || first?.matches('input, textarea') ? first : box)?.focus();
+    if (focus) (keyboard.last || first?.matches('input, textarea') ? first : box)?.focus();
     return () => { if (before?.isConnected && (document.activeElement === document.body || !document.activeElement)) before.focus({ preventScroll: true }); };
   }, []);
   /** Tab past either end closes it, and the keys are back on what opened it. */
   const keys = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Tab') return arrows(e);
-    const all = [...ref.current!.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select, textarea')];
+    const all = [...ref.current!.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled, [type=radio]:not(:checked)), select, textarea')];
     if (e.target === (e.shiftKey ? all[0] : all.at(-1)) || (e.shiftKey && e.target === ref.current)) { e.preventDefault(); onClose(); }
   };
   return (
