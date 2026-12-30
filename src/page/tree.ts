@@ -1,6 +1,6 @@
 /** Groups stories the way Storybook's own sidebar does, so the list on the right reads the same as the one on the left. */
 import { sizeOfStory, stateOf } from '../journey';
-import type { Size, Stories, Story } from '../journey';
+import type { Journey, Size, Stories, Story } from '../journey';
 
 export interface Branch { id: string; name: string; kind: 'root' | 'folder' | 'component'; branches: Branch[]; stories: Story[]; open: boolean }
 
@@ -12,12 +12,19 @@ const parts = (title: string) => title.split('/').map((p) => p.trim()).filter(Bo
 
 const isScreen = ({ title }: Story) => { const path = parts(title); return path.slice(0, -1).some((p) => SCREENS.test(p)) || SCREEN.test(path.at(-1) ?? ''); };
 
-/** The size most whole screens here are made for. A desktop when their names don't say. */
-export function usualSize(stories: Stories): Size {
+/** The size that most of them have, if any has one. */
+function mostOf(sizes: (Size | undefined)[]): Size | undefined {
   const count = { desktop: 0, phone: 0, tablet: 0 };
-  for (const s of Object.values(stories)) if (isScreen(s)) { const size = sizeOfStory(s); if (size) count[size]++; }
-  return (Object.keys(count) as Size[]).sort((a, b) => count[b] - count[a])[0];
+  for (const size of sizes) if (size) count[size]++;
+  const most = (Object.keys(count) as Size[]).sort((a, b) => count[b] - count[a])[0];
+  return count[most] ? most : undefined;
 }
+
+/** The size most whole screens here are made for, or `or` when their names don't say. */
+export const usualSize = (stories: Stories, or: Size = 'desktop'): Size => mostOf(Object.values(stories).filter(isScreen).map(sizeOfStory)) ?? or;
+
+/** The size to start another journey with: the one of the journey that was open last, or else of most journeys. */
+export const nextSize = (journeys: Record<string, Pick<Journey, 'size'>>, last = ''): Size | undefined => (Object.hasOwn(journeys, last) ? journeys[last].size : mostOf(Object.values(journeys).map((j) => j.size)));
 
 /**
  * One story for each component that looks like a whole screen, to start a journey with: one for this size, or for none in particular.

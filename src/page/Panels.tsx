@@ -246,7 +246,7 @@ export function Approval({ unread, journey: j, stories, prints, gaps, user, onNa
           </p>
         </div>
       )))}
-      {!list.length && !unread && (left.length || readOnly ? null : <p className="jc-hint">{j.screens.length ? 'Nothing is missing.' : 'Add a few screens first.'}</p>)}
+      {!list.length && !unread && !left.length && !readOnly && (j.links.length ? <p className="jc-hint">Nothing is missing.</p> : !j.screens.length && <p className="jc-hint">Add a few screens first.</p>)}
       {left.length > 0 && <p className={list.length ? 'jc-hint' : 'jc-warn'}>{left.join(' and ')}.</p>}
       {!readOnly && !mine?.current && !mine?.unsure && (
         <>

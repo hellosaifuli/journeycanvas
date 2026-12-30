@@ -16,6 +16,9 @@ export function Button({ kind = 'plain', icon, count, on, className = '', childr
 
 export const typing = (e: { target: EventTarget | null }) => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
 
+/** A finger instead of a mouse: no keys to press, and a keyboard that covers half the page. */
+export const touch = () => matchMedia('(pointer: coarse)').matches;
+
 /**
  * Single keys that work wherever you last clicked in the addon, and while the mouse is over it. `act` returns true when it used the key.
  * Storybook listens on the document for some of them, such as 1, 2 and 3, so this listens one step earlier.

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, FocusEvent, KeyboardEvent, MouseEvent } from 'react';
 import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
-import { AddIcon, AlertIcon, ArrowLeftIcon, ChevronSmallDownIcon, CloseIcon, EditIcon, EllipsisIcon, GridIcon, LightningIcon, PassedIcon, PlayIcon, ShareIcon, SidebarAltIcon, TimeIcon, TrashIcon, UndoIcon, WandIcon } from './icons';
+import { AddIcon, AlertIcon, ArrowLeftIcon, ChevronSmallDownIcon, CloseIcon, EditIcon, EllipsisIcon, GridIcon, LightningIcon, PassedIcon, PlayIcon, ShareIcon, SidebarAltIcon, StopIcon, TimeIcon, TrashIcon, UndoIcon, WandIcon } from './icons';
 import { approvalStatus, arrange, findGaps, inRows, screenName, undoPatch } from '../journey';
 import type { Comment, Patch, Size, Story } from '../journey';
 import { PAGE_URL } from '../protocol';
@@ -23,6 +23,7 @@ import { Help, Tools } from './Tools';
 import type { Tool } from './Tools';
 import { along, lastJourney, lastStory, rememberJourney } from './entry';
 import { styles } from './styles';
+import { nextSize } from './tree';
 import { useSidebarDrag, useStoryDrag } from './useStoryDrag';
 import { useJourneys, useStories } from './useJourneys';
 
@@ -31,7 +32,7 @@ const WIDE = 900, ASIDE = 'journey-canvas/panel';
 
 export function Page() {
   const api = useStorybookApi() as any, { path, theme } = useStorybookState() as any;
-  const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void }; bad?: boolean }>();
+  const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void }; bad?: boolean; /** Also in another journey. */ stays?: boolean }>();
   const data = useJourneys(useCallback((text: string) => setToast({ text, bad: true }), []));
   const { stories, loaded, unread } = useStories();
   const { journeys, readOnly } = data;
@@ -73,6 +74,9 @@ export function Page() {
   }, []);
   useEffect(() => { if (journey) rememberJourney(slug!); }, [slug, !journey]);
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(undefined), toast.action ? 9000 : 6000); return () => clearTimeout(t); } }, [toast]);
+  // What it says is about the journey that was open.
+  const before = useRef(slug);
+  useEffect(() => { if (before.current && before.current !== slug) setToast((t) => (t?.stays ? t : undefined)); before.current = slug; }, [slug]);
   // A message at the bottom would cover the buttons of the screen being played.
   useEffect(() => { if (playing) setToast(undefined); }, [playing]);
   // Somebody else can remove what is selected here.
@@ -103,7 +107,13 @@ export function Page() {
   const certain = gaps.filter(isCertain).length;
   const approvals = useMemo(() => (journey ? approvalStatus(journey, data.prints, !unread) : []), [journey, data.prints, unread]);
   const unresolved = journey?.comments.filter((c) => !c.done).length ?? 0;
-  const edit = (patch: Parameters<typeof data.edit>[1], options?: { undoable?: boolean; join?: boolean }) => slug && data.edit(slug, patch, options);
+  const edit = (patch: Patch, options?: { undoable?: boolean; join?: boolean }) => {
+    if (!slug || !journey) return;
+    const adds = (what: 'screens' | 'links') => Object.entries(patch[what] ?? {}).some(([id, now]) => now && !journey[what].some((o) => o.id === id));
+    if (adds('screens')) start.did('add');
+    if (adds('links')) start.did('connect');
+    data.edit(slug, patch, options);
+  };
   /** Undo and redo leave the work of others alone, and say so when that keeps something. */
   const travel = (way: 'undo' | 'redo') => {
     const { kept = [], stuck } = data[way](slug!) ?? {}, one = journey?.screens.find((s) => s.id === kept[0]);
@@ -123,8 +133,10 @@ export function Page() {
   const toggleAside = () => { if (!wide) return setOver(!over); setAside(!aside); try { localStorage.setItem(ASIDE, aside ? 'off' : 'on'); } catch { /* private window */ } };
 
   /* What a new person has done, for the list that ticks itself. */
-  const start = useStart(readOnly, { add: (journey?.screens.length ?? 0) > 1, connect: !!journey?.links.length });
-  useEffect(() => { if (playing) start.did('play'); }, [playing]);
+  const start = useStart(readOnly, { add: !!journey?.screens.length, connect: !!journey?.links.length }, journey && slug);
+  // Opening Play is enough where there is nowhere to go.
+  const stuck = playing && !journey?.links.length;
+  useEffect(() => { if (stuck) start.did('play'); }, [stuck]);
   useEffect(() => { if (panel === 'fix') start.did('missing'); if (panel === 'comments' && readOnly) start.did('read'); if (approvals.some((a) => a.by === data.user)) start.did('approve'); }, [panel, approvals]);
   useEffect(() => { if (journey?.links.length) setHint(false); }, [journey?.links.length]);
   // Two screens and no line yet: that's when it helps to see how they connect.
@@ -142,6 +154,7 @@ export function Page() {
     else open('comments');
   };
   const play = (from = '') => { setTool('move'); go(slug!, `/play${from && `/${from}`}`); };
+  const stop = () => { setCommenting(false); setPin(undefined); go(slug!); };
 
   const show = (screen: string) => (playing ? go(slug!, `/play/${screen}`) : canvas.current?.show(screen));
   /** In a narrow window the panel lies over the canvas, so it makes room for what it points at. */
@@ -150,14 +163,19 @@ export function Page() {
   const open = (name: PanelName | null) => { setReplacing(undefined); setPin(undefined); setPanel(name); };
 
   const pickStory = (screen: string) => { setReplacing(screen); setPanel('add'); };
-  const addStory = (story: string, at?: { clientX: number; clientY: number }) => {
-    const target = replacing && journey?.screens.find((s) => s.id === replacing);
+  const addStory = (story: string) => {
+    const target = replacing && journey?.screens.find((s) => s.id === replacing), here = journey!.screens.filter((s) => s.story === story);
     if (target) {
       edit({ screens: { [target.id]: { ...target, story, missing: undefined, note: undefined } } });
       setReplacing(undefined);
       setPanel(null);
       setSelection({ screens: [target.id] });
-    } else canvas.current?.add(story, at);
+    } else if (here.length) {
+      // One that is here already is shown, and the next one when it is here more often.
+      const at = here.findIndex((s) => selection && 'screens' in selection && selection.screens.includes(s.id));
+      makeRoom();
+      canvas.current?.show(here[(at + 1) % here.length].id, true);
+    } else canvas.current?.add(story);
   };
   const overCanvas = (e: { clientX: number; clientY: number }) => !!(document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest('.jc-canvas');
   const drag = useStoryDrag((story, e) => { if (overCanvas(e)) canvas.current?.add(story.id, e); });
@@ -184,7 +202,9 @@ export function Page() {
     const seed = seeds.current, made = seed && journeys[seed.slug];
     if (!made) return;
     seeds.current = undefined;
-    data.edit(seed.slug, { screens: Object.fromEntries(inRows(seed.stories, made.size).map((s) => [s.id, s])) });
+    // A journey starts with these, so there is nothing to undo.
+    data.edit(seed.slug, { screens: Object.fromEntries(inRows(seed.stories, made.size).map((s) => [s.id, s])) }, { undoable: false });
+    start.did('add');
   });
   const remove = async () => {
     if (!slug || !journey) return;
@@ -193,7 +213,7 @@ export function Page() {
     deleting.current = slug;
     try { await data.remove(slug); } catch { deleting.current = undefined; return; }
     go('');
-    setToast({ text: `“${name}” was deleted.`, action: { label: 'Bring it back', run: () => { void data.restore(slug).then(() => go(slug)); setToast(undefined); } } });
+    setToast({ text: `“${name}” was deleted.`, stays: true, action: { label: 'Bring it back', run: () => { void data.restore(slug).then(() => go(slug)); setToast(undefined); } } });
   };
 
   const key = (e: KeyboardEvent) => {
@@ -227,7 +247,7 @@ export function Page() {
 
   // One button says where the journey stands, and opens the panel at what needs a look first.
   const status = approvals.some((a) => a.current) ? 'ok' : approvals.some((a) => a.unsure) ? 'unsure' : approvals.length ? 'old' : 'none', alert = status === 'old' || !!unread;
-  const next: Review = status === 'old' || status === 'unsure' ? 'approval' : certain ? 'fix' : unresolved ? 'comments' : 'approval';
+  const next: Review = status === 'old' || status === 'unsure' ? 'approval' : certain || (!journey?.links.length && (journey?.screens.length ?? 0) > 1) ? 'fix' : unresolved ? 'comments' : 'approval';
   const waiting = [unread && `Can’t be checked right now, ${unreadText(unread)!.slice(0, -1)}`, certain && `${certain} missing`, unresolved && many(unresolved, 'open comment')].filter(Boolean).join(', ');
   const openMenu = (name: 'journeys' | 'more') => (e: MouseEvent<HTMLElement>) => { menuAt.current = e.currentTarget.offsetLeft; setMenu(menu === name ? null : name); };
   const bar = (
@@ -251,8 +271,10 @@ export function Page() {
             icon={status === 'ok' ? <PassedIcon size={13} /> : alert ? <AlertIcon size={13} /> : undefined} onClick={() => open(isReview(panel) ? null : next)}
           >{status === 'ok' ? 'Approved' : status === 'old' ? 'Out of date' : 'Review'}</Button>
           <Button className="jc-share-open" icon={<ShareIcon size={13} />} aria-haspopup="dialog" aria-expanded={menu === 'share'} onClick={() => setMenu(menu === 'share' ? null : 'share')}>Share</Button>
-          {!playing && <Button kind="play" icon={<PlayIcon size={11} />} disabled={!journey.screens.length} onClick={() => play()}>Play</Button>}
           {!playing && !wide && <Button icon={<SidebarAltIcon size={13} />} aria-label="Details" title="Details" on={over && !panel} onClick={() => { setPanel(null); setOver(panel ? true : !over); }} />}
+          {/* The same place starts and stops. A double click only starts. */}
+          {playing ? <Button kind="play" data-stop icon={<StopIcon size={11} />} aria-label="Stop playing" title="Stop playing (Esc)" onClick={(e) => { if (e.detail < 2) stop(); }}>Stop</Button>
+            : <Button kind="play" icon={<PlayIcon size={11} />} disabled={!journey.screens.length} onClick={() => play()}>Play</Button>}
         </div>
       )}
     </header>
@@ -273,7 +295,7 @@ export function Page() {
                 )) : playing ? (
                   <Play
                     journey={journey} stories={stories} at={step} readOnly={readOnly} commenting={commenting} activeComment={activeComment} draftPin={pin}
-                    onAt={(id) => go(slug!, `/play/${id}`)} onClose={() => { setCommenting(false); setPin(undefined); go(slug!); }} onCommenting={setCommenting} onPin={startPin} onComment={pressComment} onReview={() => setPanel('approval')}
+                    onAt={(id) => { start.did('play'); go(slug!, `/play/${id}`); }} onClose={stop} onCommenting={setCommenting} onPin={startPin} onComment={pressComment} onReview={() => setPanel('approval')}
                   />
                 ) : (
                   <>
@@ -317,7 +339,7 @@ export function Page() {
                 : panel === 'add' ? <AddScreens stories={stories} journey={journey} replacing={replacing && journey.screens.some((s) => s.id === replacing) ? screenName(journey.screens.find((s) => s.id === replacing)!, stories) : undefined} onAdd={addStory} onDrag={drag.start} onMissing={() => canvas.current?.addMissing()} />
                   : panel === 'fix' ? <Fix unread={unread} gaps={gaps} journey={journey} stories={stories} readOnly={readOnly} onEdit={edit} onShow={showBehind} onAdded={show} onPickStory={pickStory} />
                     : panel === 'comments' ? <Comments slug={slug!} journey={journey} stories={stories} user={data.user} onName={data.sign} readOnly={readOnly} active={activeComment} draftPin={pin} onActive={setActiveComment} onEdit={(p) => edit(p, { undoable: false })} onDelete={deleteComment} onPosted={(id) => { setPin(undefined); setActiveComment(id); start.did('comment'); }} onCancel={() => setPin(undefined)} onStart={() => { makeRoom(); setCommenting(true); }} onShow={show} />
-                      : <Approval unread={unread} journey={journey} stories={stories} prints={data.prints} gaps={gaps} user={data.user} onName={data.sign} readOnly={readOnly} onApprove={() => data.approve(slug!, data.user).then(() => setToast({ text: 'Approved. Commit the journey file to share it.' }))} onWithdraw={(by) => { void data.withdraw(slug!, by).catch(() => {}); }} onShow={showBehind} />}
+                      : <Approval unread={unread} journey={journey} stories={stories} prints={data.prints} gaps={gaps} user={data.user} onName={data.sign} readOnly={readOnly} onApprove={() => data.approve(slug!, data.user).then(() => setToast({ text: `Approved. Commit ${slug}.journey.json to share it.` }))} onWithdraw={(by) => { void data.withdraw(slug!, by).catch(() => {}); }} onShow={showBehind} />}
           </Panel>
         )}
 
@@ -330,7 +352,7 @@ export function Page() {
             {!readOnly && <button type="button" data-row className="jc-row jc-row-add" onClick={() => setMenu('new')}><AddIcon size={12} /> New journey</button>}
           </Popover>
         )}
-        {menu === 'new' && <Popover x={menuAt.current} y={4} label="New journey" onClose={() => setMenu(null)} className="jc-menu"><NewJourney onCreate={create} /></Popover>}
+        {menu === 'new' && <Popover x={menuAt.current} y={4} label="New journey" onClose={() => setMenu(null)} className="jc-menu"><NewJourney like={nextSize(journeys, journey ? slug : lastJourney())} onCreate={create} /></Popover>}
         {menu === 'more' && journey && (
           <Popover x={menuAt.current} y={4} label="More for this journey" onClose={() => setMenu(null)} className="jc-menu">
             <div className="jc-more">

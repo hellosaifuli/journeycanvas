@@ -54,7 +54,8 @@ export interface CanvasHandle {
   zoom: (way: number) => void;
   /** Shows screens at their real size, starting with the chosen one. */
   real: () => void;
-  show: (screen: string) => void;
+  /** Chooses a screen and goes there. With `near` it only goes there when the screen is out of sight. */
+  show: (screen: string, near?: boolean) => void;
   /** Adds a story at a place on the page, or next to the selected screen. Returns the new screen's id. */
   add: (story: string, at?: { clientX: number; clientY: number }) => string | undefined;
   addMissing: () => void;
@@ -286,7 +287,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     // After a drop the keys should work here, not in the list the story came from.
     add: (story, at) => { const id = add(story, at); if (at) root.current?.focus({ preventScroll: true }); return id; },
     zoom: step, real: toSomeScreen,
-    show: (id) => { onSelect({ screens: [id] }); reveal(j.screens, id, true); },
+    show: (id, near) => { onSelect({ screens: [id] }); reveal(j.screens, id, !near); },
   }));
 
   /* ---------- Pointer ---------- */
@@ -719,8 +720,8 @@ function LinkEditor({ link, from, to, at, onSave, onRemove, onClose }: { link: L
   const save = (text = label) => { const t = text.trim(); if (t !== kept.current) { kept.current = t; onSave(t); } };
   const latest = useRef(save);
   latest.current = save;
-  // Only typing narrows the list: who opens a connection that has a name may want another button.
-  const typed = label === (link.label ?? '') ? '' : label.trim().toLowerCase(), others = taps.filter((t) => t !== label.trim() && t.toLowerCase().includes(typed)), show = others.slice(0, 8);
+  // Only typing narrows the list: who opens a connection that has a name may want another button. So may somebody whose words are on none of them.
+  const typed = label === (link.label ?? '') ? '' : label.trim().toLowerCase(), near = taps.filter((t) => t.toLowerCase().includes(typed)), others = (near.length ? near : taps).filter((t) => t !== label.trim()), show = others.slice(0, 8);
   return (
     <Popover x={at.x - 130} y={at.y + 20} label={`Connection from ${from} to ${to}`} className="jc-link-pop" onClose={() => { latest.current(); onClose(); }}>
       <label className="jc-field">

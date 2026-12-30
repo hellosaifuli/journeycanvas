@@ -1,10 +1,10 @@
 /** For somebody who is new here: the first page, and a short list that ticks itself while they work. */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CheckIcon, ChevronSmallDownIcon, CloseIcon, SearchIcon } from './icons';
 import { SIZES } from '../journey';
 import type { Size, Stories } from '../journey';
-import { Button, keyText, many } from './bits';
+import { Button, keyText, many, touch } from './bits';
 import { likelyScreens, usualSize } from './tree';
 
 /* ---------- The first page ---------- */
@@ -45,17 +45,28 @@ function Tour() {
 /** Above this many, choosing for somebody would be a guess. */
 const FEW = 12;
 
-export function NewJourney({ stories, onCreate }: { stories?: Stories; onCreate: (name: string, size: Size, stories: string[]) => Promise<void> }) {
-  const [name, setName] = useState(''), [chosen, setSize] = useState<Size>(), [busy, setBusy] = useState(false), [find, setFind] = useState('');
+/** `first`: this is the whole page and not a box that somebody opened. `like`: the size of the journeys that are here already. */
+export function NewJourney({ stories, first, like, onCreate }: { stories?: Stories; first?: boolean; like?: Size; onCreate: (name: string, size: Size, stories: string[]) => Promise<void> }) {
+  const [name, setName] = useState(''), [chosen, setSize] = useState<Size>(), [busy, setBusy] = useState(false), [find, setFind] = useState(''), [nameless, setNameless] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
+  // The page starts with the name, unless the keyboard is in use somewhere else.
+  useEffect(() => { const at = document.activeElement; if (first && !touch() && (!at || at === document.body || at.matches('.jc'))) box.current?.focus({ preventScroll: true }); }, []);
   const [turned, setTurned] = useState<Record<string, boolean>>({});
   // Most Storybooks say it themselves, with stories that are called "Mobile" or "Phone".
-  const usual = useMemo(() => usualSize(stories ?? {}), [stories]), size = chosen ?? usual;
+  const usual = useMemo(() => usualSize(stories ?? {}, innerWidth < 600 ? 'phone' : 'desktop'), [stories]), size = chosen ?? like ?? usual;
   const found = useMemo(() => (stories ? likelyScreens(stories, size) : []), [stories, size]);
   const on = (id: string) => turned[id] ?? found.length <= FEW, picked = found.filter((s) => on(s.id));
   const label = (s: (typeof found)[number]) => s.title.split('/').pop()!.trim();
   return (
-    <form className="jc-new" onSubmit={(e) => { e.preventDefault(); if (!name.trim() || busy) return; setBusy(true); onCreate(name.trim(), size, picked.map((s) => s.id)).catch(() => setBusy(false)); }}>
-      <label className="jc-field"><span>Journey name</span><input data-first value={name} placeholder="Sign up" onChange={(e) => setName(e.target.value)} /></label>
+    <form className="jc-new" onSubmit={(e) => {
+      e.preventDefault();
+      if (busy) return;
+      if (!name.trim()) { setNameless(true); box.current!.focus(); return; }
+      setBusy(true);
+      onCreate(name.trim(), size, picked.map((s) => s.id)).catch(() => setBusy(false));
+    }}>
+      <label className="jc-field"><span>Journey name</span><input ref={box} data-first value={name} placeholder="Sign up" aria-invalid={nameless || undefined} aria-describedby={nameless ? 'jc-nameless' : undefined} onChange={(e) => { setName(e.target.value); setNameless(false); }} /></label>
+      {nameless && <p id="jc-nameless" className="jc-sr" role="alert">Give it a name first</p>}
       <fieldset className="jc-sizes"><legend>Screens are for</legend>{(Object.keys(SIZES) as Size[]).map((k) => <label key={k}><input type="radio" name="jc-size" value={k} checked={size === k} onChange={() => setSize(k)} /><span>{SIZES[k].label}</span></label>)}</fieldset>
       {found.length > 0 && (
         <fieldset className="jc-found">
@@ -64,7 +75,7 @@ export function NewJourney({ stories, onCreate }: { stories?: Stories; onCreate:
           <div>{found.filter((s) => s.title.toLowerCase().includes(find.trim().toLowerCase())).map((s) => <label key={s.id} title={s.title}><input type="checkbox" checked={on(s.id)} onChange={() => setTurned({ ...turned, [s.id]: !on(s.id) })} /><span>{label(s)}</span></label>)}</div>
         </fieldset>
       )}
-      <Button kind="solid" type="submit" disabled={!name.trim() || busy}>{picked.length ? `Create with ${many(picked.length, 'screen')}` : 'Create journey'}</Button>
+      <Button kind="solid" type="submit" disabled={busy}>{picked.length ? `Create with ${many(picked.length, 'screen')}` : 'Create journey'}</Button>
     </form>
   );
 }
@@ -74,7 +85,7 @@ export const Welcome = ({ stories, onCreate, onAgents }: { stories: Stories; onC
     <div>
       <h1>Make your first journey</h1>
       <p>A journey is a map of the screens people go through, made of your own stories.</p>
-      <NewJourney stories={stories} onCreate={onCreate} />
+      <NewJourney first stories={stories} onCreate={onCreate} />
       <p>Or <button type="button" className="jc-link" onClick={onAgents}>let your AI agent draft one</button>.</p>
     </div>
     <Tour />
@@ -84,28 +95,32 @@ export const Welcome = ({ stories, onCreate, onAgents }: { stories: Stories; onC
 /* ---------- Get started ---------- */
 
 export type Step = 'add' | 'connect' | 'play' | 'missing' | 'comment' | 'approve' | 'look' | 'read';
-const STEPS: Record<Step, { name: string; how: string }> = {
+const STEPS: Record<Step, { name: string; how: string; /** Without a keyboard. */ touch?: string }> = {
   add: { name: 'Add your screens', how: 'Pick stories from the list, or drag them from the sidebar.' },
   connect: { name: 'Connect them', how: 'Drag the blue dot on a screen to the next one.' },
   play: { name: 'Play the journey', how: 'Press the real buttons to go from screen to screen.' },
   missing: { name: 'See what’s missing', how: 'Screens nobody built yet, and ones that lead nowhere.' },
-  comment: { name: 'Comment on a screen', how: 'Press the spot you mean.' },
-  approve: { name: 'Approve it', how: 'You’re told when an approved screen changes later.' },
+  comment: { name: 'Comment on a screen', how: 'Press C, then the spot you mean.', touch: 'Press the comment tool, then the spot you mean.' },
+  approve: { name: 'Approve it', how: 'Under Review. You’re told when an approved screen changes later.' },
   look: { name: 'Look closely', how: `Press a screen twice for its real size. ${keyText('mod scroll')} zooms.` },
   read: { name: 'Read the comments', how: 'They’re on the screens, and listed under Review.' },
 };
 const EDITOR: Step[] = ['add', 'connect', 'play', 'missing', 'comment', 'approve'], VIEWER: Step[] = ['play', 'look', 'read'];
 
 const KEY = 'journey-canvas/start';
-interface Kept { did: Step[]; shut?: boolean; small?: boolean }
+interface Kept { did: Step[]; /** Every step was done once. */ over?: boolean; shut?: boolean; small?: boolean }
 
-/** What this person has done so far, kept in their browser. */
-export function useStart(readOnly: boolean, facts: Partial<Record<Step, boolean>>) {
+/** What this person has done so far, kept in their browser. `facts` is what the open journey has already. */
+export function useStart(readOnly: boolean, facts: Partial<Record<Step, boolean>>, journey?: string) {
   const [kept, setKept] = useState<Kept>(() => { try { return { did: [], ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { did: [] }; } });
   const change = useCallback((by: (k: Kept) => Kept) => setKept((k) => { const next = by(k); if (next !== k) try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* private window */ } return next; }), []);
-  const steps = (readOnly ? VIEWER : EDITOR).map((id) => ({ id, ...STEPS[id], done: kept.did.includes(id) || !!facts[id] }));
+  const steps = (readOnly ? VIEWER : EDITOR).map((id) => ({ id, ...STEPS[id], done: !!kept.over || kept.did.includes(id) || !!facts[id] })), all = steps.every((s) => s.done);
+  // Once everything is done the list has nothing left to say. It only stays where the last step was done, until that journey or the page is left.
+  const [ended, setEnded] = useState<string>();
+  useEffect(() => setEnded(undefined), [journey]);
+  useEffect(() => { if (all && !kept.over) { setEnded(journey); change((k) => ({ ...k, over: true })); } }, [all, kept.over]);
   return {
-    steps, open: !kept.shut, small: !!kept.small,
+    steps, open: !kept.shut && (!kept.over || (!!journey && ended === journey)), small: !!kept.small,
     did: useCallback((step: Step) => change((k) => (k.did.includes(step) ? k : { ...k, did: [...k.did, step] })), []),
     shut: () => change((k) => ({ ...k, shut: true })),
     fold: () => change((k) => ({ ...k, small: !k.small })),
@@ -123,7 +138,7 @@ export function GetStarted({ start, small, onStep }: { start: ReturnType<typeof 
         <button type="button" aria-expanded={!folded} onClick={() => (small ? setTurned(!turned) : start.fold())}><b>{left.length ? 'Get started' : 'That’s everything'}</b><span>{steps.length - left.length} of {steps.length}</span><ChevronSmallDownIcon size={8} /></button>
         <Button icon={<CloseIcon size={9} />} aria-label="Close get started" onClick={start.shut} />
       </header>
-      {!folded && <ol>{steps.map((s) => <li key={s.id} data-done={s.done || undefined}><button type="button" aria-current={s.id === next ? 'step' : undefined} onClick={() => onStep(s.id)}><i>{s.done && <CheckIcon size={9} />}</i><span>{s.name}{s.id === next && <small>{s.how}</small>}{s.done && <b className="jc-sr">, done</b>}</span></button></li>)}</ol>}
+      {!folded && <ol>{steps.map((s) => <li key={s.id} data-done={s.done || undefined}><button type="button" aria-current={s.id === next ? 'step' : undefined} onClick={() => onStep(s.id)}><i>{s.done && <CheckIcon size={9} />}</i><span>{s.name}{s.id === next && <small>{(touch() && s.touch) || s.how}</small>}{s.done && <b className="jc-sr">, done</b>}</span></button></li>)}</ol>}
     </section>
   );
 }

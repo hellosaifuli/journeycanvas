@@ -31,6 +31,8 @@ main:has(>.jc){flex:1;min-height:0}
 .jc-btn-solid:hover:not(:disabled){background:color-mix(in srgb,var(--ink) 85%,var(--surface))}
 .jc-btn-play{background:var(--canary);color:var(--black)!important;padding:0 13px}
 .jc-btn-play:hover:not(:disabled){background:#ffd52b}
+.jc-btn-play[data-stop]{background:var(--tint);color:var(--ink)!important}
+.jc-btn-play[data-stop]:hover:not(:disabled){background:var(--tint2)}
 .jc-btn-danger{color:var(--red)!important;justify-content:flex-start}
 .jc-count{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--tint2);font-size:11px;line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
 .jc-link{padding:0;border:0;border-radius:3px;background:none;font-weight:600;text-align:left;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
@@ -42,7 +44,8 @@ main:has(>.jc){flex:1;min-height:0}
 .jc-top-side{display:flex;align-items:center;gap:2px;min-width:0}
 .jc-top-side:last-child{flex:none}
 .jc-top-side:last-child{gap:4px}
-.jc-top .jc-btn-play{margin-left:4px}
+/* Stop stands exactly where Play stood. */
+.jc-top .jc-btn-play{min-width:74px;margin-left:4px}
 .jc-share-open svg{display:none}
 .jc-review[data-status=ok] svg{color:var(--ok)}
 .jc-review[data-status=old] svg{color:var(--warn)}
@@ -60,7 +63,7 @@ main:has(>.jc){flex:1;min-height:0}
 .jc-unsaved i{font-style:normal}
 @container (max-width:680px){.jc-unsaved,.jc-unsaved>span{flex:none}.jc-unsaved small,.jc-unsaved>span:not(:last-child) b{display:none}}
 @container (max-width:440px){.jc-unsaved i,.jc-unsaved>span:not(:last-child){display:none}.jc-unsaved b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
-@container (max-width:520px){.jc-top :is(.jc-btn-play,.jc-share-open) .jc-btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-top .jc-share-open{width:30px;padding:0}.jc-share-open svg{display:block}.jc-top .jc-btn-play{margin-left:2px;padding:0 10px}.jc-top-side,.jc-top-side:last-child{gap:0}}
+@container (max-width:520px){.jc-top :is(.jc-btn-play,.jc-share-open) .jc-btn-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.jc-top .jc-share-open{width:30px;padding:0}.jc-share-open svg{display:block}.jc-top .jc-btn-play{min-width:0;margin-left:2px;padding:0 10px}.jc-top-side,.jc-top-side:last-child{gap:0}}
 @container (max-width:400px){.jc-review[data-status=old] svg{display:none}}
 
 .jc-body{position:relative;display:flex;flex:1;min-height:0}
@@ -149,7 +152,8 @@ main:has(>.jc){flex:1;min-height:0}
 .jc-gone{position:absolute;inset:0;display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px;background:var(--surface);overflow-wrap:anywhere}
 .jc code{font:12px/1.5 var(--mono)}
 
-.jc-port{position:absolute;top:50%;right:0;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;background:none;color:transparent!important;transform:translate(50%,-50%) scale(max(min(1,1.1/var(--k)),min(2,.6/var(--k))));cursor:crosshair!important}
+/* Never smaller than 24 px, however far away the screens are. */
+.jc-port{position:absolute;top:50%;right:0;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;background:none;color:transparent!important;transform:translate(50%,-50%) scale(max(min(1,1.1/var(--k)),.75/var(--k)));cursor:crosshair!important}
 .jc-port svg{position:relative}
 .jc-port::before{content:"";position:absolute;inset:11px;border-radius:50%;background:var(--line);opacity:0;transition:inset .12s,opacity .12s}
 /* The dot is always there where a line starts, and where one still has to. */
@@ -157,7 +161,6 @@ main:has(>.jc){flex:1;min-height:0}
 .jc-card:not([data-ends]) .jc-port::before,.jc-card:is(:hover,[data-on]) .jc-port::before,.jc-canvas[data-tool=connect] .jc-port::before{inset:9px;background:var(--surface);box-shadow:0 0 0 2px var(--pick);opacity:1}
 .jc-port:is(:hover,:focus-visible){color:#fff!important}
 .jc-port:is(:hover,:focus-visible)::before{inset:5px!important;background:var(--pickfill)!important}
-.jc-canvas[data-tiny] .jc-card:not(:hover,[data-on]) .jc-port{display:none}
 .jc-port:focus-visible{box-shadow:none}
 .jc-port:focus-visible::before{box-shadow:0 0 0 2px var(--ground),0 0 0 4px var(--pick)!important}
 
@@ -357,6 +360,7 @@ a.jc-row{color:inherit;text-decoration:none}
 .jc-field :is(input,select){height:34px;padding:0 10px;border:0;border-radius:7px;background:var(--tint);font-weight:400}
 .jc-field select{padding-inline:6px}
 .jc-field :is(input,select):focus-visible{box-shadow:inset 0 0 0 2px var(--ink)}
+.jc-new .jc-field input[aria-invalid=true]{box-shadow:inset 0 0 0 2px var(--red)}
 .jc ::placeholder{color:var(--soft);opacity:1}
 .jc-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 
@@ -537,7 +541,7 @@ a.jc-row{color:inherit;text-decoration:none}
 @keyframes jc-next{from{opacity:0;translate:36px 0}}
 :is(.jc-device,.jc-device-was) iframe{position:absolute;top:0;left:0;border:0;transform-origin:0 0;border-radius:inherit;background:#fff;opacity:0}
 :is(.jc-device,.jc-device-was) iframe[data-shown]{opacity:1}
-.jc-said{position:absolute;left:50%;bottom:12px;z-index:2;max-width:calc(100% - 24px);padding:8px 14px;border-radius:9px;background:var(--black);color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;transform:translateX(-50%);animation:jc-in .16s ease-out}
+.jc-said{position:absolute;left:50%;bottom:12px;z-index:2;width:max-content;max-width:calc(100% - 24px);padding:8px 14px;border-radius:9px;background:var(--black);color:#fff;overflow-wrap:anywhere;text-align:center;text-wrap:balance;pointer-events:none;transform:translateX(-50%);animation:jc-in .16s ease-out}
 .jc[data-dark] .jc-said{box-shadow:0 0 0 1px var(--edge)}
 .jc-play-missing{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;border-radius:inherit;border:2px dashed color-mix(in srgb,var(--red) 65%,transparent);background:var(--surface);text-align:center}
 .jc-play-missing h2{font-size:22px;line-height:1.2}
