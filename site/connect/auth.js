@@ -79,10 +79,9 @@ export function el(tag, props = {}, ...kids) {
   e.append(...kids.filter(k => k != null && k !== false));
   return e;
 }
-const svg = text => new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
-const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0d3b33"/><g fill="none" stroke-width="4"><path d="M4 9h10a7 7 0 0 1 7 7v12" stroke="#ff6fae"/><path d="M4 13h10a3 3 0 0 1 3 3v12" stroke="#ffc933"/><path d="M4 5h10a11 11 0 0 1 11 11v12" stroke="#3d8bff"/></g></svg>';
+export const svg = text => new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
+export const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0d3b33"/><g fill="none" stroke-width="4"><path d="M4 9h10a7 7 0 0 1 7 7v12" stroke="#ff6fae"/><path d="M4 13h10a3 3 0 0 1 3 3v12" stroke="#ffc933"/><path d="M4 5h10a11 11 0 0 1 11 11v12" stroke="#3d8bff"/></g></svg>';
 const GITHUB = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.580 0 0 3.580 0 8c0 3.540 2.290 6.530 5.470 7.590.4.070.55-.17.55-.38 0-.19-.01-.82-.01-1.490-2.010.37-2.530-.49-2.690-.94-.09-.23-.48-.94-.82-1.130-.28-.15-.68-.52-.01-.53.63-.01 1.080.58 1.230.82.72 1.210 1.870.87 2.330.66.07-.52.28-.87.51-1.070-1.780-.2-3.640-.89-3.640-3.950 0-.87.31-1.590.82-2.150-.08-.2-.36-1.020.08-2.120 0 0 .67-.21 2.200.82.64-.18 1.320-.27 2-.27s1.360.09 2 .27c1.530-1.040 2.200-.82 2.200-.82.44 1.100.16 1.920.08 2.120.51.56.82 1.270.82 2.150 0 3.070-1.870 3.750-3.650 3.950.29.25.54.73.54 1.480 0 1.070-.01 1.930-.01 2.200 0 .21.15.46.55.38A8.010 8.010 0 0 0 16 8c0-4.420-3.580-8-8-8z"/></svg>';
-const GOOGLE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285f4" d="M22.560 12.250c0-.78-.07-1.530-.2-2.250H12v4.260h5.920a5.060 5.060 0 0 1-2.200 3.320v2.770h3.570c2.080-1.920 3.270-4.740 3.270-8.100z"/><path fill="#34a853" d="M12 23c2.970 0 5.460-.98 7.280-2.660l-3.570-2.770c-.98.66-2.230 1.060-3.710 1.060-2.860 0-5.290-1.930-6.160-4.530H2.180v2.840A11 11 0 0 0 12 23z"/><path fill="#fbbc05" d="M5.840 14.090a6.600 6.600 0 0 1 0-4.180V7.070H2.180a11 11 0 0 0 0 9.860l3.660-2.840z"/><path fill="#ea4335" d="M12 5.380c1.620 0 3.060.56 4.210 1.640l3.150-3.150C17.450 2.090 14.970 1 12 1A11 11 0 0 0 2.180 7.070l3.660 2.840C6.710 7.310 9.140 5.380 12 5.380z"/></svg>';
 
 const root = document.getElementById('root');
 export function show(...kids) { root.replaceChildren(...kids.filter(Boolean)); }
@@ -95,5 +94,15 @@ export function gate(line, title, block, ...under) {
   if (had) h.focus();
 }
 export const says = text => el('p', { class: 'block end' }, text);
-export const doors = () => el('div', { class: 'block' }, ...[['github', 'GitHub', GITHUB], ['google', 'Google', GOOGLE]].map(([id, name, icon]) => el('button', { type: 'button', class: 'with', 'aria-label': `Sign in with ${name}`, onclick: () => signIn(id) }, svg(icon), name)));
+/* Only the ones that are switched on in Supabase. Google's button comes back once it is on there too. */
+const DOORS = [['github', 'GitHub', GITHUB]];
+export const doors = () => el('div', { class: 'block' }, ...DOORS.map(([id, name, icon]) => el('button', { type: 'button', class: 'with', onclick: () => signIn(id) }, svg(icon), `Sign in with ${name}`)));
+/* Signing in: what this is and why to do it, the button, and beside it a real journey that the line runs into. */
+export function door(title, why, wrong, ...under) {
+  const h = el('h1', { tabindex: '-1' }, title), had = root.childElementCount;
+  show(el('main', { class: 'door' },
+    el('div', { class: 'in' }, bar(), el('div', { class: 'ask' }, h, el('p', { class: 'why' }, why), doors(), wrong && note('Signing in didn’t work. Try again.'), ...under)),
+    el('div', { class: 'show' }, el('img', { src: '/account/journey.webp', width: 1200, height: 945, alt: 'A journey in Journey Canvas: the screens of a snack shop, from the snack to the payment, joined by lines. One screen isn’t built yet.' }))));
+  if (had) h.focus();
+}
 export const note = text => el('p', { class: 'note', role: 'alert' }, text ?? '');
