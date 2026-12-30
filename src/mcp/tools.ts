@@ -113,7 +113,7 @@ export function addTools(server: McpServer, options: Options, me: () => string) 
     const holder = c.done ? undefined : holderOf(c);
     return {
       journey: slug, id: c.id, screen: c.screen, screen_name: screenName(screen, stories), story: screen.story,
-      pin: `${Math.round(c.x * 100)}% from the left, ${Math.round(c.y * 100)}% from the top`,
+      pin: `${Math.round(c.x * 100)}% from the left, ${Math.round(c.y * 100)}% from the top${c.scroll ? `, with the page scrolled down ${c.scroll} px` : ''}`,
       ...replyFacts(c), replies: (c.replies ?? []).map(replyFacts),
       taken_by: holder?.by, taken_by_you: holder ? isMine(slug, c) : undefined, resolved_by: c.done?.by,
     };

@@ -44,6 +44,8 @@ export interface Comment extends Reply {
   /** Where the pin sits on the screen, from 0 to 1. */
   x: number;
   y: number;
+  /** How many pixels the page under the pin was scrolled down when the comment was made. Left out at the top of a page, and for what doesn't scroll along, such as a fixed bar. */
+  scroll?: number;
   done?: { by: string; at: string; agent?: boolean };
   /** An agent that is working on this comment, so that a second agent leaves it alone. */
   taken?: { by: string; at: string };
@@ -162,7 +164,7 @@ const readComment = (v: any): Comment => {
   if (typeof v.id !== 'string' || typeof v.screen !== 'string') throw new Error('Every comment needs an "id" and a "screen".');
   const mark = (m: any) => (obj(m) && typeof m.by === 'string' ? tidy({ by: m.by.slice(0, 120), at: text(m.at, 40) || base.at, agent: m.agent === true || undefined }) : undefined);
   const replies = Array.isArray(v.replies) ? v.replies.map(readReply) : [];
-  return tidy({ id: v.id, screen: v.screen, x: between(num(v.x, 0.5), 0, 1), y: between(num(v.y, 0.5), 0, 1), ...base, done: mark(v.done), taken: mark(v.taken), replies: replies.length ? replies : undefined });
+  return tidy({ id: v.id, screen: v.screen, x: between(num(v.x, 0.5), 0, 1), y: between(num(v.y, 0.5), 0, 1), scroll: Math.round(between(num(v.scroll), 0, 1e6)) || undefined, ...base, done: mark(v.done), taken: mark(v.taken), replies: replies.length ? replies : undefined });
 };
 const readApproval = (v: any): Approval => {
   if (!obj(v) || typeof v.by !== 'string') throw new Error('Every approval needs a "by".');

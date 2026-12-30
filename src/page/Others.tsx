@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { addons } from 'storybook/manager-api';
-import { holderOf, newId } from '../journey';
+import { SIZES, holderOf, newId, sizeOf } from '../journey';
 import type { Journey } from '../journey';
 import { AGENT_SEEN, EVENT } from '../protocol';
 import type { AgentNote, Pointer } from '../protocol';
@@ -80,7 +80,7 @@ export function Pointers({ others, slug, journey }: { others: Others; slug: stri
       const c = journey.comments.find((o) => o.id === comment), s = journey.screens.find((o) => o.id === (c?.screen ?? screen));
       if (!s) return;
       const b = boxOf(journey, s), near = list.filter((m) => m.agent && m.key !== key).length * 26;
-      list.push({ key, name, agent: true, at: c ? { x: b.x + c.x * b.width + 16, y: b.y + c.y * b.height + 6 + near } : { x: b.x + b.width * 0.55, y: b.y + b.height * 0.4 + near } });
+      list.push({ key, name, agent: true, at: c ? { x: b.x + c.x * b.width + 16, y: b.y + Math.min(1, c.y + (c.scroll ?? 0) / SIZES[sizeOf(journey, s)].height) * b.height + 6 + near } : { x: b.x + b.width * 0.55, y: b.y + b.height * 0.4 + near } });
     };
     for (const a of others.agents) if (a.slug === slug) place(a.id, a.name, a.screen, a.comment);
     // An agent can think about one comment for longer than its note lasts.

@@ -5,10 +5,10 @@ import { addons, types, useStorybookApi } from 'storybook/manager-api';
 import { Route } from 'storybook/internal/router';
 import { ADDON, PAGE_URL } from './protocol';
 import { Page } from './page/Page';
-import { rememberStory, toolStyle } from './page/entry';
+import { along, rememberStory, toolStyle } from './page/entry';
 
 // From inside a journey the key does nothing, instead of leading to the first one.
-const open = (api: any) => { if (String(api.getUrlState().path ?? '').startsWith(PAGE_URL)) return; rememberStory(api); api.navigate(PAGE_URL); };
+const open = (api: any) => { if (String(api.getUrlState().path ?? '').startsWith(PAGE_URL)) return; rememberStory(api); api.navigate(along(api, PAGE_URL)); };
 
 /** The keys work as soon as the page opens, without a click on it first. */
 function Journeys() {

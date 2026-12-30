@@ -28,6 +28,8 @@ const api = {
     change({ path });
   },
   selectStory() {},
+  /** The screens were copied with the theme they had. */
+  getQueryParam: (_key: string) => undefined,
   getUrlState: () => ({ path: state.path }),
 };
 export const useStorybookApi = () => api;
