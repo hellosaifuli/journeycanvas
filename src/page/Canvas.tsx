@@ -12,7 +12,7 @@ import { scrollAt } from './scroll';
 import { colorsOf } from './look';
 import { Do } from './Tools';
 import type { Tool } from './Tools';
-import { NAME, STOPS, around, boxOf, clamp, copyScreens, fitView, inside, leftToRight, nameRoom, realZoom, rounded, routes, touching } from './geometry';
+import { NAME, STOPS, around, boxOf, clamp, copyScreens, dropSpot, fitView, forNames, inside, leftToRight, nameRoom, realZoom, rounded, routes, touching } from './geometry';
 import type { Box, Point, View } from './geometry';
 
 export type Selection = { screens: string[] } | { link: string } | null;
@@ -39,6 +39,9 @@ interface Props {
   onNudge: (p: Patch) => void;
   onPin: (p: Pin) => void;
   onComment: (id: string) => void;
+  /** What is in the small box beside the new pin. Without it the comment is written somewhere else. */
+  write?: ReactNode;
+  onUnpin: () => void;
   onOpenStory: (story: string) => void;
   onPickStory: (screen: string) => void;
   /** The zoom, where 1 shows the journey's screens at their real size, and whether this is the view of every screen. */
@@ -83,8 +86,11 @@ type Drag =
   | { kind: 'cards'; from: Point; ids: string[]; dx: number; dy: number; moved: boolean; lead: string; copy?: boolean }
   /** A box drawn around screens to choose them, in canvas units. `keep` was chosen before. */
   | { kind: 'box'; from: Point; to: Point; keep: string[]; moved: boolean; start: Point }
-  | { kind: 'line'; from: string; to: Point; over?: string; moved: boolean; start: Point };
+  /** `end`: the line that gets another end. `dot`: it started at the dot of a screen. `free`: the Connect tool was let go on the first screen, so the line follows the mouse until the next press. */
+  | { kind: 'line'; from: string; to: Point; over?: string; moved: boolean; start: Point; end?: string; dot?: boolean; free?: boolean };
 
+/** How far something has to move to lie between two places, or to start at the first one when it is too big. */
+const short = (at: number, size: number, lo: number, hi: number) => (at < lo || size > hi - lo ? lo - at : Math.min(0, hi - at - size));
 const boxed = (a: Point, b: Point): Box => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
 
 /** The way the hand goes when it shows how to connect: from the first screen that leads nowhere to the one beside it. */
@@ -103,7 +109,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   const [glide, setGlide] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [guides, setGuides] = useState<{ x?: number; y?: number }>({});
-  const [menu, setMenu] = useState<{ from: string } | null>(null);
+  const [menu, setMenu] = useState<{ from: string; end?: string } | null>(null);
   const [naming, setNaming] = useState<string>(), [renaming, setRenaming] = useState<string>();
   /** The menu of the right mouse button: where on the page, where on the canvas, and on which screen. */
   const [press, setPress] = useState<{ x: number; y: number; at: Point; screen?: string } | null>(null);
@@ -192,6 +198,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     const id = newId(), fits = stories[story] && sizeOfStory(stories[story]), size = fits && fits !== j.size ? fits : undefined, card = SIZES[size ?? j.size].card;
     let to = spot.current;
     if (at) { const p = toWorld(at.clientX, at.clientY); to = { x: p.x - card.width / 2, y: p.y - 24 }; }
+    if (to) to = { ...to, y: to.y + forNames([{ ...to, ...card }], j.screens.map((s) => boxOf(j, s)), nameRoom(live.current.view.k)) };
     to ??= freeSpot(j, size ?? j.size, j.screens.find((s) => s.id === chosen.at(-1)));
     spot.current = undefined;
     const screen: Screen = { id, story, ...(size ? { size } : {}), x: Math.round(to.x), y: Math.round(to.y) };
@@ -218,24 +225,40 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     const k = clamp(v.k, 0.35, Math.min((w - 60) / b.width, (h - 160) / b.height, 1.2));
     move({ k, x: w / 2 - (b.x + b.width / 2) * k, y: (h - 50) / 2 - (b.y + b.height / 2) * k });
   };
-  const addMissing = (at?: Point, from?: string) => {
-    const id = newId(), card = SIZES[j.size].card;
-    const spot = at ? { x: at.x, y: at.y - card.height / 2 } : freeSpot(j, j.size, j.screens.find((s) => s.id === (from ?? chosen.at(-1))));
+  const addMissing = (at?: Point, from?: string, end?: string) => {
+    const id = newId(), old = j.links.find((l) => l.id === end);
+    const spot = at ? dropSpot(j, at, j.screens.find((s) => s.id === from), nameRoom(live.current.view.k)) : freeSpot(j, j.size, j.screens.find((s) => s.id === (from ?? chosen.at(-1))));
     const screen: Screen = { id, missing: 'New screen', x: Math.round(spot.x), y: Math.round(spot.y) };
-    const link = newId();
-    onEdit({ screens: { [id]: screen }, ...(from ? { links: { [link]: { id: link, from, to: id } } } : {}) });
+    const link = old?.id ?? newId();
+    onEdit({ screens: { [id]: screen }, ...(from ? { links: { [link]: { ...old, id: link, from, to: id } } } : {}) });
     onSelect({ screens: [id] });
     setNaming(id);
-    if (!at) settle([...j.screens, screen], id);
+    if (!at) return settle([...j.screens, screen], id);
+    // The name is typed right away, so all of it comes into sight.
+    const el = root.current!, v = live.current.view, b = onScreen({ x: screen.x, y: screen.y - NAME }), card = SIZES[j.size].card;
+    const dx = short(b.x, card.width * v.k, 24, el.clientWidth - 24), dy = short(b.y, (card.height + NAME) * v.k, 24, el.clientHeight - 64);
+    if (dx || dy) move({ ...v, x: v.x + dx, y: v.y + dy });
   };
-  const connect = (from: string, to: string) => {
-    if (from === to) return;
+  /** The connection that was made just now. Only in the box of that one the cursor is in the field already. */
+  const made = useRef<string>(undefined);
+  useEffect(() => { if (!selection || !('link' in selection) || selection.link !== made.current) made.current = undefined; }, [selection]);
+  /** Connects two screens, or leads the line `end` to another one. */
+  const connect = (from: string, to: string, end?: string) => {
+    const old = j.links.find((l) => l.id === end);
+    if (from === to || (end && (!old || old.to === to))) return;
     const same = j.links.find((l) => l.from === from && l.to === to);
-    if (same) return onSelect({ link: same.id });
-    const id = newId();
-    onEdit({ links: { [id]: { id, from, to } } });
-    onSelect({ link: id });
+    if (same) return pickLine(same.id);
+    const id = old?.id ?? (made.current = newId());
+    onEdit({ links: { [id]: { ...old, id, from, to } } });
+    if (old) pickLine(id); else onSelect({ link: id });
   };
+  /** Chooses a line, with the keys on its label, so that Delete and Enter are about the line. */
+  const pickLine = (id: string) => {
+    onSelect({ link: id });
+    ([...root.current!.querySelectorAll<HTMLElement>('.jc-label')].find((el) => el.dataset.link === id) ?? root.current!).focus({ preventScroll: true });
+  };
+  /** Starts typing what is on the chosen line. */
+  const type = () => { const field = root.current!.querySelector<HTMLInputElement>('.jc-link-pop input'); field?.focus(); field?.select(); };
 
   const step = (way: number) => {
     const el = root.current!, now = live.current.view.k / real;
@@ -282,7 +305,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   useImperativeHandle(handle, () => ({
     fit: () => fit(), addMissing: () => addMissing(), next, command, duplicate: () => duplicate(), remove: () => removeChosen(), chosen: () => goTo(chosenScreens()),
     connect: (id) => { reveal(j.screens, id); setMenu({ from: id }); },
-    line: (id) => { const l = j.links.find((o) => o.id === id); if (!l) return; onSelect({ link: id }); const ends = j.screens.filter((s) => s.id === l.from || s.id === l.to); if (ends.some(hidden)) goTo(ends); },
+    line: (id) => { const l = j.links.find((o) => o.id === id); if (!l) return; pickLine(id); const ends = j.screens.filter((s) => s.id === l.from || s.id === l.to); if (ends.some(hidden)) goTo(ends); },
     // After a drop the keys should work here, not in the list the story came from.
     add: (story, at) => { const id = add(story, at); if (at) root.current?.focus({ preventScroll: true }); return id; },
     zoom: step, real: toSomeScreen,
@@ -331,12 +354,18 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
       return setDrag(null);
     }
     const here = { x: e.clientX, y: e.clientY };
-    const port = target.closest<HTMLElement>('[data-port]'), card = target.closest<HTMLElement>('[data-screen]');
-    if (e.button === 0 && !readOnly && (port || (card && tool === 'connect'))) {
+    // The second press of the Connect tool.
+    if (e.button === 0 && !hand && drag?.kind === 'line') {
       e.preventDefault();
-      (port ?? card)!.focus({ preventScroll: true });
       capture(e);
-      return setDrag({ kind: 'line', from: port?.dataset.port ?? card!.dataset.screen!, to: toWorld(e.clientX, e.clientY), moved: false, start: here });
+      return setDrag(lineTo(drag, e));
+    }
+    const port = target.closest<HTMLElement>('[data-port]'), card = target.closest<HTMLElement>('[data-screen]'), end = j.links.find((l) => l.id === target.closest<HTMLElement>('.jc-end')?.dataset.link);
+    if (e.button === 0 && !readOnly && (port || end || (card && tool === 'connect'))) {
+      e.preventDefault();
+      (port ?? card ?? el).focus({ preventScroll: true });
+      capture(e);
+      return setDrag({ kind: 'line', from: end?.from ?? port?.dataset.port ?? card!.dataset.screen!, to: toWorld(e.clientX, e.clientY), moved: false, start: here, end: end?.id, dot: !!port });
     }
     if (target.closest('button, [data-keep]')) return;
     if (e.button === 0 && card && !commenting) {
@@ -357,6 +386,12 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     const at = toWorld(e.clientX, e.clientY);
     setDrag({ kind: 'box', from: at, to: at, keep: e.shiftKey ? chosen : [], moved: false, start: here });
   };
+  const lineTo = (line: Drag & { kind: 'line' }, e: ReactPointerEvent): Drag => {
+    const to = toWorld(e.clientX, e.clientY);
+    return { ...line, to, over: j.screens.find((s) => s.id !== line.from && inside(boxOf(j, s), to, 14))?.id, moved: line.moved || Math.hypot(e.clientX - line.start.x, e.clientY - line.start.y) > 5 };
+  };
+  // A line that follows the mouse goes when somebody takes another tool.
+  useEffect(() => { if (tool !== 'connect') setDrag((d) => (d?.kind === 'line' && d.free ? null : d)); }, [tool]);
   const capture = (e: ReactPointerEvent) => { try { root.current!.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ } };
 
   const onMove = (e: ReactPointerEvent) => {
@@ -376,11 +411,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
       }
       return setDrag({ ...drag, to, moved });
     }
-    if (drag.kind === 'line') {
-      const to = toWorld(e.clientX, e.clientY);
-      const over = j.screens.find((s) => s.id !== drag.from && inside(boxOf(j, s), to, 14))?.id;
-      return setDrag({ ...drag, to, over, moved: drag.moved || Math.hypot(e.clientX - drag.start.x, e.clientY - drag.start.y) > 5 });
-    }
+    if (drag.kind === 'line') return setDrag(lineTo(drag, e));
     let dx = (e.clientX - drag.from.x) / view.k, dy = (e.clientY - drag.from.y) / view.k;
     const moved = drag.moved || Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) > 4;
     if (!moved) return;
@@ -406,18 +437,24 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     if (e.type === 'pointercancel' && !pinch.current && asWas.current) { onSelect(asWas.current.selection); setView(asWas.current.view); }
     if (fingers.current.size < 2) pinch.current = null;
     if (!drag) return;
+    if (drag.kind === 'line' && !drag.moved && !drag.dot && !drag.end && e.type !== 'pointercancel') return setDrag({ ...drag, moved: true, free: true });
     setDrag(null);
     setGuides({});
     if (e.type === 'pointercancel') return;
     if (drag.kind === 'cards' && drag.moved && drag.copy) return duplicate({ x: drag.dx, y: drag.dy });
     if (drag.kind === 'cards' && drag.moved) {
-      onEdit({ screens: Object.fromEntries(j.screens.filter((s) => drag.ids.includes(s.id)).map((s) => [s.id, { ...s, x: Math.round(s.x + drag.dx), y: Math.round(s.y + drag.dy) }])) });
+      const its = (s: Screen) => drag.ids.includes(s.id), to = j.screens.filter(its).map((s) => ({ ...boxOf(j, s), x: s.x + drag.dx, y: s.y + drag.dy }));
+      // Its name gets room below the screen above it, unless it was lined up with something or let go with Ctrl.
+      const dy = drag.dy + (guides.y !== undefined || e.ctrlKey || e.metaKey ? 0 : forNames(to, j.screens.filter((s) => !its(s)).map((s) => boxOf(j, s)), nameRoom(view.k)));
+      onEdit({ screens: Object.fromEntries(j.screens.filter(its).map((s) => [s.id, { ...s, x: Math.round(s.x + drag.dx), y: Math.round(s.y + dy) }])) });
     }
     if (drag.kind === 'line') {
+      // A press beside every screen lets go of the line, and the tool stays.
+      if (drag.free && !drag.over) return;
       onTool('move');
-      if (!drag.moved) setMenu({ from: drag.from });
-      else if (drag.over) connect(drag.from, drag.over);
-      else if (!inside(boxOf(j, j.screens.find((s) => s.id === drag.from)!), drag.to, 20)) addMissing(drag.to, drag.from);
+      if (!drag.moved) setMenu({ from: drag.from, end: drag.end });
+      else if (drag.over) connect(drag.from, drag.over, drag.end);
+      else if (!drag.end && !inside(boxOf(j, j.screens.find((s) => s.id === drag.from)!), drag.to, 20)) addMissing(drag.to, drag.from);
     }
   };
 
@@ -427,7 +464,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     if (typing(e) || t.closest('.jc-pop')) return;
     e.preventDefault();
     const r = el.getBoundingClientRect(), card = t.closest<HTMLElement>('[data-screen]'), line = t.closest<HTMLElement>('[data-link]')?.dataset.link, id = card?.dataset.screen;
-    if (line) return onSelect({ link: line });
+    if (line) return pickLine(line);
     if (id && !chosen.includes(id)) onSelect({ screens: [id] });
     // The menu key says nothing about a place, so then it opens at the screen.
     const c = card?.getBoundingClientRect(), x = e.clientX || (c?.left ?? r.left) + 24, y = e.clientY || (c?.top ?? r.top) + 24;
@@ -448,24 +485,28 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     onSelect(null);
     root.current?.focus({ preventScroll: true });
   };
+  const letGo = () => { if (asWas.current) onSelect(asWas.current.selection); if (drag?.kind === 'pan') setView(drag.view); setDrag(null); setGuides({}); };
   const key = (e: KeyboardEvent) => {
     if (typing(e) || e.defaultPrevented) return;
     const steps: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const by = steps[e.key];
     const used = () => { e.preventDefault(); e.stopPropagation(); };
     // Letting go of the mouse after this does nothing any more.
-    if (e.key === 'Escape' && drag) { used(); if (asWas.current) onSelect(asWas.current.selection); if (drag.kind === 'pan') setView(drag.view); if (drag.kind === 'line') onTool('move'); setDrag(null); setGuides({}); return; }
+    if (e.key === 'Escape' && drag) { used(); letGo(); return; }
     if (by && !e.metaKey && !e.ctrlKey && !e.altKey) {
       used();
       const far = e.shiftKey ? 10 : 1;
       if (chosen.length && !readOnly) onNudge({ screens: Object.fromEntries(j.screens.filter((s) => chosen.includes(s.id)).map((s) => [s.id, { ...s, x: s.x + by[0] * far, y: s.y + by[1] * far }])) });
       else setView((v) => ({ ...v, x: v.x - by[0] * 60, y: v.y - by[1] * 60 }));
     // On a comment, or in the list of screens to connect, these keys aren't about the screen.
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selection && (e.target === root.current || (e.target as Element).matches('link' in selection ? '.jc-label' : '[data-screen]'))) { used(); removeChosen(); }
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selection && (e.target === root.current || ('link' in selection ? itsLine(e.target as HTMLElement) : (e.target as Element).matches('[data-screen]')))) { used(); removeChosen(); }
     else if (e.key === 'Escape' && tool === 'move' && selection) { used(); onSelect(null); }
+    else if (e.key === 'Enter' && picked && (e.target === root.current || (e.target as Element).matches('.jc-link-pop'))) { used(); type(); }
     else if (e.key === 'Enter' && chosen.length && e.target === root.current) { used(); toReal(chosen.at(-1)!); }
     else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { used(); openPress({ clientX: 0, clientY: 0, target: e.target, preventDefault: () => {} }); }
   };
+  /** The label and the end of the chosen line, and the box that is open for it. */
+  const itsLine = (el: HTMLElement) => el.matches('.jc-link-pop') || (!!picked && el.dataset.link === picked.link.id);
   useKeys((k, e) => {
     // By the place of the key, because what Shift makes of it differs from keyboard to keyboard.
     if (e.shiftKey && /^Digit[012]$/.test(e.code)) { if (e.code === 'Digit1') fit(); else if (e.code === 'Digit2') goTo(chosenScreens()); else toSomeScreen(); }
@@ -487,8 +528,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     const now = new DOMMatrix(getComputedStyle(world).transform), box = el.getBoundingClientRect(), r = t.getBoundingClientRect(), v = live.current.view;
     const place = (from: number, size: number, shift: number, to: number) => ({ at: ((from - shift) / now.a) * v.k + to, size: (size / now.a) * v.k });
     const x = place(r.left - box.left, r.width, now.e, v.x), y = place(r.top - box.top, r.height, now.f, v.y);
-    const by = ({ at, size }: { at: number; size: number }, lo: number, hi: number) => (at < lo || size > hi - lo ? lo - at : Math.min(0, hi - at - size));
-    const dx = by(x, 24, el.clientWidth - 24), dy = by(y, 44, el.clientHeight - 64);
+    const dx = short(x.at, x.size, 24, el.clientWidth - 24), dy = short(y.at, y.size, 44, el.clientHeight - 64);
     if (dx || dy) move({ ...v, x: v.x + dx, y: v.y + dy });
   };
 
@@ -503,7 +543,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
   const colors = useMemo(() => colorsOf(j), [j]);
   const names = useMemo(() => Object.fromEntries(j.screens.map((s) => [s.id, screenName(s, stories)])), [j, stories]);
   const byId = new Map(placed.screens.map((s) => [s.id, s]));
-  const line = drag?.kind === 'line' && drag.moved ? drag : undefined;
+  const line = drag?.kind === 'line' && drag.moved && byId.has(drag.from) ? drag : undefined;
   const lineFrom = line && boxOf(placed, byId.get(line.from)!);
   const picked = selection && 'link' in selection ? lines.find((r) => r.link.id === selection.link) : undefined;
   const onScreen = (p: Point) => ({ x: p.x * view.k + view.x, y: p.y * view.k + view.y });
@@ -528,13 +568,13 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
     >
       <div className="jc-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
         <svg className="jc-lines" aria-hidden="true">
-          {lines.map((r) => {
+          {lines.filter((r) => r.link.id !== line?.end).map((r) => {
             const on = picked?.link.id === r.link.id, touching = chosen.includes(r.link.from) || chosen.includes(r.link.to);
             return (
               <g key={r.link.id} data-link={r.link.id} className="jc-line" data-on={on || undefined} data-near={touching || undefined} style={{ '--c': colors.get(r.link.to) } as CSSProperties}>
-                <path d={r.d} className="jc-line-hit" onMouseDown={(e) => e.preventDefault()} onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); onSelect({ link: r.link.id }); } }} />
+                <path d={r.d} className="jc-line-hit" onMouseDown={(e) => e.preventDefault()} onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); pickLine(r.link.id); } }} />
                 <path d={r.d} className="jc-line-ink" />
-                <path className="jc-line-tip" d={r.down ? 'M-5 -7L0 0L5 -7' : 'M-7 -5L0 0L-7 5'} transform={`translate(${r.end.x} ${r.end.y}) scale(${Math.min(1, 1.4 / view.k)})`} />
+                <path className="jc-line-tip" d="M-7 -5L0 0L-7 5" transform={`translate(${r.end.x} ${r.end.y}) rotate(${r.turn}) scale(${Math.min(1, 1.4 / view.k)})`} />
               </g>
             );
           })}
@@ -549,27 +589,35 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
         {placed.screens.map((s) => (
           <Card
             key={s.id} journey={j} screen={s} color={colors.get(s.id)!} name={names[s.id]} stories={stories} storiesLoaded={storiesLoaded} readOnly={readOnly}
-            on={chosen.includes(s.id)} only={chosen.length === 1 && !drag} target={line?.over === s.id} tool={tool} naming={naming === s.id} renaming={renaming === s.id} ends={j.links.some((l) => l.from === s.id)}
+            on={chosen.includes(s.id)} only={chosen.length === 1 && !drag} target={!!line && (line.over === s.id || (line.from === s.id && !!line.free))} tool={tool} naming={naming === s.id} renaming={renaming === s.id} ends={j.links.some((l) => l.from === s.id)}
             activeComment={activeComment} draftPin={draftPin?.screen === s.id ? draftPin : undefined}
             leads={j.links.filter((l) => l.from === s.id).map((l) => names[l.to])}
             onNamed={() => { setNaming(undefined); setRenaming(undefined); }} onEdit={onEdit} onComment={onComment} onPickStory={onPickStory}
             onFocus={() => { if (!chosen.includes(s.id)) onSelect({ screens: [s.id] }); }}
-            onEnter={() => (commenting ? onPin({ screen: s.id, x: 0.5, y: 0.5 }) : s.missing ? setNaming(s.id) : toReal(s.id))}
-            onPress={(e) => pinAt(e, s)} onPort={() => setMenu({ from: s.id })}
+            onEnter={() => (line?.free ? (setDrag(null), onTool('move'), connect(line.from, s.id)) : tool === 'connect' ? (onTool('move'), setMenu({ from: s.id })) : commenting ? onPin({ screen: s.id, x: 0.5, y: 0.5 }) : s.missing ? setNaming(s.id) : toReal(s.id))}
+            onPress={(e) => { root.current!.focus({ preventScroll: true }); pinAt(e, s); }} onPort={() => setMenu({ from: s.id })}
           />
         ))}
 
-        {lines.map((r) => (r.link.label || !readOnly) && (
+        {lines.map((r) => (r.link.label || !readOnly) && r.link.id !== line?.end && (
           <button
  key={r.link.id} type="button" data-link={r.link.id} className="jc-label" data-empty={!r.link.label || undefined} data-on={picked?.link.id === r.link.id || undefined}
+            aria-haspopup={readOnly ? undefined : 'dialog'} aria-expanded={readOnly ? undefined : picked?.link.id === r.link.id}
             style={{ left: r.label.x, top: r.label.y, '--room': `${Math.max(56, r.room)}px`, '--c': colors.get(r.link.to) } as CSSProperties}
             aria-label={`${names[r.link.from]} leads to ${names[r.link.to]}${r.link.label ? ` with "${r.link.label}"` : ''}`}
             title={r.link.label}
-            onClick={() => onSelect({ link: r.link.id })}
+            onClick={() => (picked?.link.id === r.link.id ? type() : pickLine(r.link.id))}
           >
             {r.link.label || <PlusIcon size={9} />}
           </button>
         ))}
+        {picked && !readOnly && (
+          <button
+            type="button" className="jc-end" data-link={picked.link.id} aria-label="Change where it leads" title="Drag to another screen"
+            style={{ left: line?.end ? line.to.x : picked.end.x, top: line?.end ? line.to.y : picked.end.y, '--c': colors.get(picked.link.to) } as CSSProperties}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setMenu({ from: picked.link.from, end: picked.link.id }); } }}
+          />
+        )}
         {several && <div className="jc-bounds" style={shape(several)} />}
         {drag?.kind === 'cards' && drag.moved && drag.copy && j.screens.filter((s) => drag.ids.includes(s.id)).map((s) => <div key={s.id} className="jc-twin" style={shape({ ...boxOf(j, s), x: s.x + drag.dx, y: s.y + drag.dy })} />)}
         {drag?.kind === 'box' && drag.moved && <div className="jc-marquee" style={shape(boxed(drag.from, drag.to))} />}
@@ -581,11 +629,16 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
       {lost && <p className="jc-tip" data-keep>No screens here <Button onClick={() => fit()}>Show them</Button></p>}
       {picked && !readOnly && (
         <LinkEditor
-          key={picked.link.id} link={picked.link} from={names[picked.link.from]} to={names[picked.link.to]} at={onScreen(picked.label)}
+          key={picked.link.id} link={picked.link} from={names[picked.link.from]} to={names[picked.link.to]} at={onScreen(picked.label)} fresh={made.current === picked.link.id} away={!!menu || drag?.kind === 'line'}
           onSave={(label) => onEdit({ links: { [picked.link.id]: { ...picked.link, label: label || undefined } } })}
-          onRemove={removeChosen} onClose={() => onSelect(null)}
+          onRemove={removeChosen} onClose={() => (drag ? letGo() : onSelect(null))}
         />
       )}
+      {draftPin && props.write && byId.has(draftPin.screen) && (() => {
+        // Beside the pin, on the side where there is room.
+        const b = boxOf(placed, byId.get(draftPin.screen)!), p = onScreen({ x: b.x + draftPin.x * b.width, y: b.y + draftPin.y * b.height }), wide = 272;
+        return <Popover x={p.x + 32 + wide + 8 > root.current!.clientWidth ? p.x - wide - 10 : p.x + 32} y={p.y - 32} foot={64} label="New comment" className="jc-note" onClose={props.onUnpin}>{props.write}</Popover>;
+      })()}
       {press && (() => {
         const s = press.screen ? byId.get(press.screen) : undefined, many = chosen.length > 1 && !!s, done = (run: () => void) => () => { setPress(null); run(); };
         const story = s?.story && stories[s.story] ? s.story : undefined;
@@ -626,8 +679,8 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
           <Popover x={p.x + 16} y={p.y - 20} label={`Connect ${names[s.id]} to`} onClose={close}>
             <p className="jc-pop-title">{names[s.id]} leads to</p>
             <div className="jc-pop-list">
-              {j.screens.filter((o) => o.id !== s.id && !has.has(o.id)).map((o) => <button key={o.id} type="button" data-row className="jc-row" onClick={() => { close(); connect(s.id, o.id); }}>{names[o.id]}</button>)}
-              <button type="button" data-row className="jc-row jc-row-add" onClick={() => { close(); addMissing(undefined, s.id); }}><AddIcon size={12} /> A screen that isn’t built yet</button>
+              {j.screens.filter((o) => o.id !== s.id && !has.has(o.id)).map((o) => <button key={o.id} type="button" data-row className="jc-row" onClick={() => { close(); connect(s.id, o.id, menu.end); }}>{names[o.id]}</button>)}
+              <button type="button" data-row className="jc-row jc-row-add" onClick={() => { close(); addMissing(undefined, s.id, menu.end); }}><AddIcon size={12} /> A screen that isn’t built yet</button>
             </div>
           </Popover>
         );
@@ -710,7 +763,7 @@ function Missing({ screen: s, naming, readOnly, onNamed, onEdit }: { screen: Scr
 
 /* ---------- Tools for the selected thing ---------- */
 
-function LinkEditor({ link, from, to, at, onSave, onRemove, onClose }: { link: Link; from: string; to: string; at: Point; onSave: (label: string) => void; onRemove: () => void; onClose: () => void }) {
+function LinkEditor({ link, from, to, at, fresh, away, onSave, onRemove, onClose }: { link: Link; from: string; to: string; at: Point; /** Made just now, so the first thing to do is to type. */ fresh: boolean; /** Out of sight while the line is led somewhere else. */ away: boolean; onSave: (label: string) => void; onRemove: () => void; onClose: () => void }) {
   const [label, setLabel] = useState(link.label ?? '');
   const [taps, setTaps] = useState(() => buttonsOn(link.from));
   // The screen may still be on its way.
@@ -722,7 +775,7 @@ function LinkEditor({ link, from, to, at, onSave, onRemove, onClose }: { link: L
   // Only typing narrows the list: who opens a connection that has a name may want another button.
   const typed = label === (link.label ?? '') ? '' : label.trim().toLowerCase(), others = taps.filter((t) => t !== label.trim() && t.toLowerCase().includes(typed)), show = others.slice(0, 8);
   return (
-    <Popover x={at.x - 130} y={at.y + 20} label={`Connection from ${from} to ${to}`} className="jc-link-pop" onClose={() => { latest.current(); onClose(); }}>
+    <Popover x={at.x - 130} y={at.y + 20} over={at.y - 20} foot={64} focus={fresh} its={`[data-link="${CSS.escape(link.id)}"]`} label={`Connection from ${from} to ${to}`} className={`jc-link-pop ${away ? 'jc-away' : ''}`} onClose={() => { latest.current(); onClose(); }}>
       <label className="jc-field">
         <span>What moves people from {from} to {to}?</span>
         <input data-first value={label} placeholder="The button they press" onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') kept.current = label.trim(); if (e.key === 'Enter') { e.preventDefault(); save(); onClose(); } }} />
