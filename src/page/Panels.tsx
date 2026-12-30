@@ -4,7 +4,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { AlertIcon, BookmarkHollowIcon, BranchIcon, CheckIcon, ChevronSmallDownIcon, ChevronSmallRightIcon, CloseIcon, CopyIcon } from './icons';
 import { AGENTS, STARTERS } from '../agents';
 import { STATES, approvalStatus, freeSpot, holderOf, newId, orList, screenName } from '../journey';
-import type { Comment, Gap, Journey, Patch, Prints, Reply, Screen, State, Stories } from '../journey';
+import type { ApprovalStatus, Comment, Gap, Journey, Patch, Prints, Reply, Screen, State, Stories } from '../journey';
 import { Button, Copy, arrows, copyText, keyboard, many, when } from './bits';
 import type { Pin } from './Canvas';
 import { Unchecked } from './Notices';
@@ -197,6 +197,9 @@ export function Comments({ journey: j, stories, user, onName, readOnly, active, 
 
 /* ---------- Approval ---------- */
 
+/** What changed besides the screens that have a name. "Styles for all screens, connections" */
+const others = (a: ApprovalStatus) => [a.stylesChanged && 'styles for all screens', a.sizeChanged && 'screen size', a.linksChanged && 'connections', a.removed > 0 && `${many(a.removed, 'screen')} removed`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
+
 export function Approval({ unread, journey: j, stories, prints, gaps, user, onName, readOnly, onApprove, onWithdraw, onShow }: { unread?: string[]; journey: Journey; stories: Stories; prints: Prints; gaps: Gap[]; user: string; onName: (name: string) => void; readOnly: boolean; onApprove: () => Promise<unknown>; onWithdraw: (by: string) => void; onShow: (screen: string) => void }) {
   const [busy, setBusy] = useState(false);
   const list = approvalStatus(j, prints, !unread);
@@ -220,8 +223,7 @@ export function Approval({ unread, journey: j, stories, prints, gaps, user, onNa
           <p className="jc-warn">Changed since {a.by} approved it</p>
           <p className="jc-changes">
             {[...a.changed, ...a.added].map((id) => <button key={id} type="button" className="jc-chip" onClick={() => onShow(id)}>{name(id)}</button>)}
-            {a.removed > 0 && <span>{many(a.removed, 'screen')} removed</span>}
-            {a.linksChanged && <span>Connections</span>}
+            {others(a) && <span>{others(a)}</span>}
           </p>
         </div>
       )))}

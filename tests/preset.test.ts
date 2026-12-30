@@ -6,7 +6,7 @@ import { dirname, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'tsup';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { approvalStatus, printJourney } from '../src/journey';
+import { EVERY, approvalStatus, printJourney } from '../src/journey';
 import type { Screen } from '../src/journey';
 import { experimental_serverChannel, managerEntries, staticDirs } from '../src/preset';
 import { EVENT, STATIC_FILE } from '../src/protocol';
@@ -278,6 +278,19 @@ describe('changes on disk', () => {
     page.sent.length = 0;
     put('src/parts/Cart.tsx', 'export const Cart = 22;');
     expect(await page.next(EVENT.PRINTS)).toEqual(changed);
+  });
+  it('sends a print for the styles of all screens', async () => {
+    createJourney(dir, 'Order', 'phone', { screens: { a: screen('a') } });
+    put('.storybook/preview.tsx', 'import "../src/theme/colours";');
+    put('src/theme/colours.ts', 'red');
+    const page = await start(), { prints } = await page.load();
+    expect(Object.keys(prints).sort()).toEqual([EVERY, 'cart--default']);
+    const { journey } = await page.ask(EVENT.APPROVE, { slug: 'order', by: 'Kim' });
+    expect(journey!.approvals).toMatchObject([{ size: 'phone', styles: prints[EVERY] }]);
+    put('src/theme/colours.ts', 'green');
+    const now = (await page.next<{ prints: Record<string, string> }>(EVENT.PRINTS)).prints;
+    expect(now).toEqual({ ...prints, [EVERY]: expect.not.stringMatching(prints[EVERY]) });
+    expect(approvalStatus(journey!, now)).toMatchObject([{ current: false, stylesChanged: true, changed: [] }]);
   });
   it('keeps following the code while a story file has a mistake in it', async () => {
     createJourney(dir, 'Order', 'phone', { screens: { a: screen('a') } });

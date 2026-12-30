@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SIZES, applyPatch, approvalStatus, arrange, cardOf, emptyJourney, exitsOf, findGaps, freeSpot, gapText, isEmptyPatch, isSlug, makeApproval, newId, orList,
+  EVERY, SIZES, applyPatch, approvalStatus, arrange, cardOf, emptyJourney, exitsOf, findGaps, freeSpot, gapText, isEmptyPatch, isSlug, makeApproval, newId, orList,
   parseJourney, printJourney, readJourney, replay, screenName, slugify, startOf, stateOf, stepOf, undoPatch, unreadable,
 } from '../src/journey';
 import type { Comment, Gap, Journey, Link, Patch, Screen, Stories } from '../src/journey';
@@ -284,10 +284,10 @@ describe('approval', () => {
   const j = journey({ screens: [screen('a'), screen('b'), { id: 'm', x: 0, y: 0, missing: 'Sold out' }], links: [link('a', 'b', 'Buy'), link('b', 'm')] });
   const prints = { 'a--default': '111', 'b--default': '222' };
   const approved = { ...j, approvals: [makeApproval(j, prints, 'Kim', '2026-01-01T00:00:00.000Z')] };
-  const status = (next: Journey, now = prints) => approvalStatus(next, now)[0];
+  const status = (next: Journey, now: Record<string, string> = prints) => approvalStatus(next, now)[0];
 
   it('holds until something changes, also after saving and loading', () => {
-    expect(status(parseJourney(printJourney(approved)))).toEqual({ by: 'Kim', at: '2026-01-01T00:00:00.000Z', current: true, unsure: false, changed: [], added: [], removed: 0, linksChanged: false });
+    expect(status(parseJourney(printJourney(approved)))).toEqual({ by: 'Kim', at: '2026-01-01T00:00:00.000Z', current: true, unsure: false, changed: [], added: [], removed: 0, linksChanged: false, sizeChanged: false, stylesChanged: false });
   });
   it('is not affected by moving cards, comments or the order of things', () => {
     expect(status({ ...applyPatch(approved, { screens: { a: screen('a', { x: 500 }) }, comments: { c: comment('c', 'a') } }), links: approved.links.toReversed() }).current).toBe(true);
@@ -301,6 +301,26 @@ describe('approval', () => {
     ['a link has another label', { links: { 'a-b': link('a', 'b', 'Pay') } }, { linksChanged: true }],
   ])('is out of date when %s', (_, patch, why) => expect(status(applyPatch(approved, patch))).toMatchObject({ current: false, changed: [], added: [], ...why }));
   it('is out of date when the code behind a screen changed', () => expect(status(approved, { ...prints, 'b--default': '333' })).toMatchObject({ current: false, changed: ['b'], added: [] }));
+  it('counts the size of the journey once, and of a screen by its name', () => {
+    expect(status(applyPatch(approved, { size: 'desktop' }))).toMatchObject({ current: false, sizeChanged: true, changed: [] });
+    expect(status(applyPatch(approved, { screens: { b: screen('b', { size: 'tablet' }) } }))).toMatchObject({ current: false, sizeChanged: false, changed: ['b'] });
+    expect(status(applyPatch(approved, { screens: { b: screen('b', { size: 'phone' }) } })).current).toBe(true);
+    const own = { ...applyPatch(j, { screens: { b: screen('b', { size: 'tablet' }) } }), approvals: [] }, again = { ...own, approvals: [makeApproval(own, prints, 'Kim')] };
+    expect(status(parseJourney(printJourney(again))).current).toBe(true);
+    expect(status(applyPatch(again, { screens: { b: screen('b') } }))).toMatchObject({ sizeChanged: false, changed: ['b'] });
+    expect(status(applyPatch(again, { size: 'desktop' }))).toMatchObject({ sizeChanged: true, changed: [] });
+  });
+  it('keeps the styles for all screens apart from the screens', () => {
+    const styled = { ...j, approvals: [makeApproval(j, { ...prints, [EVERY]: 'aaa' }, 'Kim')] };
+    expect(status(parseJourney(printJourney(styled)), { ...prints, [EVERY]: 'aaa' })).toMatchObject({ current: true });
+    expect(status(styled, { ...prints, [EVERY]: 'bbb' })).toMatchObject({ current: false, stylesChanged: true, changed: [] });
+    expect(status(styled)).toMatchObject({ current: true, stylesChanged: false });
+  });
+  it('holds an approval from an older version, which says nothing about sizes and styles', () => {
+    const { by, at, screens, links } = approved.approvals[0], before = parseJourney(JSON.stringify({ ...approved, size: 'desktop', approvals: [{ by, at, screens, links }] }));
+    expect(before.approvals).toEqual([{ by, at, screens, links }]);
+    expect(status(before, { ...prints, [EVERY]: 'bbb' })).toMatchObject({ current: true });
+  });
   it('says nothing for sure while Storybook can\'t read its stories, but still names what did change', () => {
     const now = (next: Journey, prints: Record<string, string>) => approvalStatus(next, prints, false)[0];
     expect(now(approved, prints)).toMatchObject({ current: false, unsure: true, changed: [] });

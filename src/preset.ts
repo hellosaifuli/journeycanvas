@@ -147,7 +147,7 @@ function serve(channel: Channel, options: Options) {
 
   /** Works out the prints again, and watches the code that went into them. True when one is different. */
   const updatePrints = (stories: Stories): boolean => {
-    const fresh = trace(root, onCanvas(listJourneys(dir).journeys, stories));
+    const fresh = trace(root, onCanvas(listJourneys(dir).journeys, stories), resolve(options.configDir));
     // A folder that is gone may come back, for example after switching branches twice.
     codeFolders = [...new Set([...fresh.files.map((f) => dirname(f)), ...codeFolders.filter((f) => !existsSync(f))])];
     watchCode(codeFolders);
@@ -305,7 +305,7 @@ export async function staticDirs(existing: StaticDir[] = [], options: Options): 
     const disk = listJourneys(folderOf(options));
     for (const [slug, why] of Object.entries(disk.broken)) warn(`The journey "${slug}" is left out of this build.`, why);
     let prints: Prints = {};
-    try { ({ prints } = trace(projectRoot(), onCanvas(disk.journeys, await readStories(options)))); } catch (e) { warn('Approvals may look out of date in this build, because the stories could not be read.', e); }
+    try { ({ prints } = trace(projectRoot(), onCanvas(disk.journeys, await readStories(options)), resolve(options.configDir))); } catch (e) { warn('Approvals may look out of date in this build, because the stories could not be read.', e); }
     // Storybook calls this hook more than once, also while it copies. A folder per call keeps those apart.
     const from = buildFolder();
     writeFileSync(join(from, basename(STATIC_FILE)), JSON.stringify({ ...disk, prints, user: '' } satisfies Snapshot));

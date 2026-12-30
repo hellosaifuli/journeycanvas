@@ -55,6 +55,8 @@ function approvalText(j: Journey, prints: Prints, stories: Stories): string[] {
       a.added.length && `${plural(a.added.length, 'screen')} added (${name(a.added)})`,
       a.removed && `${plural(a.removed, 'screen')} removed`,
       a.linksChanged && 'the connections changed',
+      a.sizeChanged && 'the screen size changed',
+      a.stylesChanged && 'the styles for all screens changed',
     ].filter(Boolean);
     return `Approved by ${a.by} on ${day(a.at)}, but out of date: ${what.join(', ')}. A person has to approve it again on the canvas.`;
   });
@@ -78,8 +80,8 @@ export function addTools(server: McpServer, options: Options, me: () => string) 
     try { return { stories: await getStories(), offline: undefined }; } catch (e) { return { stories: {} as Stories, offline: (e as Error).message }; }
   };
   const printsFor = (journeys: Journey[], stories: Stories) => {
-    const used = new Set(journeys.flatMap((j) => j.screens.map((s) => s.story)));
-    return fingerprints(findProject(options).root, Object.fromEntries(Object.entries(stories).filter(([id]) => used.has(id))));
+    const used = new Set(journeys.flatMap((j) => j.screens.map((s) => s.story))), { root, config } = findProject(options);
+    return fingerprints(root, Object.fromEntries(Object.entries(stories).filter(([id]) => used.has(id))), config);
   };
 
   /** In words, or without a verdict when Storybook isn't there to compare with. */

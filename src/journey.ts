@@ -57,6 +57,10 @@ export interface Approval {
   screens: Record<string, string>;
   /** "from>to>label" for every connection at the moment of approval. */
   links: string[];
+  /** The size of the journey, of the screens that had another one, and the print behind every screen. Older approvals don't say. */
+  size?: Size;
+  sizes?: Record<string, Size>;
+  styles?: string;
 }
 
 export interface Journey {
@@ -84,6 +88,8 @@ export const unreadable = (message: string): string[] =>
 
 /** Story id to the fingerprint of the code behind it. */
 export type Prints = Record<string, string>;
+/** The print of the preview file, with the theme and the styles for every screen. No story can have this id. */
+export const EVERY = '*';
 
 /**
  * Every edit is a patch: the things to add or replace by id, and null for the things to remove.
@@ -157,7 +163,11 @@ const readComment = (v: any): Comment => {
 const readApproval = (v: any): Approval => {
   if (!obj(v) || typeof v.by !== 'string') throw new Error('Every approval needs a "by".');
   const screens = obj(v.screens) ? Object.fromEntries(Object.entries(v.screens).filter((e): e is [string, string] => typeof e[1] === 'string')) : {};
-  return { by: v.by.slice(0, 120), at: text(v.at, 40) || new Date(0).toISOString(), screens, links: Array.isArray(v.links) ? v.links.filter((l: unknown): l is string => typeof l === 'string') : [] };
+  const sizes = obj(v.sizes) ? Object.fromEntries(Object.entries(v.sizes).filter((e): e is [string, Size] => isSize(e[1]))) : {};
+  return tidy({
+    by: v.by.slice(0, 120), at: text(v.at, 40) || new Date(0).toISOString(), screens, links: Array.isArray(v.links) ? v.links.filter((l: unknown): l is string => typeof l === 'string') : [],
+    size: isSize(v.size) ? v.size : undefined, sizes: Object.keys(sizes).length ? sizes : undefined, styles: text(v.styles, 40) || undefined,
+  });
 };
 
 const unique = <T extends { id: string }>(items: T[], what: string) => {
@@ -419,7 +429,11 @@ export function gapText(g: Gap): string {
 const linkKey = (l: Link) => `${l.from}>${l.to}>${l.label ?? ''}`;
 
 export function makeApproval(j: Journey, prints: Prints, by: string, at = new Date().toISOString()): Approval {
-  return { by, at, screens: Object.fromEntries(j.screens.map((s) => [s.id, printOf(s, prints)])), links: j.links.map(linkKey).sort() };
+  const own = j.screens.filter((s) => sizeOf(j, s) !== j.size);
+  return tidy({
+    by, at, screens: Object.fromEntries(j.screens.map((s) => [s.id, printOf(s, prints)])), links: j.links.map(linkKey).sort(),
+    size: j.size, sizes: own.length ? Object.fromEntries(own.map((s) => [s.id, s.size!])) : undefined, styles: prints[EVERY] || undefined,
+  });
 }
 const printOf = (s: Screen, prints: Prints) => (s.story ? `${s.story}#${prints[s.story] ?? ''}` : `missing:${s.missing}`);
 
@@ -430,11 +444,15 @@ export interface ApprovalStatus {
   current: boolean;
   /** No change is known, but not everything could be checked. */
   unsure: boolean;
-  /** Ids of screens whose code changed, or that were added, since. */
+  /** Ids of screens whose code or own size changed, or that were added, since. */
   changed: string[];
   added: string[];
   removed: number;
   linksChanged: boolean;
+  /** The size of the journey changed, and with it every screen that has no size of its own. */
+  sizeChanged: boolean;
+  /** The preview file or something it imports changed, such as the theme. */
+  stylesChanged: boolean;
 }
 
 /** `sure` is false while Storybook can't read its stories. A story without a print then says nothing. */
@@ -442,11 +460,14 @@ export function approvalStatus(j: Journey, prints: Prints, sure = true): Approva
   const links = j.links.map(linkKey).sort().join('\n');
   return j.approvals.map((a) => {
     const added = j.screens.filter((s) => !(s.id in a.screens)).map((s) => s.id);
-    const changed = j.screens.filter((s) => s.id in a.screens && a.screens[s.id] !== printOf(s, prints) && (sure || !s.story || !!prints[s.story] || !a.screens[s.id].startsWith(`${s.story}#`))).map((s) => s.id);
+    const old = j.screens.filter((s) => s.id in a.screens), sized = a.size ? old.filter((s) => (a.sizes?.[s.id] ?? a.size) !== sizeOf(j, s)) : [], inherits = (s: Screen) => !a.sizes?.[s.id] && sizeOf(j, s) === j.size;
+    const changed = old.filter((s) => (sized.includes(s) && !(inherits(s) && a.size !== j.size))
+      || (a.screens[s.id] !== printOf(s, prints) && (sure || !s.story || !!prints[s.story] || !a.screens[s.id].startsWith(`${s.story}#`)))).map((s) => s.id);
     const removed = Object.keys(a.screens).filter((id) => !j.screens.some((s) => s.id === id)).length;
     const linksChanged = links !== [...a.links].sort().join('\n');
-    const same = !added.length && !changed.length && !removed && !linksChanged;
-    return { by: a.by, at: a.at, current: same && sure, unsure: same && !sure, changed, added, removed, linksChanged };
+    const sizeChanged = a.size !== j.size && sized.some(inherits), stylesChanged = !!a.styles && !!prints[EVERY] && a.styles !== prints[EVERY];
+    const same = !added.length && !changed.length && !removed && !linksChanged && !sizeChanged && !stylesChanged;
+    return { by: a.by, at: a.at, current: same && sure, unsure: same && !sure, changed, added, removed, linksChanged, sizeChanged, stylesChanged };
   });
 }
 

@@ -20,7 +20,7 @@ const app = resolve(arg('app') ?? fileURLToPath(new URL('../example', import.met
 const port = Number(arg('port') ?? 6106), base = `http://localhost:${port}`, built = process.argv.includes('--static');
 const shots = arg('shots');
 const file = (slug) => join(app, '.storybook/journeys', `${slug}.journey.json`);
-const kept = readFileSync(file('order-a-snack'), 'utf8'), cart = join(app, 'src/screens/Cart.tsx'), code = readFileSync(cart, 'utf8'), home = join(app, 'src/screens/Home.stories.tsx'), homeCode = readFileSync(home, 'utf8');
+const kept = readFileSync(file('order-a-snack'), 'utf8'), cart = join(app, 'src/screens/Cart.tsx'), code = readFileSync(cart, 'utf8'), home = join(app, 'src/screens/Home.stories.tsx'), homeCode = readFileSync(home, 'utf8'), everywhere = join(app, 'src/base.css'), baseCode = readFileSync(everywhere, 'utf8');
 const settings = join(app, '.storybook/journeys/settings.json'), agentNote = join(app, `node_modules/.cache/journey-canvas/agents/${process.pid}.json`);
 const journey = (slug = 'order-a-snack') => JSON.parse(readFileSync(file(slug), 'utf8'));
 
@@ -586,6 +586,25 @@ const keeping = async () => {
   await expect('it is approved again once the file is right', () => reviewButton().getAttribute('data-status').then((s) => s === 'ok'), 20_000);
   await expect('and the message goes', async () => !await cant.count());
   errors.splice(calm);
+
+  console.log('What ends an approval');
+  const changes = page.locator('.jc-changes'), current = () => reviewButton().getAttribute('data-status').then((s) => s === 'ok');
+  await review('Approval');
+  writeFileSync(everywhere, `${baseCode}\nbody { letter-spacing: .2px }`);
+  await expect('the styles for all screens', async () => await changes.innerText() === 'Styles for all screens');
+  await shot('13-styles-changed');
+  writeFileSync(everywhere, baseCode);
+  await expect('until they are as before', current);
+  await press('More for this journey');
+  await page.getByLabel('Screen size').selectOption('desktop');
+  await expect('the size of the journey', async () => await changes.innerText() === 'Screen size');
+  await page.getByLabel('Screen size').selectOption('phone');
+  await expect('until that is as before too', current);
+  await page.keyboard.press('Escape');
+  write((j) => { j.screens[0].size = 'tablet'; });
+  await expect('the size of one screen, by its name', async () => await changes.innerText() === 'Cart');
+  write((j) => { const { by, at, screens, links } = j.approvals[0]; j.approvals = [{ by, at, screens, links }]; });
+  await expect('but an older approval, which has no sizes in it, still holds', current);
 };
 
 const viewOnly = async () => {
@@ -620,7 +639,7 @@ try {
   console.log('  STOPPED', e.message.split('\n').slice(0, 6).join('\n  '));
   await page.screenshot({ path: join(resolve(shots ?? '/tmp'), 'stopped.png') });
 } finally {
-  if (!built) { writeFileSync(file('order-a-snack'), kept); writeFileSync(cart, code); writeFileSync(home, homeCode); for (const f of [file('return-an-order'), file('keep-this'), settings, agentNote]) rmSync(f, { force: true }); }
+  if (!built) { writeFileSync(file('order-a-snack'), kept); writeFileSync(cart, code); writeFileSync(home, homeCode); writeFileSync(everywhere, baseCode); for (const f of [file('return-an-order'), file('keep-this'), settings, agentNote]) rmSync(f, { force: true }); }
   await browser.close();
   stop();
 }

@@ -203,6 +203,16 @@ test('does not take the Storybook of another project on port 6006 for its own', 
   await expect(fetchStories({ root, dir })).rejects.toThrow(/6006 belongs to another project/);
 });
 
+test('says that the styles or the size changed since the approval', async () => {
+  writeFileSync(join(root, '.storybook/preview.ts'), 'red');
+  const slug = seed(), { call } = await agent();
+  changeJourney(dir, slug, (j) => ({ ...j, approvals: [makeApproval(j, fingerprints(root, stories, join(root, '.storybook')), 'Mia')] }));
+  expect((await call('get_journey', { journey: slug })).data.approval[0]).toMatch(/Nothing has changed since/);
+  writeFileSync(join(root, '.storybook/preview.ts'), 'green');
+  patchJourney(dir, slug, { size: 'desktop' });
+  expect((await call('get_journey', { journey: slug })).data.approval[0]).toMatch(/out of date: the screen size changed, the styles for all screens changed\./);
+});
+
 test('says which story file keeps Storybook from reading its stories', async () => {
   const slug = seed();
   approve(slug);

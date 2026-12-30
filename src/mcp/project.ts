@@ -11,6 +11,8 @@ export interface Project {
   root: string;
   /** Where the journey files are. */
   dir: string;
+  /** Storybook's config folder. */
+  config?: string;
   /** The address of the dev server, if it left a note. */
   url?: string;
 }
@@ -41,14 +43,14 @@ export function findProject({ dir, configDir }: Options): Project {
     for (const root of above) {
       const note = readServerNote(root);
       const dir = note?.dir ? resolve(root, note.dir) : journeys;
-      if (note && (root === home || folders(dir).includes(home))) return { root, dir, url: note.url };
+      if (note && (root === home || folders(dir).includes(home))) return { root, dir, config, url: note.url };
     }
-    return { root: home, dir: journeys };
+    return { root: home, dir: journeys, config };
   }
   // The config folder can have any name. A running dev server knows it.
   for (const root of configDir ? [] : folders(from)) {
     const note = readServerNote(root);
-    if (note?.dir) return { root, dir: resolve(root, note.dir), url: note.url };
+    if (note?.dir) return { root, dir: resolve(root, note.dir), config: dirname(resolve(root, note.dir)), url: note.url };
   }
   throw new Error(`${configDir ? `${config} has no Storybook main file.` : `There is no .storybook folder in ${from} or above it.`} Add --dir <project folder>, or --config-dir <path to .storybook>, to this server's arguments in your MCP settings, then reconnect.`);
 }
