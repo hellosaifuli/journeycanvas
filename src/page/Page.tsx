@@ -180,8 +180,8 @@ export function Page() {
                     <div className="jc-tools" role="toolbar" aria-label="Canvas tools">
                       {!readOnly && (
                         <>
-                          <Button icon={<UndoIcon size={13} />} aria-label="Undo" title="Undo" disabled={!data.canUndo(slug!)} onClick={() => data.undo(slug!)} />
-                          <Button className="jc-flip" icon={<UndoIcon size={13} />} aria-label="Redo" title="Redo" disabled={!data.canRedo(slug!)} onClick={() => data.redo(slug!)} />
+                          <Button icon={<UndoIcon size={13} />} aria-label="Undo" title="Undo" aria-disabled={!data.canUndo(slug!)} onClick={() => data.undo(slug!)} />
+                          <Button className="jc-flip" icon={<UndoIcon size={13} />} aria-label="Redo" title="Redo" aria-disabled={!data.canRedo(slug!)} onClick={() => data.redo(slug!)} />
                           <hr />
                           <Button icon={<GridIcon size={13} />} title="Line the screens up from left to right" disabled={journey.screens.length < 2} onClick={() => { edit(arrange(journey)); setTimeout(() => canvas.current?.fit(), 40); }}>Tidy up</Button>
                           <Button icon={<CommentIcon size={13} />} title="Comment on a screen (C)" on={commenting} disabled={!journey.screens.length} onClick={() => setCommenting(!commenting)}>Comment</Button>

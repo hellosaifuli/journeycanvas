@@ -17,7 +17,8 @@ export const styles = /* css */ `
 .jc-btn-icon{width:30px;padding:0}
 .jc-btn:hover:not(:disabled){background:var(--tint)}
 .jc-btn:is([aria-pressed=true],[aria-haspopup][aria-expanded=true]){background:var(--tint2)}
-.jc-btn:disabled{opacity:.4}
+.jc-btn:disabled,.jc-btn[aria-disabled=true]{opacity:.4}
+.jc-btn[aria-disabled=true]{background:none!important;cursor:default!important}
 .jc-btn-line{background:var(--tint)}
 .jc-btn-line:hover:not(:disabled){background:var(--tint2)}
 .jc-btn-solid{background:var(--ink);color:var(--surface)!important}

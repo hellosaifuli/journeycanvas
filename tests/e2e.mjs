@@ -100,6 +100,17 @@ const live = async () => {
   await page.keyboard.up(' ');
   await expect('hold space to move the canvas from anywhere', async () => Math.abs((await middle('[data-screen=snack] .jc-face')).x - hold.x + 80) < 1.5);
   check('that moves and picks no screen', JSON.stringify(journey()) === JSON.stringify(JSON.parse(kept)) && !await page.locator('.jc-card[data-on]').count());
+  await page.keyboard.up(' ');
+  await page.mouse.move(100, 700);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.down(' ');
+  await page.waitForTimeout(100);
+  check('space does nothing while the mouse is beside the addon', !await page.locator('.jc-hand').count());
+  await page.keyboard.up(' ');
+  await snack.evaluate((el) => { const r = el.getBoundingClientRect(); for (const [type, by] of [['pointerdown', 0], ['pointermove', 20], ['pointercancel', 20]]) el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 77, pointerType: 'touch', button: type === 'pointermove' ? -1 : 0, clientX: r.x + 30, clientY: r.y + 30 + by })); });
+  await page.waitForTimeout(100);
+  check('a finger that scrolls the page picks no screen', !await page.locator('.jc-card[data-on]').count());
+  await button('Zoom in').hover();
   await page.keyboard.press('0');
   await expect('0 shows every screen, also after a click on a button', async () => await world() === whole);
   await page.keyboard.press('1');
@@ -139,6 +150,8 @@ const live = async () => {
   await expect('undo the move', () => journey().screens.find((s) => s.id === 'sold-out').x === was);
   while (await button('Undo').isEnabled()) { await press('Undo'); await page.waitForTimeout(60); }
   await expect('undo everything', () => JSON.stringify(journey()) === JSON.stringify(JSON.parse(kept)));
+  await page.keyboard.press('Control+Shift+z');
+  await expect('the keys still work after the last undo', () => button('Undo').isEnabled());
   while (await button('Redo').isEnabled()) { await press('Redo'); await page.waitForTimeout(60); }
   await expect('redo everything', () => journey().links.some((l) => l.from === 'declined' && l.label) && journey().screens.some((s) => s.missing === 'Rate your order'));
 
@@ -222,8 +235,11 @@ const live = async () => {
 
   console.log('Two people at once');
   const other = await open({ colorScheme: 'dark' });
+  // A browser can report "out of sight" and "in sight" together, and the screen has to load all the same.
+  await other.addInitScript(() => { const Real = IntersectionObserver; window.IntersectionObserver = class extends Real { constructor(act, how) { super((news, self) => act(how?.rootMargin === '300px' ? [{ isIntersecting: false, target: news[0].target }, ...news] : news, self), how); } }; });
   await other.goto(`${base}/?path=/journeys/order-a-snack`);
   await other.locator('[data-screen]').first().waitFor();
+  await expect('every screen shows in a second window', () => other.locator('.jc-live:not([data-state=shown])').count().then((n) => !n), 20_000);
   const file2 = journey();
   file2.screens.find((s) => s.id === 'home').y = -40;
   writeFileSync(file('order-a-snack'), JSON.stringify(file2));
