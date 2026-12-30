@@ -92,6 +92,14 @@ const parts = {
     const page = await open('/journeys/order-a-snack', { viewport: { width: 390, height: 844 } });
     const cut = () => page.evaluate(() => [...document.querySelectorAll('.jc :is(button,input,select,h2,.jc-pop,.jc-tools)')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && !e.closest('.jc-world') && (r.left < -1 || r.right > innerWidth + 1); }).map((e) => e.textContent || e.className).concat(document.scrollingElement.scrollWidth > innerWidth ? ['sideways'] : []));
     await page.locator('.jc-tools').waitFor();
+    if (!built) {
+      for (let i = 0; i < 12; i++) await page.keyboard.press('-');
+      await page.waitForTimeout(350);
+      const dots = await page.locator('.jc-port').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().width));
+      check('the dots to connect with stay large enough for a finger', dots.length > 0 && dots.every((w) => w >= 23.9), dots);
+      await page.keyboard.press('0');
+      await page.waitForTimeout(350);
+    }
     const all = [['the canvas'], ['Review', /^Review/], ['Share', 'Share', 'Escape'], ['Play', 'Play']];
     for (const [name, press, close] of all) {
       if (press) await page.getByRole('button', { name: press }).first().click();
@@ -132,8 +140,12 @@ const parts = {
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Close review' }).click();
     await page.getByRole('button', { name: 'Add screens' }).first().click();
-    const search = page.getByRole('searchbox', { name: 'Find a story' });
-    for (const name of ['Focus again', 'Focus dialog', 'Open drawer', 'Focus soon']) {
+    const search = page.getByRole('searchbox', { name: 'Find a story' }), names = ['Focus again', 'Focus dialog', 'Open drawer', 'Focus soon'];
+    // Pressing one that is there already would only show it.
+    const rest = START.screens.filter((s) => !names.some((n) => s.story.endsWith(n.toLowerCase().replace(' ', '-'))));
+    writeFileSync(file, JSON.stringify({ ...START, screens: rest, links: START.links.filter((l) => [l.from, l.to].every((id) => rest.some((s) => s.id === id))) }));
+    await expect('the list knows which ones are gone', () => page.locator('[data-screen]').count().then((n) => n === rest.length));
+    for (const name of names) {
       await search.fill(name);
       await page.locator('.jc-leaf', { hasText: name }).last().click();
       await search.fill('');
@@ -141,6 +153,7 @@ const parts = {
       await page.keyboard.type(text, { delay: 25 });
       check(`so does a search after adding “${name}”`, await search.inputValue() === text, await search.inputValue());
     }
+    writeFileSync(file, JSON.stringify(START));
     await page.context().close();
 
     for (const id of ['zero', 'soon', 'late', 'always', 'dialog', 'cart']) {
@@ -263,7 +276,6 @@ const parts = {
     await page.getByRole('button', { name: 'Comment', exact: true }).focus();
     await page.keyboard.press('Enter');
     await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
     await expect('the keyboard can still place one', () => page.locator('.jc-pin-new').count());
     await page.context().close();
@@ -354,6 +366,19 @@ const parts = {
       await expect('and only for a moment', async () => !await said.count());
     }
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+    // One line without a button, and one with a text that somebody typed as they remembered it.
+    writeFileSync(file, JSON.stringify({ ...START, screens: START.screens.map((s) => (s.id === 'done' ? { ...s, name: 'Sign in, done' } : s)), links: [{ id: 'bare', from: 'login', to: 'done' }, link('cart', 'login', 'Pay it now')] }));
+    await page.goto(`${base}/?path=/journeys/late-snack/play/login`);
+    await press('login', 'Send');
+    await expect('while a line has no button it says to pick one', async () => await said.innerText() === 'On the canvas, pick the button that leads to Sign in, done');
+    await shot(page, 'play-pick');
+    await press('login', 'Sign in');
+    await expect('a button with the name of that screen leads there all the same', at('done'));
+    await page.goto(`${base}/?path=/journeys/late-snack/play/cart`);
+    await press('cart', 'Pay now');
+    await expect('a text that is nearly the name of the button will do', at('login'));
+    writeFileSync(file, JSON.stringify(START));
     await page.goto(`${base}/?path=/journeys/late-snack/play/cart`);
     await press('cart', 'Close');
     await page.waitForTimeout(500);

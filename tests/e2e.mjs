@@ -144,6 +144,10 @@ const live = async () => {
   console.log('Connecting');
   await drag(await middle('[data-port=declined]'), await middle('[data-screen=cart]'));
   await expect('drag a line between two screens', () => journey().links.some((l) => l.from === 'declined' && l.to === 'cart'));
+  const chips = page.locator('.jc-chip'), offered = await chips.count();
+  await page.locator('.jc-link-pop input').fill('Zzz');
+  await page.waitForTimeout(100);
+  check('the buttons stay when none has what you typed', offered > 0 && await chips.count() === offered);
   await page.locator('.jc-chip', { hasText: 'Use another card' }).click();
   await expect('name it after a button on the screen', () => journey().links.find((l) => l.from === 'declined')?.label === 'Use another card');
   await page.locator('.jc-label', { hasText: 'Use another card' }).click();
@@ -315,6 +319,11 @@ const live = async () => {
   await expect('search the list', () => page.locator('.jc-leaf').count().then((n) => n === 4));
   await leaf('Default').click();
   await expect('press a story to add it', () => journey().screens.some((s) => s.story?.startsWith('screens-sign-in')));
+  await search.fill('cart');
+  const inIt = journey().screens.length, cartRow = page.locator('.jc-tree').getByRole('button', { name: /added, show it on the canvas$/ }).first();
+  await cartRow.click();
+  await expect('press one that is here already to see it', async () => /Cart/.test(await page.locator('.jc-card[data-on]').getAttribute('aria-label')));
+  check('which adds nothing', journey().screens.length === inIt);
   await search.fill('');
   await leaf('Orders').first().focus();
   await page.keyboard.press('ArrowLeft');
@@ -469,6 +478,9 @@ const live = async () => {
   await review('Approval');
   await press('Approve this journey');
   await expect('approve', () => journey().approvals.length === 1);
+  await expect('and it says which file to commit', () => page.locator('.jc-toast').innerText().then((t) => t.startsWith('Approved. Commit order-a-snack.journey.json to share it.')));
+  const [said, corner] = [await page.locator('.jc-toast').boundingBox(), await page.locator('.jc-corner').boundingBox()];
+  check('above the list to get started', said.y + said.height <= corner.y);
   await expect('it shows as current', () => page.locator('.jc-ok', { hasText: 'Approved by' }).count());
   await shot('5-approved');
   writeFileSync(cart, `${code}\n// changed by the browser test\n`);
@@ -481,9 +493,14 @@ const live = async () => {
   await expect('take the approval back', () => journey().approvals.length === 0);
 
   console.log('Playing');
-  await press('Play');
+  const place = () => page.locator('.jc-top .jc-btn-play').boundingBox(), playAt = await place(), didPlay = () => page.evaluate(() => JSON.parse(localStorage.getItem('journey-canvas/start')).did.includes('play'));
+  await page.mouse.dblclick(playAt.x + playAt.width / 2, playAt.y + playAt.height / 2);
+  await frame();
+  check('a double click starts it, and Stop stands where Play stood', await button('Stop playing').count() === 1 && same(await place(), playAt) && !await page.locator('.jc-share').count());
+  check('opening it isn’t playing yet', !await didPlay());
   await (await frame()).getByRole('button', { name: 'Glazed donut' }).first().click();
   await expect('pressing a real button moves on', () => page.url().includes('/play/snack'));
+  check('and then it counts as done', await didPlay());
   await page.locator('.jc-device iframe[title="Snack"]').waitFor();
   await (await frame()).getByRole('button', { name: 'Add to cart' }).click();
   await expect('and again', () => page.url().includes('/play/cart'));
@@ -491,6 +508,10 @@ const live = async () => {
   await shot('7-play');
   await page.goBack();
   await expect('the browser’s back button goes back', () => page.url().includes('/play/snack'));
+  await press('Stop playing');
+  await expect('the same place stops it', () => !page.url().includes('/play'));
+  await press('Play');
+  await page.locator('.jc-play').waitFor();
   await page.keyboard.press('Escape');
   await expect('escape stops playing', () => !page.url().includes('/play'));
   await expect('and leads back to the Play button', () => page.locator('.jc-btn-play:focus').count());
@@ -552,6 +573,9 @@ const live = async () => {
   console.log('Making and deleting a journey');
   await page.locator('.jc-switch').click();
   await press('New journey');
+  check('it is for the same size as the last one', await page.locator('.jc-sizes :checked').getAttribute('value') === journey().size);
+  await press('Create journey');
+  await expect('without a name it asks for one', () => page.locator('.jc-new input[aria-invalid=true]:focus').count());
   await page.locator('.jc-new').getByRole('textbox', { name: 'Journey name' }).fill('Return an order');
   await page.locator('.jc-sizes span', { hasText: 'Phone' }).click();
   await page.locator('.jc-sizes legend').click();
@@ -587,6 +611,15 @@ const live = async () => {
   await press('Bring it back');
   await expect('bring it back', () => existsSync(file('return-an-order')));
   await expect('the keys work after that', () => page.evaluate(() => !!document.activeElement.closest('.jc')));
+  await press('More for this journey');
+  await press('Delete this journey');
+  await expect('delete it again', () => !existsSync(file('return-an-order')));
+  await page.locator('.jc-switch').click();
+  await page.locator('.jc-pop .jc-row').first().click();
+  await page.waitForTimeout(200);
+  check('the way back stays, also in another journey', await button('Bring it back').count() === 1);
+  await press('Bring it back');
+  await expect('and works from there', () => existsSync(file('return-an-order')));
   await page.goto(`${base}/?path=/journeys/constructor`);
   await expect('an address with an odd name opens no journey', () => page.locator('.jc-blank h1', { hasText: 'isn’t in this Storybook' }).count());
 };
@@ -753,6 +786,56 @@ const keeping = async () => {
     await expect('the list of journeys has it', () => page.locator('.jc-pop .jc-row', { hasText: 'can’t be opened' }).count());
     await page.keyboard.press('Escape');
     await shot('14-only-broken');
+
+    console.log('The first journey');
+    await page.evaluate(() => localStorage.removeItem('journey-canvas/start'));
+    rmSync(file(mine));
+    await go('');
+    await title.getByText('Make your first journey').waitFor();
+    await expect('the page starts with its name', () => page.locator('.jc-new input:focus').getAttribute('placeholder').then((t) => t === 'Sign up'));
+    await button(/^Create/).click();
+    await expect('which it asks for when there is none', async () => await page.locator('.jc-new input[aria-invalid=true]:focus').count() === 1 && await page.getByRole('alert').innerText() === 'Give it a name first');
+    await shot('14-first');
+    await page.keyboard.type('First one');
+    check('until you type', !await page.locator('.jc-new [aria-invalid]').count());
+    await page.keyboard.press('Enter');
+    await expect('it has the screens that were ticked', () => journey('first-one').screens.length > 1);
+    const begun = journey('first-one').screens.length;
+    await page.locator('.jc-canvas').focus();
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(250);
+    check('undo leaves those alone', journey('first-one').screens.length === begun);
+    await reviewButton().click();
+    await expect('Review starts with what is missing while nothing is connected', () => tab(/^Missing/).getAttribute('aria-selected').then((v) => v === 'true'));
+    await tab('Approval').click();
+    check('and nobody says that nothing is missing', !await page.getByText('Nothing is missing').count());
+    await shot('14-nothing-connected');
+    await press('Close review');
+
+    console.log('Get started');
+    const steps = page.locator('.jc-steps'), done = () => steps.locator('li[data-done]').count();
+    await expect('screens that are there count as added', async () => /Add your screens/.test(await steps.locator('li[data-done]').first().innerText()) && await done() > 0);
+    await page.evaluate(() => localStorage.setItem('journey-canvas/start', JSON.stringify({ did: ['add', 'connect', 'play', 'missing', 'approve'] })));
+    await page.reload();
+    await expect('it says how to comment', () => steps.locator('small').innerText().then((t) => t === 'Press C, then the spot you mean.'));
+    await page.locator('.jc-canvas').focus();
+    await page.keyboard.press('c');
+    await page.locator('.jc-face').first().click();
+    await page.keyboard.type('Bigger');
+    await page.keyboard.press('Enter');
+    await press('Close review');
+    await expect('after the last step it says so', () => steps.innerText().then((t) => /That’s everything\s+6 of 6/.test(t)));
+    await page.waitForTimeout(500);
+    check('and stays', await steps.count() === 1);
+    await shot('14-everything');
+    await page.reload();
+    await page.locator('[data-screen]').first().waitFor();
+    await page.waitForTimeout(300);
+    check('until you come back', !await steps.count());
+    await press('Help');
+    await page.locator('.jc-help-menu').getByRole('button', { name: 'Get started' }).click();
+    await expect('Help still has it', () => steps.count());
+    rmSync(file('first-one'));
   } finally { for (const f of others) renameSync(join(app, '.storybook/journeys', `${f}.away`), join(app, '.storybook/journeys', f)); }
 
   console.log('A state for this size of screen');
@@ -876,7 +959,7 @@ try {
   console.log('  STOPPED', e.message.split('\n').slice(0, 6).join('\n  '));
   await page.screenshot({ path: join(resolve(shots ?? '/tmp'), 'stopped.png') });
 } finally {
-  if (!built) { writeFileSync(file('order-a-snack'), kept); writeFileSync(cart, code); writeFileSync(home, homeCode); writeFileSync(everywhere, baseCode); writeFileSync(states, statesCode); for (const f of [file('return-an-order'), file('keep-this'), settings, agentNote]) rmSync(f, { force: true }); }
+  if (!built) { writeFileSync(file('order-a-snack'), kept); writeFileSync(cart, code); writeFileSync(home, homeCode); writeFileSync(everywhere, baseCode); writeFileSync(states, statesCode); for (const f of [file('return-an-order'), file('keep-this'), file('first-one'), settings, agentNote]) rmSync(f, { force: true }); }
   await browser.close();
   stop();
 }
