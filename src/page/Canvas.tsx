@@ -5,6 +5,7 @@ import { AddIcon, ChevronSmallDownIcon, OpenInNewTabIcon, TrashIcon } from './ic
 import { SIZES, cardOf, freeSpot, holderOf, newId, screenName, sizeOf, stateOf } from '../journey';
 import type { Comment, Journey, Link, Patch, Screen, Size, Stories } from '../journey';
 import { Button, Popover, keyboard, typing, useKeys } from './bits';
+import { useField } from './drafts';
 import { Live, buttonsOn } from './Live';
 import { colorsOf, iconOf } from './look';
 import { NAME, STOPS, boxOf, clamp, fitView, inside, nameRoom, realZoom, rounded, routes } from './geometry';
@@ -534,16 +535,10 @@ function Card({ journey, screen: s, color, name, stories, storiesLoaded, readOnl
 }
 
 function Missing({ screen: s, naming, readOnly, onNamed, onEdit }: { screen: Screen; naming: boolean; readOnly: boolean; onNamed: () => void; onEdit: (p: Patch) => void }) {
-  const [name, setName] = useState(s.missing!), [note, setNote] = useState(s.note ?? '');
+  const change = (what: Partial<Screen>) => onEdit({ screens: { [s.id]: { ...s, ...what } } });
+  const name = useField(s.missing!, (missing) => { if (missing) change({ missing }); }), note = useField(s.note ?? '', (text) => change({ note: text || undefined }));
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => setName(s.missing!), [s.missing]);
-  useEffect(() => setNote(s.note ?? ''), [s.note]);
   useEffect(() => { if (naming) { input.current?.focus({ preventScroll: true }); input.current?.select(); onNamed(); } }, [naming]);
-  const save = () => {
-    const missing = name.trim() || s.missing!;
-    setName(missing);
-    if (missing !== s.missing || note.trim() !== (s.note ?? '')) onEdit({ screens: { [s.id]: { ...s, missing, note: note.trim() || undefined } } });
-  };
   /** Leaving the box saves it. The keys go on with the screen, or with the canvas for somebody who uses the mouse. */
   const leave = (el: HTMLElement) => el.closest<HTMLElement>(keyboard.used ? '[data-screen]' : '.jc-canvas')?.focus({ preventScroll: true });
   return (
@@ -551,8 +546,8 @@ function Missing({ screen: s, naming, readOnly, onNamed, onEdit }: { screen: Scr
       <span className="jc-tag">Not built yet</span>
       {readOnly ? <><b>{s.missing}</b><p>{s.note}</p></> : (
         <>
-          <input ref={input} data-keep value={name} aria-label="Name of the missing screen" onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); leave(e.currentTarget); } }} />
-          <textarea data-keep rows={Math.max(2, Math.ceil(note.length / 24))} value={note} aria-label="What this screen should do" placeholder="What should this screen do?" onChange={(e) => setNote(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); leave(e.currentTarget); } }} />
+          <input ref={input} data-keep {...name} aria-label="Name of the missing screen" onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); leave(e.currentTarget); } }} />
+          <textarea data-keep rows={Math.max(2, Math.ceil(note.value.length / 24))} {...note} aria-label="What this screen should do" placeholder="What should this screen do?" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); leave(e.currentTarget); } }} />
         </>
       )}
     </div>
