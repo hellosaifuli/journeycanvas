@@ -9,7 +9,7 @@ const theme = {
   fontBase: '"Nunito Sans", -apple-system, ".SFNSText-Regular", "San Francisco", BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif',
   fontCode: 'ui-monospace, Menlo, Monaco, "Roboto Mono", "Oxygen Mono", "Ubuntu Monospace", "Source Code Pro", "Droid Sans Mono", "Courier New", monospace',
 };
-export interface Entry { type: 'story'; id: string; title: string; name: string; importPath: string }
+export interface Entry { type: 'story'; id: string; title: string; name: string; importPath: string; tags?: string[] }
 let state = { path: '/', theme, internal_index: { entries: {} as Record<string, Entry> } };
 const watching = new Set<() => void>();
 export const watch = (f: () => void) => { watching.add(f); return () => { watching.delete(f); }; };

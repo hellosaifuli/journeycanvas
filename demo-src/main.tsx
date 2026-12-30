@@ -10,12 +10,12 @@ import { forgetSteps } from 'addon/page/useJourneys';
 import { ADDON, EVENT, PAGE_URL } from 'addon/protocol';
 
 type Journeys = Parameters<typeof load>[0];
-interface Start { journeys: Journeys; stories: [title: string, names: string[]][]; path: string }
+interface Start { journeys: Journeys; stories: [title: string, names: string[], tags?: string[]][]; path: string }
 
 const idOf = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-const entriesOf = (list: Start['stories']): Record<string, Entry> => Object.fromEntries(list.flatMap(([title, names]) => names.map((name) => {
+const entriesOf = (list: Start['stories']): Record<string, Entry> => Object.fromEntries(list.flatMap(([title, names, tags]) => names.map((name) => {
   const id = `${idOf(title)}--${idOf(name)}`;
-  return [id, { type: 'story' as const, id, title, name, importPath: `./src/${title.split('/').pop()!.replace(/ (\w)/g, (_, c) => c.toUpperCase())}.stories.tsx` }];
+  return [id, { type: 'story' as const, id, title, name, tags, importPath: `./src/${title.split('/').pop()!.replace(/ (\w)/g, (_, c) => c.toUpperCase())}.stories.tsx` }];
 })));
 
 /**
