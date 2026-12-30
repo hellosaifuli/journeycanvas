@@ -47,6 +47,7 @@ Start Storybook and press **Journeys** in the toolbar, or the J key.
 3. Drag the dot on the right edge of a screen to the next screen. Pick the button that leads there, and play mode will react to that button.
 4. Drag the dot to an empty spot to plan a screen that isn't built yet.
 5. Press **Play** to walk through it. A page that is taller than its card scrolls there.
+6. Press **Review** to see what's missing, answer comments and approve it.
 
 | Key | What it does |
 | --- | --- |
