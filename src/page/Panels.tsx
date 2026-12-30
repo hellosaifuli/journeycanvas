@@ -5,7 +5,7 @@ import { AlertIcon, BookmarkHollowIcon, BranchIcon, CheckIcon, ChevronSmallDownI
 import { AGENTS, STARTERS } from '../agents';
 import { STATES, approvalStatus, freeSpot, holderOf, newId, orList, screenName } from '../journey';
 import type { ApprovalStatus, Comment, Gap, Journey, Patch, Prints, Reply, Screen, State, Stories } from '../journey';
-import { Button, Copy, arrows, copyText, keyboard, many, when } from './bits';
+import { Button, Copy, Words, arrows, copyText, keyboard, many, when } from './bits';
 import type { Pin } from './Canvas';
 import { draftOf, useDraft } from './drafts';
 import { Unchecked } from './Notices';
@@ -162,10 +162,10 @@ export function Comments({ slug, journey: j, stories, user, onName, readOnly, ac
     const on = c.id === active || (open.length === 1 && !c.done && !draftPin) || held(c);
     const read = () => { onActive(c.id); onShow(c.screen); };
     return (
-      <article key={c.id} ref={(el) => { if (el) refs.current.set(c.id, el); }} className="jc-thread" data-on={on || undefined} data-done={!!c.done || undefined} onClick={(e) => { if (c.id !== active && !(e.target as Element).closest('button, textarea')) read(); }}>
+      <article key={c.id} ref={(el) => { if (el) refs.current.set(c.id, el); }} className="jc-thread" data-on={on || undefined} data-done={!!c.done || undefined} onClick={(e) => { if (c.id !== active && !(e.target as Element).closest('button, textarea, a')) read(); }}>
         <button type="button" className="jc-num" aria-label={`Comment ${number}, on ${name(c.screen)}`} aria-expanded={on} onClick={read}>{c.done ? <CheckIcon size={10} /> : number}</button>
-        <Who {...c} on={name(c.screen)} /><p>{c.text}</p>
-        {c.replies?.map((r, i) => <div key={i} className="jc-reply"><Who {...r} /><p>{r.text}</p></div>)}
+        <Who {...c} on={name(c.screen)} /><Words text={c.text} />
+        {c.replies?.map((r, i) => <div key={i} className="jc-reply"><Who {...r} /><Words text={r.text} /></div>)}
         {holder && <p className="jc-busy">{holder.by} is working on this</p>}
         {held(c) && <p className="jc-hint">Resolved by {c.done!.by}</p>}
         {on && !readOnly && (!c.done || held(c)) && <Write key={replyTo(c)} draft={replyTo(c)} onClear={() => { if (c.done) look((n) => n + 1); }} placeholder="Reply" send="Reply" onSend={(text) => put({ ...c, replies: [...(c.replies ?? []), sign(text)] })} />}
@@ -202,6 +202,8 @@ export function Comments({ slug, journey: j, stories, user, onName, readOnly, ac
 
 /* ---------- Approval ---------- */
 
+const When = ({ at }: { at: string }) => <time className="jc-when" dateTime={at} title={new Date(at).toLocaleString()}>{when(at)}</time>;
+
 /** What changed besides the screens that have a name. "Styles for all screens, connections" */
 const others = (a: ApprovalStatus) => [a.stylesChanged && 'styles for all screens', a.sizeChanged && 'screen size', a.linksChanged && 'connections', a.removed > 0 && `${many(a.removed, 'screen')} removed`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
 
@@ -220,12 +222,12 @@ export function Approval({ unread, journey: j, stories, prints, gaps, user, onNa
       <Unchecked files={unread} />
       {list.map((a) => (a.current || a.unsure ? (
         <div key={a.by} className="jc-approval">
-          <p className={a.current ? 'jc-ok' : undefined} title={when(a.at)}>{a.current && <CheckIcon size={12} />} Approved by {a.by}</p>
+          <div><p className={a.current ? 'jc-ok' : undefined}>{a.current && <CheckIcon size={12} />} Approved by {a.by}</p><When at={a.at} /></div>
           {!readOnly && a.by === user && <Button kind="line" onClick={() => onWithdraw(a.by)}>Take back</Button>}
         </div>
       ) : (
         <div key={a.by} className="jc-approval" data-old>
-          <p className="jc-warn">Changed since {a.by} approved it</p>
+          <p className="jc-warn">Changed since {a.by} approved it</p><When at={a.at} />
           <p className="jc-changes">
             {[...a.changed, ...a.added].map((id) => <button key={id} type="button" className="jc-chip" onClick={() => onShow(id)}>{name(id)}</button>)}
             {others(a) && <span>{others(a)}</span>}
@@ -233,9 +235,9 @@ export function Approval({ unread, journey: j, stories, prints, gaps, user, onNa
         </div>
       )))}
       {!list.length && !unread && (left.length || readOnly ? null : <p className="jc-hint">{j.screens.length ? 'Nothing is missing.' : 'Add a few screens first.'}</p>)}
+      {left.length > 0 && <p className={list.length ? 'jc-hint' : 'jc-warn'}>{left.join(' and ')}.</p>}
       {!readOnly && !mine?.current && !mine?.unsure && (
         <>
-          {left.length > 0 && <p className={list.length ? 'jc-hint' : 'jc-warn'}>{left.join(' and ')}.</p>}
           {!user && <YourName onName={onName} />}
           <div><Button kind="play" disabled={busy || !user || !j.screens.length || !!unread} onClick={() => { setBusy(true); onApprove().catch(() => {}).finally(() => setBusy(false)); }}>{mine ? 'Approve again' : 'Approve this journey'}</Button></div>
         </>

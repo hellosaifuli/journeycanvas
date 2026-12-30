@@ -3,8 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { CSSProperties, FocusEvent, KeyboardEvent, MouseEvent } from 'react';
 import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { AddIcon, AlertIcon, ArrowLeftIcon, ChevronSmallDownIcon, CloseIcon, CommentIcon, EllipsisIcon, GridIcon, LightningIcon, PassedIcon, PlayIcon, ShareIcon, TimeIcon, TrashIcon, UndoIcon, WandIcon, ZoomIcon, ZoomOutIcon } from './icons';
-import { SIZES, approvalStatus, arrange, findGaps, screenName } from '../journey';
-import type { Comment, Size, Story } from '../journey';
+import { SIZES, approvalStatus, arrange, findGaps, screenName, undoPatch } from '../journey';
+import type { Comment, Patch, Size, Story } from '../journey';
 import { PAGE_URL } from '../protocol';
 import { AddScreens } from './AddScreens';
 import { Button, Popover, keyboard, many, stillTyping, typing } from './bits';
@@ -88,6 +88,15 @@ export function Page() {
     const { kept = [], stuck } = data[way](slug!) ?? {}, one = journey?.screens.find((s) => s.id === kept[0]);
     if (kept.length) setToast({ text: kept.length === 1 && one ? `“${screenName(one, stories)}” stays, because somebody added to it since.` : `${kept.length} screens stay, because somebody added to them since.` });
     else if (stuck) setToast({ text: 'Somebody else changed this since, so it stays as it is.' });
+  };
+  /** The comments on a screen go with it, and nobody would notice. */
+  const editCanvas = (patch: Patch) => {
+    edit(patch);
+    const gone = journey!.screens.filter((s) => patch.screens?.[s.id] === null), lost = journey!.comments.filter((c) => gone.some((s) => s.id === c.screen)).length, back = lost ? undoPatch(journey!, patch) : {};
+    if (lost) setToast({
+      text: gone.length === 1 ? `“${screenName(gone[0], stories)}” was removed with ${lost === 1 ? 'its comment' : `its ${lost} comments`}.` : `${gone.length} screens were removed with ${many(lost, 'comment')}.`,
+      action: { label: gone.length === 1 ? 'Bring it back' : 'Bring them back', run: () => { edit(back); setToast(undefined); } },
+    });
   };
   const show = (screen: string) => (playing ? go(slug!, `/play/${screen}`) : canvas.current?.show(screen));
   /** In a narrow window the panel lies over the canvas, so it makes room for what it points at. */
@@ -220,7 +229,7 @@ export function Page() {
                     </div>
                     <Canvas
                       key={slug} ref={canvas} slug={slug!} journey={journey} stories={stories} storiesLoaded={loaded} readOnly={readOnly} selection={selection} commenting={commenting} activeComment={activeComment} draftPin={pin}
-                      onSelect={setSelection} onEdit={edit} onPin={startPin} onComment={pressComment} onOpenStory={(id) => api.selectStory(id)} onPickStory={pickStory} onView={setZoom} onPoint={others.point}
+                      onSelect={setSelection} onEdit={editCanvas} onPin={startPin} onComment={pressComment} onOpenStory={(id) => api.selectStory(id)} onPickStory={pickStory} onView={setZoom} onPoint={others.point}
                     >
                       <Pointers others={others} slug={slug!} journey={journey} />
                     </Canvas>

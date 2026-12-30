@@ -279,6 +279,8 @@ main:first-child:has(>.jc){grid-area:1/1/-1/-1}
 .jc-thread[data-new]{padding:0}
 .jc-thread>.jc-write,.jc-thread>.jc-reply{margin-top:7px}
 .jc-thread[data-done]{color:var(--soft)}
+.jc-words{white-space:pre-wrap}
+.jc-words .jc-link{color:inherit;font-weight:inherit}
 .jc-num{position:absolute;left:0;top:0;display:grid;place-items:center;width:20px;height:20px;padding:0;border:0;border-radius:10px 10px 10px 3px;background:var(--canary);color:var(--black)!important;font-size:11px!important;font-weight:700!important}
 .jc-thread[data-done] .jc-num{background:var(--tint2);color:var(--soft)!important}
 .jc-quiet{margin:3px 0 0 -9px;gap:0}
@@ -298,6 +300,7 @@ main:first-child:has(>.jc){grid-area:1/1/-1/-1}
 .jc-changes{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px!important;color:var(--soft)}
 .jc-changes .jc-chip{color:var(--ink)}
 .jc-approval p{min-width:0;overflow-wrap:anywhere}
+.jc-when{color:var(--soft);font-size:12px}
 .jc-ok{display:flex;align-items:center;gap:7px;color:var(--ok);font-weight:600}
 .jc-warn{color:var(--warn);font-weight:600}
 .jc-unchecked p+p{margin-top:2px;overflow-wrap:anywhere}

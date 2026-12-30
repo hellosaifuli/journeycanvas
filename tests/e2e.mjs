@@ -698,6 +698,25 @@ const keeping = async () => {
   check('nor does what you typed', await field.inputValue() === 'Theirs and mine');
   await field.press('Escape');
   await expect('which is saved when you leave', () => at('plan').note === 'Theirs and mine');
+
+  console.log('Reading and removing');
+  start({ comments: [said('one', 'Two lines:\nsee https://example.com/a_(b)?c=1, or javascript:alert(1)', { replies: [{ text: 'First\n\nThird', by: 'Teammate', at: '2026-01-05T10:00:00.000Z' }] }), said('two', 'Second')] });
+  await go();
+  await review(/^Comments/);
+  const words = page.locator('.jc-thread .jc-words'), link = words.locator('a');
+  check('line breaks show', await words.first().innerText() === 'Two lines:\nsee https://example.com/a_(b)?c=1, or javascript:alert(1)' && await words.nth(1).evaluate((el) => el.getClientRects()[0].height > 50));
+  check('a web address can be pressed, and nothing else', await link.count() === 1 && await link.getAttribute('href') === 'https://example.com/a_(b)?c=1' && await link.getAttribute('rel') === 'noopener noreferrer' && await link.getAttribute('target') === '_blank');
+  await shot('16-comments');
+  await review('Approval');
+  await press('Approve this journey');
+  await expect('the approval has its date in sight, and what is still missing', async () => await page.locator('.jc-approval .jc-when').innerText() === 'just now' && /things are missing and 2 comments are open/.test(await page.locator('.jc-panel').innerText()));
+  await shot('17-approved');
+  await page.locator('[data-screen=cart] .jc-name').click();
+  await page.keyboard.press('Delete');
+  await expect('removing a screen says that its comments go too', () => toast('“Cart” was removed with its 2 comments.'));
+  await expect('and they do', () => journey(mine).screens.length === 1 && !notes().length);
+  await press('Bring it back');
+  await expect('until you bring it back', () => journey(mine).screens.length === 2 && notes().length === 2 && journey(mine).links.length === 1);
 };
 
 const viewOnly = async () => {
