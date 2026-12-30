@@ -1,5 +1,6 @@
 /** Everything the page knows about journeys, and the only way it changes them. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { SetStateAction } from 'react';
 import { addons, useStorybookState } from 'storybook/manager-api';
 import { applyPatch, isEmptyPatch, newId, replay, stepOf, unreadable } from '../journey';
 import type { Journey, Patch, Prints, Size, Step, Stories } from '../journey';
@@ -28,7 +29,9 @@ let past: Record<string, Past> = {};
 export const forgetSteps = () => { past = {}; };
 
 export function useJourneys(onError: (message: string) => void) {
-  const [snap, setSnap] = useState(() => (unsaved().open ? undefined : last));
+  const [snap, draw] = useState(() => (unsaved().open ? undefined : last)), newest = useRef(snap);
+  // What came from the server and what still waits belong together. A key pressed in between would otherwise draw only one of them.
+  const setSnap = useCallback((to: SetStateAction<Snapshot | undefined>) => draw((newest.current = typeof to === 'function' ? to(newest.current) : to)), []);
   useEffect(() => { last = snap ?? last; }, [snap]);
   const [problem, setProblem] = useState<string>();
   const [name, setName] = useState(() => { try { return (!LOCAL && localStorage.getItem(NAME)) || ''; } catch { return ''; } });
@@ -47,7 +50,7 @@ export function useJourneys(onError: (message: string) => void) {
         .then(setSnap, () => setProblem('This Storybook was built without its journeys. Build it again with the Journey Canvas addon switched on.'));
       return;
     }
-    const channel = addons.getChannel(), unwatch = watch(setWaiting, (message) => say.current(message));
+    const channel = addons.getChannel(), unwatch = watch((mine) => { setWaiting(mine); draw(newest.current); }, (message) => say.current(message));
     const settle = (ask?: string) => {
       if (!ask) return undefined;
       const who = asked.current.get(ask);
