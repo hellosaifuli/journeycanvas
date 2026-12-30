@@ -4,11 +4,12 @@
  *   npm run build && npm run test:e2e            the sample app, on its own port
  *   npm run test:e2e -- --app /path/to/copy      another copy of it, such as one with Storybook 10
  *   npm run test:e2e -- --static                 the built Storybook, which is view only
+ *   npm run test:e2e -- --only keeping           one part of it
  *
  * Needs Playwright's Chromium: npx playwright install chromium
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +20,7 @@ const app = resolve(arg('app') ?? fileURLToPath(new URL('../example', import.met
 const port = Number(arg('port') ?? 6106), base = `http://localhost:${port}`, built = process.argv.includes('--static');
 const shots = arg('shots');
 const file = (slug) => join(app, '.storybook/journeys', `${slug}.journey.json`);
-const kept = readFileSync(file('order-a-snack'), 'utf8'), cart = join(app, 'src/screens/Cart.tsx'), code = readFileSync(cart, 'utf8');
+const kept = readFileSync(file('order-a-snack'), 'utf8'), cart = join(app, 'src/screens/Cart.tsx'), code = readFileSync(cart, 'utf8'), home = join(app, 'src/screens/Home.stories.tsx'), homeCode = readFileSync(home, 'utf8'), states = join(app, 'src/screens/Cart.stories.tsx'), statesCode = readFileSync(states, 'utf8'), everywhere = join(app, 'src/base.css'), baseCode = readFileSync(everywhere, 'utf8');
 const settings = join(app, '.storybook/journeys/settings.json'), agentNote = join(app, `node_modules/.cache/journey-canvas/agents/${process.pid}.json`);
 const journey = (slug = 'order-a-snack') => JSON.parse(readFileSync(file(slug), 'utf8'));
 
@@ -35,7 +36,7 @@ const expect = async (name, test, ms) => check(name, await soon(test, ms));
 /* ---------- Storybook ---------- */
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
-let stop;
+let stop, run;
 if (built) {
   const root = join(app, 'storybook-static');
   if (!existsSync(root)) throw new Error(`Build it first: npm --prefix ${app} run build-storybook`);
@@ -45,10 +46,14 @@ if (built) {
   }).listen(port);
   stop = () => server.close();
 } else {
-  const sb = spawn('npx', ['storybook', 'dev', '-p', String(port), '--ci', '--no-open', '--exact-port'], { cwd: app, detached: true, stdio: 'ignore' });
-  stop = () => { try { process.kill(-sb.pid); } catch { /* already gone */ } };
+  run = () => {
+    const sb = spawn('npx', ['storybook', 'dev', '-p', String(port), '--ci', '--no-open', '--exact-port'], { cwd: app, detached: true, stdio: 'ignore' });
+    stop = () => { try { process.kill(-sb.pid); } catch { /* already gone */ } };
+  };
+  run();
 }
-if (!await soon(async () => (await fetch(`${base}/index.json`)).ok, 60_000)) { stop(); throw new Error('Storybook did not start.'); }
+const up = () => soon(async () => (await fetch(`${base}/index.json`)).status < 600, 60_000);
+if (!await up()) { stop(); throw new Error('Storybook did not start.'); }
 
 /* ---------- The browser ---------- */
 
@@ -582,7 +587,244 @@ const live = async () => {
   await expect('bring it back', () => existsSync(file('return-an-order')));
   await expect('the keys work after that', () => page.evaluate(() => !!document.activeElement.closest('.jc')));
   await page.goto(`${base}/?path=/journeys/constructor`);
-  await expect('an address without a journey opens the first one', () => page.locator('.jc-switch').count());
+  await expect('an address with an odd name opens no journey', () => page.locator('.jc-blank h1', { hasText: 'isn’t in this Storybook' }).count());
+};
+
+/** What has to stay: other people's work, your own when Storybook stops, and what a page says when it can't be sure. */
+const keeping = async () => {
+  const mine = 'keep-this', write = (change, slug = mine) => { const j = journey(slug); change(j); writeFileSync(file(slug), JSON.stringify(j)); }, at = (id) => journey(mine).screens.find((s) => s.id === id);
+  const start = (more = {}) => writeFileSync(file(mine), JSON.stringify({
+    version: 1, name: 'Keep this', size: 'phone', links: [{ id: 'l', from: 'cart', to: 'plan', label: 'Checkout' }], comments: [], approvals: [],
+    screens: [{ id: 'cart', x: 0, y: 0, story: 'screens-cart--default' }, { id: 'plan', x: 350, y: 0, missing: 'Sold out' }], ...more,
+  }));
+  const go = async (path = mine) => { await page.goto(`${base}/?path=/journeys/${path}`); await page.locator('.jc-canvas, .jc-blank h1').first().waitFor(); };
+  const toast = (text) => page.locator('.jc-toast', { hasText: text }).count();
+  start();
+  await go();
+
+  console.log('Undo with somebody else around');
+  await page.locator('[data-screen=plan]').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect('move a screen', () => at('plan').x === 360);
+  write((j) => { j.screens[1].note = 'Offer something close to it'; j.screens[1].size = 'tablet'; });
+  await expect('a teammate writes on the same screen', () => page.locator('[data-screen=plan] textarea').inputValue().then((v) => v.startsWith('Offer')));
+  await page.locator('.jc-canvas').focus();
+  await page.keyboard.press('Control+z');
+  await expect('undo takes back only the move', () => at('plan').x === 350 && at('plan').note === 'Offer something close to it' && at('plan').size === 'tablet');
+  await page.locator('.jc-tools').getByRole('button', { name: 'Add screens' }).click();
+  await press('Plan a new screen');
+  await expect('plan a new screen', () => journey(mine).screens.length === 3);
+  const added = journey(mine).screens[2].id;
+  write((j) => { j.comments = [{ id: 'theirs', screen: added, x: 0.5, y: 0.5, text: 'Keep this one', by: 'Teammate', at: new Date().toISOString() }]; });
+  await expect('a teammate comments on it', () => page.locator(`[data-screen="${added}"] .jc-pin`).count());
+  await press('Undo');
+  await expect('undo says that it stays', () => toast('“New screen” stays'));
+  await page.waitForTimeout(200);
+  check('and it does, with the comment', journey(mine).screens.length === 3 && journey(mine).comments.length === 1);
+  await shot('10-undo-stays');
+  await page.locator('.jc-canvas').focus();
+  await page.keyboard.press('0');
+  await page.waitForTimeout(400);
+  await page.locator('[data-screen=cart] .jc-name').click();
+  await page.keyboard.press('ArrowDown');
+  await expect('move another screen', () => at('cart').y === 10);
+  await page.locator('.jc-bar').getByRole('button', { name: 'Open story' }).click();
+  await expect('look at its story', () => page.url().includes('/story/screens-cart--default'));
+  await press('Journeys');
+  await expect('undo is still there after that', () => button('Undo').getAttribute('aria-disabled').then((off) => off === 'false'));
+  await press('Undo');
+  await expect('and works', () => at('cart').y === 0);
+
+  console.log('Storybook stops');
+  const calm = errors.length, asks = [], ask = (d) => { asks.push(d.type()); void d.dismiss(); }, warning = page.locator('.jc-unsaved b');
+  start();
+  await go();
+  page.on('dialog', ask);
+  stop();
+  await soon(async () => !await fetch(base).then(() => true, () => false));
+  await page.waitForTimeout(500);
+  check('nothing is said while there is nothing to save', !await warning.count());
+  await page.locator('[data-screen=plan]').focus();
+  await page.keyboard.press('ArrowDown');
+  await page.locator('[data-screen=cart]').focus();
+  await page.keyboard.press('ArrowUp');
+  await expect('a change made now shows, with a short warning', async () => await warning.innerText() === 'Not saved yet' && await page.locator('.jc-unsaved small').innerText() === 'Storybook has stopped');
+  check('and isn’t in the file', at('plan').y === 0);
+  await shot('11-not-saved');
+  await page.locator('.jc-bar').getByRole('button', { name: 'Open story' }).click();
+  await press('Journeys');
+  await expect('it is still there after looking at a story', async () => await warning.count() === 1 && (await middle('[data-screen=plan] .jc-name')).y > (await middle('[data-screen=cart] .jc-name')).y + 5);
+  await page.close({ runBeforeUnload: true });
+  await expect('closing the tab asks first', () => asks.length === 1);
+  write((j) => { j.screens = j.screens.filter((s) => s.id !== 'cart'); j.links = []; j.screens[0].note = 'Written meanwhile'; });
+  run();
+  await up();
+  // Storybook 11 reloads the page by itself, Storybook 10 leaves that to the person.
+  await expect('it is saved once Storybook runs again and the page was reloaded', async () => { const reload = button('Reload to save'); if (await reload.count()) await reload.click({ timeout: 500 }); return at('plan').y === 10; }, 30_000);
+  check('the reload didn’t ask', asks.length === 1);
+  check('next to what a teammate wrote meanwhile', at('plan').note === 'Written meanwhile');
+  await expect('a change to a screen that is gone is dropped, and it says so', () => toast('couldn’t be saved'));
+  check('without bringing the screen back', journey(mine).screens.length === 1);
+  await expect('the warning goes', async () => !await warning.count());
+  check('and nothing is left to send', await page.evaluate(() => Object.keys(sessionStorage).every((k) => !k.includes('unsaved'))));
+  page.off('dialog', ask);
+  errors.splice(calm); // A page without its server says so in the console.
+
+  console.log('A story file with a mistake in it');
+  start();
+  await go();
+  await review('Approval');
+  await press('Approve this journey');
+  await expect('approve', () => reviewButton().getAttribute('data-status').then((s) => s === 'ok'));
+  writeFileSync(home, `${homeCode}\nexport const Half = {`);
+  const cant = page.locator('.jc-unchecked');
+  await expect('the approval says that it can’t be checked, and which file is wrong', async () => /Can’t be checked right now\s+src\/screens\/Home\.stories\.tsx has an error/.test(await cant.innerText()));
+  check('and isn’t green any more', !await page.locator('.jc-approval .jc-ok').count() && await page.locator('.jc-approval').innerText().then((t) => t.includes('Approved by')));
+  check('neither is the button, which shows its number', await reviewButton().getAttribute('data-status') === 'old' && await reviewButton().innerText().then((t) => /Review\s*\d/.test(t)));
+  await shot('12-unchecked-approval');
+  await tab(/^Missing/).click();
+  check('Missing says it too', await cant.count() === 1);
+  await go();
+  await page.reload();
+  await expect('after a reload the number is still there', () => reviewButton().innerText().then((t) => /Review\s*1/.test(t)), 20_000);
+  await review(/^Missing/);
+  await expect('and Missing never says that nothing is', async () => await cant.count() === 1 && await page.locator('.jc-item').count() === 1 && !await page.getByText('Nothing is missing').count());
+  await shot('12-unchecked-missing');
+  writeFileSync(home, homeCode);
+  await expect('it is approved again once the file is right', () => reviewButton().getAttribute('data-status').then((s) => s === 'ok'), 20_000);
+  await expect('and the message goes', async () => !await cant.count());
+  errors.splice(calm);
+
+  console.log('What ends an approval');
+  const changes = page.locator('.jc-changes'), current = () => reviewButton().getAttribute('data-status').then((s) => s === 'ok');
+  await review('Approval');
+  writeFileSync(everywhere, `${baseCode}\nbody { letter-spacing: .2px }`);
+  await expect('the styles for all screens', async () => await changes.innerText() === 'Styles for all screens');
+  await shot('13-styles-changed');
+  writeFileSync(everywhere, baseCode);
+  await expect('until they are as before', current);
+  await press('More for this journey');
+  await page.getByLabel('Screen size').selectOption('desktop');
+  await expect('the size of the journey', async () => await changes.innerText() === 'Screen size');
+  await page.getByLabel('Screen size').selectOption('phone');
+  await expect('until that is as before too', current);
+  await page.keyboard.press('Escape');
+  write((j) => { j.screens[0].size = 'tablet'; });
+  await expect('the size of one screen, by its name', async () => await changes.innerText() === 'Cart');
+  write((j) => { const { by, at, screens, links } = j.approvals[0]; j.approvals = [{ by, at, screens, links }]; });
+  await expect('but an older approval, which has no sizes in it, still holds', current);
+
+  console.log('A journey that isn’t there');
+  const title = page.locator('.jc-blank h1'), switcher = page.locator('.jc-switch b');
+  await go('checkout-new');
+  await expect('a link to it says so, and opens no other one', async () => await title.innerText() === 'This journey isn’t in this Storybook' && !await page.locator('[data-screen]').count());
+  await shot('14-not-here');
+  await page.locator('.jc-else .jc-row', { hasText: 'Keep this' }).click();
+  await expect('the others are one press away', async () => page.url().endsWith(`/journeys/${mine}`) && await page.locator('[data-screen]').count() === 2);
+  rmSync(file(mine));
+  await expect('somebody deletes the journey that is open', async () => await title.innerText() === '“Keep this” isn’t here any more');
+  start();
+  await expect('and it opens again when it is back', () => page.locator('[data-screen]').count().then((n) => n === 2));
+  await go('');
+  await expect('an address without a name opens the first one', () => switcher.innerText().then((t) => t === 'Keep this'));
+  const others = readdirSync(join(app, '.storybook/journeys')).filter((f) => f.endsWith('.journey.json') && !f.startsWith(mine));
+  for (const f of others) renameSync(join(app, '.storybook/journeys', f), join(app, '.storybook/journeys', `${f}.away`));
+  try {
+    writeFileSync(file(mine), '<<<<<<< HEAD\n{}');
+    await expect('also when its file is broken and it is the only one', async () => await title.innerText() === 'This journey can’t be opened' && await page.locator('.jc-blank').innerText().then((t) => t.includes('keep-this.journey.json') && t.includes('merge conflict')));
+    await page.locator('.jc-switch').click();
+    await expect('the list of journeys has it', () => page.locator('.jc-pop .jc-row', { hasText: 'can’t be opened' }).count());
+    await page.keyboard.press('Escape');
+    await shot('14-only-broken');
+  } finally { for (const f of others) renameSync(join(app, '.storybook/journeys', `${f}.away`), join(app, '.storybook/journeys', f)); }
+
+  console.log('A state for this size of screen');
+  start();
+  await go();
+  writeFileSync(states, `${statesCode}\nexport const ErrorDesktop = meta.story();\nexport const ErrorMobile = meta.story();\n`);
+  await review(/^Missing/);
+  const row = page.locator('.jc-item', { hasText: 'Cart, error' });
+  await expect('a phone journey is offered the story for phones, and says which', () => row.getAttribute('title').then((t) => t === 'Adds the story “Error Mobile”, from Screens/Cart'), 15_000);
+  await row.getByRole('button', { name: /^Add/ }).click();
+  await expect('and gets it', () => journey(mine).screens.some((s) => s.story === 'screens-cart--error-mobile'));
+  await expect('then it is there', async () => !await row.count());
+  writeFileSync(states, statesCode);
+
+  console.log('Half written text');
+  const said = (id, text, more) => ({ id, screen: 'cart', x: 0.5, y: 0.5, text, by: 'Teammate', at: new Date().toISOString(), ...more }), notes = () => journey(mine).comments;
+  const box = page.locator('.jc-write textarea'), commentOn = async (id) => { await page.locator('.jc-canvas').focus(); await page.keyboard.press('c'); await page.locator(`[data-screen=${id}] .jc-face, [data-screen=${id}] .jc-missing`).first().click({ position: { x: 60, y: 150 }, force: true }); await box.waitFor(); };
+  start({ comments: [said('one', 'First'), said('two', 'Second')] });
+  await go();
+  await commentOn('cart');
+  await page.keyboard.type('Say what is');
+  await tab(/^Missing/).click();
+  await tab(/^Comments/).click();
+  await commentOn('plan');
+  check('another screen starts with an empty box', await box.inputValue() === '');
+  await page.reload();
+  await page.locator('[data-screen=cart]').waitFor();
+  await commentOn('cart');
+  check('a half written comment is there again, also after a reload', await box.inputValue() === 'Say what is');
+  await page.keyboard.type(' in the cart');
+  await page.keyboard.press('Enter');
+  await expect('and goes on where it stopped', () => notes().some((c) => c.text === 'Say what is in the cart'));
+  await commentOn('cart');
+  check('once it is posted the box is empty', await box.inputValue() === '');
+  await page.keyboard.type('Never mind');
+  await press('Cancel');
+  await commentOn('cart');
+  check('and after Cancel too', await box.inputValue() === '');
+  await press('Cancel');
+  const first = page.locator('.jc-thread', { hasText: 'First' }), second = page.locator('.jc-thread', { hasText: 'Second' });
+  await first.locator('.jc-num').click();
+  await box.fill('Half an ans');
+  await second.locator('.jc-num').click();
+  check('a reply belongs to its comment', await box.inputValue() === '');
+  await first.locator('.jc-num').click();
+  check('and waits there', await box.inputValue() === 'Half an ans');
+  await box.focus();
+  await page.keyboard.press('End');
+  write((j) => { j.comments[0].done = { by: 'Teammate', at: new Date().toISOString() }; });
+  await expect('somebody resolves the comment that you are answering, and it says who', () => first.getByText('Resolved by Teammate').count());
+  await page.keyboard.type('wer');
+  check('you go on typing', await first.locator('textarea').inputValue() === 'Half an answer');
+  await shot('15-resolved-while-typing');
+  await page.keyboard.press('Enter');
+  await expect('the answer is posted, and the comment goes to the resolved ones', async () => notes()[0].replies?.[0].text === 'Half an answer' && !!notes()[0].done && !await first.count());
+  const field = page.locator('[data-screen=plan] textarea'), noted = (text) => write((j) => { j.screens[1].note = text; });
+  await field.focus();
+  noted('Theirs');
+  await page.waitForTimeout(400);
+  check('a field you are in doesn’t change', await field.inputValue() === '');
+  await field.press('Escape');
+  await expect('until you leave it', () => field.inputValue().then((v) => v === 'Theirs'));
+  await field.focus();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' and mine');
+  noted('Something else');
+  await page.waitForTimeout(400);
+  check('nor does what you typed', await field.inputValue() === 'Theirs and mine');
+  await field.press('Escape');
+  await expect('which is saved when you leave', () => at('plan').note === 'Theirs and mine');
+
+  console.log('Reading and removing');
+  start({ comments: [said('one', 'Two lines:\nsee https://example.com/a_(b)?c=1, or javascript:alert(1)', { replies: [{ text: 'First\n\nThird', by: 'Teammate', at: '2026-01-05T10:00:00.000Z' }] }), said('two', 'Second')] });
+  await go();
+  await review(/^Comments/);
+  const words = page.locator('.jc-thread .jc-words'), link = words.locator('a');
+  check('line breaks show', await words.first().innerText() === 'Two lines:\nsee https://example.com/a_(b)?c=1, or javascript:alert(1)' && await words.nth(1).evaluate((el) => el.getClientRects()[0].height > 50));
+  check('a web address can be pressed, and nothing else', await link.count() === 1 && await link.getAttribute('href') === 'https://example.com/a_(b)?c=1' && await link.getAttribute('rel') === 'noopener noreferrer' && await link.getAttribute('target') === '_blank');
+  await shot('16-comments');
+  await review('Approval');
+  await press('Approve this journey');
+  await expect('the approval has its date in sight, and what is still missing', async () => await page.locator('.jc-approval .jc-when').innerText() === 'just now' && /things are missing and 2 comments are open/.test(await page.locator('.jc-panel').innerText()));
+  await shot('17-approved');
+  await page.locator('[data-screen=cart] .jc-name').click();
+  await page.keyboard.press('Delete');
+  await expect('removing a screen says that its comments go too', () => toast('“Cart” was removed with its 2 comments.'));
+  await expect('and they do', () => journey(mine).screens.length === 1 && !notes().length);
+  await press('Bring it back');
+  await expect('until you bring it back', () => journey(mine).screens.length === 2 && notes().length === 2 && journey(mine).links.length === 1);
 };
 
 const viewOnly = async () => {
@@ -609,13 +851,15 @@ const viewOnly = async () => {
 };
 
 try {
-  await (built ? viewOnly() : live());
+  const only = arg('only');
+  if (built) await viewOnly();
+  else for (const [name, part] of Object.entries({ live, keeping })) if (!only || only === name) await part();
 } catch (e) {
   failed++;
   console.log('  STOPPED', e.message.split('\n').slice(0, 6).join('\n  '));
   await page.screenshot({ path: join(resolve(shots ?? '/tmp'), 'stopped.png') });
 } finally {
-  if (!built) { writeFileSync(file('order-a-snack'), kept); writeFileSync(cart, code); for (const f of [file('return-an-order'), settings, agentNote]) rmSync(f, { force: true }); }
+  if (!built) { writeFileSync(file('order-a-snack'), kept); writeFileSync(cart, code); writeFileSync(home, homeCode); writeFileSync(everywhere, baseCode); writeFileSync(states, statesCode); for (const f of [file('return-an-order'), file('keep-this'), settings, agentNote]) rmSync(f, { force: true }); }
   await browser.close();
   stop();
 }

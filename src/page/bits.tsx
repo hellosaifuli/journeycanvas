@@ -122,6 +122,11 @@ export function when(iso: string, now = Date.now()): string {
   return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** Whole addresses only, and without the full stop or the bracket after them. */
+const ADDRESS = /(https?:\/\/(?:\([^\s()<>"]*\)|[^\s()<>"“”])+(?<![.,;:!?'’*\]}]))/i;
+/** What somebody wrote, with its line breaks, and its web addresses to press. */
+export const Words = ({ text }: { text: string }) => <p className="jc-words">{text.split(ADDRESS).map((part, i) => (i % 2 ? <a key={i} className="jc-link" href={part} target="_blank" rel="noopener noreferrer">{part}</a> : part))}</p>;
+
 export const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
 export async function copyText(text: string) {

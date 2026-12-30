@@ -38,7 +38,7 @@ const entries = Object.fromEntries([
 ]);
 const stories = Object.fromEntries(Object.entries(entries).filter(([, e]) => e.type === 'story')) as Stories;
 
-let storybook: Server, impostor: Server;
+let storybook: Server, impostor: Server, mistake = '';
 let root: string, dir: string;
 const clients: Client[] = [];
 
@@ -47,6 +47,7 @@ beforeAll(async () => {
   await build({ ...node, config: false, entry: ['src/mcp.ts'], outDir: out, silent: true });
   storybook = createServer((req, res) => {
     if (req.url !== '/index.json') return void res.writeHead(404).end();
+    if (mistake) return void res.writeHead(500).end(mistake);
     res.setHeader('content-type', 'application/json').end(JSON.stringify({ v: 5, entries }));
   }).listen(PORT);
   impostor = createServer((_, res) => void res.setHeader('content-type', 'application/json').end('{"hello":"world"}')).listen(PORT + 1);
@@ -64,6 +65,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   vi.unstubAllGlobals();
+  mistake = '';
   await Promise.all(clients.splice(0).map((c) => c.close()));
   rmSync(root, { recursive: true, force: true });
 });
@@ -201,6 +203,27 @@ test('does not take the Storybook of another project on port 6006 for its own', 
   await expect(fetchStories({ root, dir })).rejects.toThrow(/6006 belongs to another project/);
 });
 
+test('says that the styles or the size changed since the approval', async () => {
+  writeFileSync(join(root, '.storybook/preview.ts'), 'red');
+  const slug = seed(), { call } = await agent();
+  changeJourney(dir, slug, (j) => ({ ...j, approvals: [makeApproval(j, fingerprints(root, stories, join(root, '.storybook')), 'Mia')] }));
+  expect((await call('get_journey', { journey: slug })).data.approval[0]).toMatch(/Nothing has changed since/);
+  writeFileSync(join(root, '.storybook/preview.ts'), 'green');
+  patchJourney(dir, slug, { size: 'desktop' });
+  expect((await call('get_journey', { journey: slug })).data.approval[0]).toMatch(/out of date: the screen size changed, the styles for all screens changed\./);
+});
+
+test('says which story file keeps Storybook from reading its stories', async () => {
+  const slug = seed();
+  approve(slug);
+  mistake = 'Unable to index ./src/Cart.stories.tsx:\n  SyntaxError: Unexpected token (3:0)\n    at parse (file:///x.js:1:1)';
+  const { call } = await agent();
+  expect(await call('find_gaps')).toMatchObject({ failed: true, text: expect.stringMatching(/an error in src\/Cart\.stories\.tsx\. Fix it, .*Unexpected token \(3:0\)/) });
+  const read = await call('get_journey', { journey: slug });
+  expect(read.data.storybook).not.toMatch(/isn't running/);
+  expect(read.data.approval[0]).toMatch(/Approved by Mia on 2026-12-02\. Whether that still holds can't be checked/);
+});
+
 test('without Storybook, says to start it, and still reads journeys and comments', async () => {
   const slug = seed(comment('c1'));
   approve(slug);
@@ -239,6 +262,12 @@ test('lists screens, whole screens first', async () => {
   expect(two.data).toMatchObject({ total: 6, screens: [{}, {}] });
   expect(two.text).toContain('showing the first 2');
   expect((await call('list_screens', { search: 'nothing like it' })).data).toEqual({ total: 0, screens: [] });
+});
+
+test('says how far the page was scrolled under a comment', async () => {
+  const slug = seed(comment('c1', { scroll: 620 }));
+  const { call } = await agent();
+  expect((await call('get_journey', { journey: slug })).data.open_comments[0].pin).toBe('50% from the left, 25% from the top, with the page scrolled down 620 px');
 });
 
 test('reads a journey, and says in words whether it is approved', async () => {

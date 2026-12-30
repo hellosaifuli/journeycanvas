@@ -1,6 +1,6 @@
 /** Groups stories the way Storybook's own sidebar does, so the list on the right reads the same as the one on the left. */
-import { stateOf } from '../journey';
-import type { Stories, Story } from '../journey';
+import { sizeOfStory, stateOf } from '../journey';
+import type { Size, Stories, Story } from '../journey';
 
 export interface Branch { id: string; name: string; kind: 'root' | 'folder' | 'component'; branches: Branch[]; stories: Story[]; open: boolean }
 
@@ -10,12 +10,25 @@ const SCREENS = /^(screens?|pages?|views?|templates?|routes?|flows?|layouts?)$/i
 const SCREEN = /(?:[a-z\d](?:Page|Screen|View)|\s(?:page|screen|view))$/;
 const parts = (title: string) => title.split('/').map((p) => p.trim()).filter(Boolean);
 
-/** One story for each component that looks like a whole screen, to start a journey with. Its loading or error state only when there is nothing else. */
-export function likelyScreens(stories: Stories): Story[] {
+const isScreen = ({ title }: Story) => { const path = parts(title); return path.slice(0, -1).some((p) => SCREENS.test(p)) || SCREEN.test(path.at(-1) ?? ''); };
+
+/** The size most whole screens here are made for. A desktop when their names don't say. */
+export function usualSize(stories: Stories): Size {
+  const count = { desktop: 0, phone: 0, tablet: 0 };
+  for (const s of Object.values(stories)) if (isScreen(s)) { const size = sizeOfStory(s); if (size) count[size]++; }
+  return (Object.keys(count) as Size[]).sort((a, b) => count[b] - count[a])[0];
+}
+
+/**
+ * One story for each component that looks like a whole screen, to start a journey with: one for this size, or for none in particular.
+ * Its loading or error state only when there is nothing else.
+ */
+export function likelyScreens(stories: Stories, size: Size): Story[] {
   const found = new Map<string, Story>();
   for (const s of Object.values(stories)) {
-    const path = parts(s.title), was = found.get(s.title);
-    if ((!was || (stateOf(was) && !stateOf(s))) && (path.slice(0, -1).some((p) => SCREENS.test(p)) || SCREEN.test(path.at(-1) ?? ''))) found.set(s.title, s);
+    if (!isScreen(s)) continue;
+    const was = found.get(s.title), rank = (o: Story) => ((sizeOfStory(o) ?? size) === size ? 0 : 2) + (stateOf(o) ? 1 : 0);
+    if (!was || rank(s) < rank(was)) found.set(s.title, s);
   }
   return [...found.values()];
 }

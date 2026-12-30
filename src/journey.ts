@@ -46,6 +46,8 @@ export interface Comment extends Reply {
   /** Where the pin sits on the screen, from 0 to 1. */
   x: number;
   y: number;
+  /** How many pixels the page under the pin was scrolled down when the comment was made. Left out at the top of a page, and for what doesn't scroll along, such as a fixed bar. */
+  scroll?: number;
   done?: { by: string; at: string; agent?: boolean };
   /** An agent that is working on this comment, so that a second agent leaves it alone. */
   taken?: { by: string; at: string };
@@ -59,6 +61,10 @@ export interface Approval {
   screens: Record<string, string>;
   /** "from>to>label" for every connection at the moment of approval. */
   links: string[];
+  /** The size of the journey, of the screens that had another one, and the print behind every screen. Older approvals don't say. */
+  size?: Size;
+  sizes?: Record<string, Size>;
+  styles?: string;
 }
 
 export interface Journey {
@@ -77,11 +83,18 @@ export interface Story {
   title: string;
   name: string;
   importPath?: string;
+  tags?: string[];
 }
 export type Stories = Record<string, Story>;
 
+/** The story files that keep Storybook from reading its stories, from what it says about them. */
+export const unreadable = (message: string): string[] =>
+  [...new Set(Array.from(message.matchAll(/^(?:Unable to index|-) (\.[^\n]*?)(?=:|$)/gm), (m) => m[1].split(',')).flat().map((path) => path.trim().replace(/^\.\//, '')))];
+
 /** Story id to the fingerprint of the code behind it. */
 export type Prints = Record<string, string>;
+/** The print of the preview file, with the theme and the styles for every screen. No story can have this id. */
+export const EVERY = '*';
 
 /**
  * Every edit is a patch: the things to add or replace by id, and null for the things to remove.
@@ -105,10 +118,13 @@ export const SIZES: Record<Size, { label: string; width: number; height: number;
 };
 
 export const STATES: Record<State, { label: string; match: RegExp }> = {
-  loading: { label: 'loading', match: /\b(loading|skeleton|pending|fetching|busy)\b/i },
-  empty: { label: 'empty', match: /\b(empty|blank|zero|no (results?|items?|data|orders?|matches))\b/i },
-  error: { label: 'error', match: /\b(error|errors|failed|failure|declined|invalid|offline|denied|unavailable)\b/i },
+  // Words in -ing count when they say what the app is doing. "Shipping" and "Settings" are screens, "Checking account" is a thing.
+  loading: { label: 'loading', match: /\b(loading|skeletons?|pending|fetching|busy|spinner|please wait|(?:logging|signing) (?:you )?(?:in|out|up)|(?:submitting|uploading|downloading|verifying|validating|authenticating|redirecting|syncing|reconnecting|refreshing|searching|processing|connecting|saving|sending|checking|creating|placing|preparing|generating)(?=\W*$|\W+(?:the|your|codes?|e-?mails?|passwords?|orders?|payments?|files?|photos?|messages?|requests?|details|changes|links?|sms|otp|cards?|results|session|data)\b)|creating (?:an )?account)\b/i },
+  empty: { label: 'empty', match: /\b(empty(?! (?:fields?|inputs?|forms?|names?|e-?mails?|passwords?|values?)\b)|blank|zero|no (?:results?|items?|data|orders?|matches|messages|notifications|history|activity|favou?rites|payments|transactions)|no (?!longer\b)(?:[\w-]+ ){1,3}(?:yet|found|(?:in|for) (?:this|the|your)\b.*)|nothing (?:here|yet|found|to show)|(?<=^\W*)fresh(?=\W*$)|fresh (?:accounts?|starts?|users?|installs?|workspaces?|projects?|profiles?)|first[ -]?time(?! (?:offers?|discounts?|deals?|promos?|coupons?)\b))\b/i },
+  error: { label: 'error', match: /\b((?<!\b(?:no|without|zero) )errors?|failed|failure|declined|invalid|offline|denied|unavailable|wrong|incorrect|expired|locked|not found|timed? ?out|no (?:connection|internet)|unauthori[sz]ed|forbidden)\b/i },
 };
+/** "Loading failed" is an error, and "No data, error" isn't an empty screen. */
+const FIRST: State[] = ['error', 'loading', 'empty'];
 
 export const newId = () => Math.random().toString(36).slice(2, 8).padEnd(6, '0');
 
@@ -150,12 +166,16 @@ const readComment = (v: any): Comment => {
   if (typeof v.id !== 'string' || typeof v.screen !== 'string') throw new Error('Every comment needs an "id" and a "screen".');
   const mark = (m: any) => (obj(m) && typeof m.by === 'string' ? tidy({ by: m.by.slice(0, 120), at: text(m.at, 40) || base.at, agent: m.agent === true || undefined }) : undefined);
   const replies = Array.isArray(v.replies) ? v.replies.map(readReply) : [];
-  return tidy({ id: v.id, screen: v.screen, x: between(num(v.x, 0.5), 0, 1), y: between(num(v.y, 0.5), 0, 1), ...base, done: mark(v.done), taken: mark(v.taken), replies: replies.length ? replies : undefined });
+  return tidy({ id: v.id, screen: v.screen, x: between(num(v.x, 0.5), 0, 1), y: between(num(v.y, 0.5), 0, 1), scroll: Math.round(between(num(v.scroll), 0, 1e6)) || undefined, ...base, done: mark(v.done), taken: mark(v.taken), replies: replies.length ? replies : undefined });
 };
 const readApproval = (v: any): Approval => {
   if (!obj(v) || typeof v.by !== 'string') throw new Error('Every approval needs a "by".');
   const screens = obj(v.screens) ? Object.fromEntries(Object.entries(v.screens).filter((e): e is [string, string] => typeof e[1] === 'string')) : {};
-  return { by: v.by.slice(0, 120), at: text(v.at, 40) || new Date(0).toISOString(), screens, links: Array.isArray(v.links) ? v.links.filter((l: unknown): l is string => typeof l === 'string') : [] };
+  const sizes = obj(v.sizes) ? Object.fromEntries(Object.entries(v.sizes).filter((e): e is [string, Size] => isSize(e[1]))) : {};
+  return tidy({
+    by: v.by.slice(0, 120), at: text(v.at, 40) || new Date(0).toISOString(), screens, links: Array.isArray(v.links) ? v.links.filter((l: unknown): l is string => typeof l === 'string') : [],
+    size: isSize(v.size) ? v.size : undefined, sizes: Object.keys(sizes).length ? sizes : undefined, styles: text(v.styles, 40) || undefined,
+  });
 };
 
 const unique = <T extends { id: string }>(items: T[], what: string) => {
@@ -265,6 +285,68 @@ export function undoPatch(before: Journey, patch: Patch): Patch {
   });
 }
 
+/** One edit: what it touched, before and after. Null stands for something that wasn't there. */
+export interface Step { was: Patch; is: Patch }
+
+export function stepOf(before: Journey, patch: Patch): Step {
+  const was = undoPatch(before, patch);
+  return { was, is: undoPatch(applyPatch(before, patch), was) };
+}
+
+/** Two edits as one, for a screen that was moved a few times in a row. */
+export const joined = (a: Step, b: Step): Step => ({ was: { screens: { ...b.was.screens, ...a.was.screens } }, is: { screens: { ...a.is.screens, ...b.is.screens } } });
+
+const same = (a: any, b: any): boolean => a === b || (typeof a === 'object' && typeof b === 'object' && !!a && !!b && !differing(a, b).length);
+const differing = (a: any, b: any) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !same(a[k], b[k]));
+/** Fields that only make sense together: a place, and what a card shows. */
+const TOGETHER = [['x', 'y'], ['story', 'missing']];
+
+/**
+ * Takes an edit back (from what it `is` to what it `was`), or does it again. Others may have changed the journey since, so this touches
+ * only the fields that the edit changed, and only while they still are as it left them. An edit that was never saved may `insist` on those.
+ * `kept` are the screens that stay because of what others did there, and `lost` counts the changes that no longer fit.
+ */
+export function replay(now: Journey, from: Patch, to: Patch, insist = false): { patch: Patch; kept: string[]; lost: number } {
+  const kept: string[] = [], patch: Patch = {};
+  let lost = 0;
+  /** Moving or resizing a screen isn't work that anybody would miss. */
+  const grew = (a: Screen, c: Screen) => differing(a, c).some((k) => !['x', 'y', 'size'].includes(k))
+    || now.comments.some((m) => m.screen === c.id && !same(m, from.comments?.[m.id]))
+    || now.links.some((l) => (l.from === c.id || l.to === c.id) && !same(l, from.links?.[l.id]));
+  const merge = <T extends { id: string }>(a: any, b: any, c: any): T => {
+    const out = { ...c };
+    for (const k of differing(a, b)) {
+      if (k === 'replies') {
+        const [old, next, is]: Reply[][] = [a.replies ?? [], b.replies ?? [], c.replies ?? []], has = (list: Reply[], r: Reply) => list.some((o) => same(o, r));
+        out.replies = [...is.filter((r) => !has(old, r) || has(next, r)), ...next.filter((r) => !has(old, r) && !has(is, r))];
+      } else if (insist || (TOGETHER.find((all) => all.includes(k)) ?? [k]).every((f) => same(a[f], c[f]))) out[k] = b[k];
+      else lost++;
+    }
+    return out;
+  };
+  const each = <T extends { id: string }>(part: 'screens' | 'links' | 'comments', items: T[], on: (item: T) => string[], stays: (a: T, c: T) => boolean) => {
+    const out: Record<string, T | null> = {}, olds = (from[part] ?? {}) as Record<string, T | null>;
+    for (const [id, b] of Object.entries((to[part] ?? {}) as Record<string, T | null>)) {
+      const a = olds[id], c = items.find((i) => i.id === id);
+      if (!b) {
+        if (!a || !c || on(c).some((s) => kept.includes(s))) continue;
+        if (!stays(a, c)) out[id] = null; else if (part === 'screens') kept.push(id); else lost++;
+      } else if (!a) {
+        if (c) continue;
+        if (on(b).every((s) => patch.screens?.[s] || now.screens.some((o) => o.id === s))) out[id] = b; else lost++;
+      } else if (!c) lost++;
+      else { const next = merge<T>(a, b, c); if (!same(next, c)) out[id] = next; }
+    }
+    return Object.keys(out).length ? out : undefined;
+  };
+  patch.screens = each('screens', now.screens, () => [], grew);
+  patch.links = each('links', now.links, (l) => [l.from, l.to], (a, c) => differing(a, c).length > 0);
+  patch.comments = each('comments', now.comments, (c) => [c.screen], (a, c) => differing(a, c).length > 0);
+  if (patch.screens && Object.keys(patch.screens).some((id) => to.screens![id] && !from.screens?.[id])) patch.order = to.order;
+  for (const k of ['name', 'size'] as const) if (to[k] !== undefined && now[k] !== to[k]) { if (insist || now[k] === from[k]) (patch as any)[k] = to[k]; else lost++; }
+  return { patch: tidy(patch), kept, lost };
+}
+
 export const isEmptyPatch = (p: Patch) => !Object.values(p).some((v) => (obj(v) ? Object.keys(v).length : v !== undefined));
 
 /* ---------- Reading a journey ---------- */
@@ -310,8 +392,27 @@ export type Gap =
   /** Nothing leads to or from this screen. */
   | { kind: 'alone'; screen: string; name: string };
 
-export function stateOf(story: Story): State | undefined {
-  return (Object.keys(STATES) as State[]).find((k) => STATES[k].match.test(story.name.replace(/[-_]/g, ' ')));
+export const stateOf = ({ name }: Pick<Story, 'name'>): State | undefined => FIRST.find((k) => STATES[k].match.test(name.replace(/[-_]/g, ' ')));
+
+/** "Mobile" is a size, but a mobile number and "Verify phone" are not. */
+const FORM = /\b(?:(?:invalid|wrong|verify|your|enter|change|add|edit|update|confirm|by|via|the|call|missing) (?:mobile|phone)|(?:mobile|phone) (?:phone )?(?:numbers?|no|fields?|inputs?|codes?|verif\w*|otp|calls?|support|bills?|payments?|money|wallets?|top ?up|recharge|plans?|data|operators?|login|required|taken|format)|desktop (?:notifications?|sharing|apps?))\b/gi;
+const SIZE_WORDS: Record<Size, RegExp> = { phone: /\b(mobile|phone|smartphone|iphone|android)\b/i, tablet: /\b(tablet|ipad)\b/i, desktop: /\b(desktop|laptop)\b/i };
+
+/** The size that a story is made for, when its name says so, or else its tags or its title. */
+export function sizeOfStory({ name, tags = [], title }: Pick<Story, 'name' | 'title' | 'tags'>): Size | undefined {
+  // A component that is called "Phone" is a field to fill in.
+  for (const text of [name, tags.join(' , '), title.replace(/(^|\/)\s*phone\s*$/i, '')]) {
+    const words = text.replace(/([a-z]{2})([A-Z][a-z])/g, '$1 $2').replace(/[-_]/g, ' ').replace(FORM, ' ');
+    const sizes = (Object.keys(SIZES) as Size[]).filter((size) => SIZE_WORDS[size].test(words));
+    if (sizes.length) return sizes.length === 1 ? sizes[0] : undefined;
+  }
+}
+
+/** The story to add for a state: one for this size of screen, or for none in particular, and then the one that is most like the screen by name. */
+function bestFor(size: Size, like: Story, stories: Story[]): Story | undefined {
+  const words = (s: Story) => new Set(s.name.toLowerCase().match(/[a-z\d]{3,}/g)), mine = words(like);
+  const score = (s: Story) => (sizeOfStory(s) === size ? 100 : 0) + [...words(s)].filter((w) => mine.has(w)).length;
+  return stories.filter((s) => (sizeOfStory(s) ?? size) === size).sort((a, b) => score(b) - score(a))[0];
 }
 
 export function findGaps(j: Journey, stories: Stories): Gap[] {
@@ -332,13 +433,18 @@ export function findGaps(j: Journey, stories: Stories): Gap[] {
     if (stateOf(story) || checked.has(story.title)) continue;
     checked.add(story.title);
     const skip = new Set(j.screens.filter((o) => o.story && stories[o.story]?.title === story.title).flatMap((o) => o.skip ?? []));
-    const family = all.filter((o) => o.title === story.title);
+    const family = all.filter((o) => o.title === story.title), part = story.title.split('/').pop()!.trim().toLowerCase();
+    // What the journey has already: the screens that this component leads to, and the ones that are planned for it.
+    const cards = new Set(j.screens.filter((o) => o.story && stories[o.story]?.title === story.title).map((o) => o.id)), next = new Set(j.links.filter((l) => cards.has(l.from)).map((l) => l.to));
+    const near = j.screens.filter((o) => next.has(o.id) || o.missing?.toLowerCase().startsWith(part)), stateHere = (o: Screen) => stateOf({ name: screenName(o, stories) });
     const none: State[] = [];
     for (const state of Object.keys(STATES) as State[]) {
       if (skip.has(state)) continue;
       const have = family.filter((o) => stateOf(o) === state);
-      if (!have.length) none.push(state);
-      else if (!have.some((o) => used.has(o.id))) gaps.push({ kind: 'unused', screen: s.id, name, state, story: have[0].id });
+      if (have.some((o) => used.has(o.id)) || near.some((o) => o.missing && stateHere(o) === state)) continue;
+      const best = bestFor(sizeOf(j, s), story, have);
+      if (best) gaps.push({ kind: 'unused', screen: s.id, name, state, story: best.id });
+      else if (!near.some((o) => stateHere(o) === state)) none.push(state);
     }
     if (none.length) gaps.push({ kind: 'states', screen: s.id, name, states: none });
   }
@@ -364,7 +470,11 @@ export function gapText(g: Gap): string {
 const linkKey = (l: Link) => `${l.from}>${l.to}>${l.label ?? ''}`;
 
 export function makeApproval(j: Journey, prints: Prints, by: string, at = new Date().toISOString()): Approval {
-  return { by, at, screens: Object.fromEntries(j.screens.map((s) => [s.id, printOf(s, prints)])), links: j.links.map(linkKey).sort() };
+  const own = j.screens.filter((s) => sizeOf(j, s) !== j.size);
+  return tidy({
+    by, at, screens: Object.fromEntries(j.screens.map((s) => [s.id, printOf(s, prints)])), links: j.links.map(linkKey).sort(),
+    size: j.size, sizes: own.length ? Object.fromEntries(own.map((s) => [s.id, s.size!])) : undefined, styles: prints[EVERY] || undefined,
+  });
 }
 const printOf = (s: Screen, prints: Prints) => (s.story ? `${s.story}#${prints[s.story] ?? ''}` : `missing:${s.missing}`);
 
@@ -373,21 +483,32 @@ export interface ApprovalStatus {
   at: string;
   /** True while nothing in the journey has changed since. */
   current: boolean;
-  /** Ids of screens whose code changed, or that were added, since. */
+  /** No change is known, but not everything could be checked. */
+  unsure: boolean;
+  /** Ids of screens whose code or own size changed, or that were added, since. */
   changed: string[];
   added: string[];
   removed: number;
   linksChanged: boolean;
+  /** The size of the journey changed, and with it every screen that has no size of its own. */
+  sizeChanged: boolean;
+  /** The preview file or something it imports changed, such as the theme. */
+  stylesChanged: boolean;
 }
 
-export function approvalStatus(j: Journey, prints: Prints): ApprovalStatus[] {
+/** `sure` is false while Storybook can't read its stories. A story without a print then says nothing. */
+export function approvalStatus(j: Journey, prints: Prints, sure = true): ApprovalStatus[] {
   const links = j.links.map(linkKey).sort().join('\n');
   return j.approvals.map((a) => {
     const added = j.screens.filter((s) => !(s.id in a.screens)).map((s) => s.id);
-    const changed = j.screens.filter((s) => s.id in a.screens && a.screens[s.id] !== printOf(s, prints)).map((s) => s.id);
+    const old = j.screens.filter((s) => s.id in a.screens), sized = a.size ? old.filter((s) => (a.sizes?.[s.id] ?? a.size) !== sizeOf(j, s)) : [], inherits = (s: Screen) => !a.sizes?.[s.id] && sizeOf(j, s) === j.size;
+    const changed = old.filter((s) => (sized.includes(s) && !(inherits(s) && a.size !== j.size))
+      || (a.screens[s.id] !== printOf(s, prints) && (sure || !s.story || !!prints[s.story] || !a.screens[s.id].startsWith(`${s.story}#`)))).map((s) => s.id);
     const removed = Object.keys(a.screens).filter((id) => !j.screens.some((s) => s.id === id)).length;
     const linksChanged = links !== [...a.links].sort().join('\n');
-    return { by: a.by, at: a.at, current: !added.length && !changed.length && !removed && !linksChanged, changed, added, removed, linksChanged };
+    const sizeChanged = a.size !== j.size && sized.some(inherits), stylesChanged = !!a.styles && !!prints[EVERY] && a.styles !== prints[EVERY];
+    const same = !added.length && !changed.length && !removed && !linksChanged && !sizeChanged && !stylesChanged;
+    return { by: a.by, at: a.at, current: same && sure, unsure: same && !sure, changed, added, removed, linksChanged, sizeChanged, stylesChanged };
   });
 }
 

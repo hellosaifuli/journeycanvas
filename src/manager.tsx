@@ -5,13 +5,13 @@ import { addons, types, useStorybookApi } from 'storybook/manager-api';
 import { Route } from 'storybook/internal/router';
 import { ADDON, PAGE_URL } from './protocol';
 import { Page } from './page/Page';
-import { lastJourney, lastStory, rememberStory, toolStyle } from './page/entry';
+import { along, lastStory, rememberStory, toolStyle } from './page/entry';
 
 /** Opens the journey you had open last, and from inside a journey goes back to the story you came from. */
 const turn = (api: any) => {
-  if (String(api.getUrlState().path ?? '').startsWith(PAGE_URL)) return api.navigate(lastStory());
+  if (String(api.getUrlState().path ?? '').startsWith(PAGE_URL)) return api.navigate(along(api, lastStory()));
   rememberStory(api);
-  api.navigate(`${PAGE_URL}${lastJourney()}`);
+  api.navigate(along(api, PAGE_URL));
 };
 
 /** The keys work as soon as the page opens, without a click on it first. */

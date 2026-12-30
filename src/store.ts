@@ -3,10 +3,10 @@
  * Node only, and it knows nothing about Storybook: the dev server and the agent server both use it.
  * Everything here is synchronous, so that one program never interleaves two of its own changes.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { applyPatch, isSlug, parseJourney, printJourney, readJourney, slugify } from './journey';
+import { EVERY, applyPatch, isSlug, parseJourney, printJourney, readJourney, slugify } from './journey';
 import type { Journey, Patch, Prints, Size, Stories } from './journey';
 import { AGENT_NOTES, AGENT_SEEN, SERVER_NOTE } from './protocol';
 import type { AgentNote } from './protocol';
@@ -201,7 +201,7 @@ const CODE_IMPORT = /(?:\bfrom|\bimport|\b(?:import|require(?:\.resolve)?|new\s+
 /** @import './x.css', @use './x', url(./x.png) and composes: a from './x.css'. */
 const STYLE_IMPORT = /(?:@(?:import|use|forward|reference)\s+(?:url\(\s*)?|\burl\(\s*|\bfrom\s+)(?:"([^"\n]+)"|'([^'\n]+)'|([^'"()\s;]+))/g;
 
-/** Some stories import this file and others don't, but it's behind all of them. Left out everywhere, so that a new addon in it doesn't end every approval. */
+/** Some stories import this file and others don't, but it's behind all of them. So it has a print of its own. */
 const PREVIEW = /[\\/]\.storybook[\\/]preview\.[cm]?[jt]sx?$/;
 
 interface Source { stamp: string; hash: string; imports: string[] }
@@ -340,10 +340,9 @@ function tracer(projectRoot: string) {
   };
 
   /** The story file and everything behind it, in the order in which the code names it. */
-  return (importPath: string): { print: string; files: string[] } => {
-    const first = inProject(resolve(root, importPath));
+  return (...paths: string[]): { print: string; files: string[] } => {
     const files = new Set<string>();
-    for (const stack = first ? [first] : []; stack.length; ) {
+    for (const stack = paths.flatMap((path) => inProject(resolve(root, path)) ?? []).reverse(); stack.length; ) {
       const file = stack.pop()!;
       if (files.has(file)) continue;
       files.add(file);
@@ -355,11 +354,15 @@ function tracer(projectRoot: string) {
   };
 }
 
-/** The prints of these stories, and every file that went into them. */
-export function trace(projectRoot: string, stories: Stories): { prints: Prints; files: string[] } {
+/** What Storybook puts around every story, in its config folder. */
+const AROUND = [...['ts', 'tsx', 'js', 'jsx', 'mts', 'mjs', 'cts', 'cjs'].map((e) => `preview.${e}`), 'preview-head.html', 'preview-body.html'];
+
+/** The prints of these stories and of what is around them all, and every file that went into them. */
+export function trace(projectRoot: string, stories: Stories, configDir?: string): { prints: Prints; files: string[] } {
   const follow = tracer(projectRoot);
   const done = new Map<string, ReturnType<typeof follow>>();
-  const prints: Prints = {}, files = new Set<string>();
+  const every = configDir ? follow(...AROUND.map((name) => resolve(configDir, name))) : { print: '', files: [] };
+  const prints: Prints = every.print ? { [EVERY]: every.print } : {}, files = new Set<string>(every.files);
   for (const { id, importPath } of Object.values(stories)) {
     if (!importPath) continue;
     let one = done.get(importPath);
@@ -372,7 +375,7 @@ export function trace(projectRoot: string, stories: Stories): { prints: Prints; 
   return { prints, files: [...files] };
 }
 
-export const fingerprints = (projectRoot: string, stories: Stories): Prints => trace(projectRoot, stories).prints;
+export const fingerprints = (projectRoot: string, stories: Stories, configDir?: string): Prints => trace(projectRoot, stories, configDir).prints;
 
 /** A short hash over a story file and everything it imports from the project. Empty when the file isn't there. */
 export const fingerprint = (projectRoot: string, importPath: string): string => tracer(projectRoot)(importPath).print;
@@ -439,7 +442,7 @@ export function readAgentNotes(projectRoot: string, now = Date.now()): AgentNote
   return found;
 }
 
-/* ---------- Where the team's Storybook is online ---------- */
+/* ---------- What the team shares about this Storybook ---------- */
 
 const SETTINGS = 'settings.json';
 
@@ -461,15 +464,32 @@ function readSettings(dir: string): Record<string, unknown> {
   let v: unknown;
   try { if (stat.isFile()) v = JSON.parse(readFileSync(file, 'utf8')); } catch { /* said below */ }
   // Somebody's own notes or a merge conflict can be in it, so it is never written over.
-  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(`"${SETTINGS}" in your journeys folder can't be read, so the address wasn't saved. Fix that file, then try again.`);
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(`"${SETTINGS}" in your journeys folder can't be read, so nothing was saved. Fix that file, then try again.`);
   return v as Record<string, unknown>;
+}
+/** Changes what it is given and leaves the rest. A setting without a value is taken out. */
+function writeSettings(dir: string, change: Record<string, unknown>) {
+  const next = Object.fromEntries(Object.entries({ ...readSettings(dir), ...change }).filter(([, v]) => v !== undefined));
+  if (!Object.keys(next).length) rmSync(join(dir, SETTINGS), { force: true });
+  else { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, SETTINGS), `${JSON.stringify(next, null, 2)}\n`); }
 }
 export function readOnline(dir: string): string | undefined { try { return cleanAddress(readSettings(dir).online) || undefined; } catch { return undefined; } }
 
 /** Keeps it next to the journeys, so the whole team gets it through git. */
 export function writeOnline(dir: string, text: unknown): string | undefined {
-  const online = cleanAddress(text) || undefined, { online: _, ...rest } = readSettings(dir), next = { ...rest, ...(online ? { online } : {}) };
-  if (!Object.keys(next).length) rmSync(join(dir, SETTINGS), { force: true });
-  else { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, SETTINGS), `${JSON.stringify(next, null, 2)}\n`); }
+  const online = cleanAddress(text) || undefined;
+  writeSettings(dir, { online });
   return online;
+}
+
+const projectOf = ({ project }: Record<string, unknown>) => (typeof project === 'string' && /^[\w-]{16,40}$/.test(project) ? project : undefined);
+export function readProject(dir: string): string | undefined { try { return projectOf(readSettings(dir)); } catch { return undefined; } }
+
+/** Tells this project's links with a password apart from another project's. It is random and opens nothing, so it can be in git. */
+export function ensureProject(dir: string): string {
+  const known = projectOf(readSettings(dir));
+  if (known) return known;
+  const project = randomUUID();
+  writeSettings(dir, { project });
+  return project;
 }

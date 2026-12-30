@@ -6,7 +6,7 @@ import { dirname, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'tsup';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { approvalStatus, printJourney } from '../src/journey';
+import { EVERY, approvalStatus, printJourney } from '../src/journey';
 import type { Screen } from '../src/journey';
 import { experimental_serverChannel, managerEntries, staticDirs } from '../src/preset';
 import { EVENT, STATIC_FILE } from '../src/protocol';
@@ -51,7 +51,7 @@ const options = (more: object = {}) => ({
 async function start(more: object = {}) {
   const channel = new EventEmitter();
   const sent: { event: string; message: any }[] = [];
-  for (const event of [EVENT.STATE, EVENT.JOURNEY, EVENT.PRINTS, EVENT.ERROR, EVENT.ONLINE, EVENT.POINTERS, EVENT.AGENTS]) channel.on(event, (message) => sent.push({ event, message }));
+  for (const event of [EVENT.STATE, EVENT.JOURNEY, EVENT.PRINTS, EVENT.ERROR, EVENT.ONLINE, EVENT.PROJECT, EVENT.POINTERS, EVENT.AGENTS]) channel.on(event, (message) => sent.push({ event, message }));
   expect(await experimental_serverChannel(channel, options(more))).toBe(channel);
   const until = async <T>(find: () => T | undefined, ms = 5000): Promise<T> => {
     for (const end = Date.now() + ms; ; ) {
@@ -71,7 +71,7 @@ async function start(more: object = {}) {
     ask: async (event: string, message: object) => {
       const ask = `ask-${asks++}`;
       channel.emit(event, { ask, ...message });
-      return until<JourneyMessage & { message?: string }>(() => sent.find((s) => [EVENT.JOURNEY, EVENT.ERROR, EVENT.ONLINE].includes(s.event as any) && s.message.ask === ask)?.message);
+      return until<JourneyMessage & { message?: string }>(() => sent.find((s) => [EVENT.JOURNEY, EVENT.ERROR, EVENT.ONLINE, EVENT.PROJECT].includes(s.event as any) && s.message.ask === ask)?.message);
     },
   };
 }
@@ -118,6 +118,16 @@ describe('messages', () => {
     await (await start()).ask(EVENT.PATCH, { slug: 'order', patch: { comments: { c: comment } } });
     expect(loadJourney(dir, 'order').comments[0]).toMatchObject({ at, done: { at }, replies: [{ at }] });
   });
+  it('saves an edit that is sent twice only once, because a reloaded page sends it again', async () => {
+    createJourney(dir, 'Order', 'phone');
+    const page = await start(), send = () => page.channel.emit(EVENT.PATCH, { ask: 'one', slug: 'order', patch: { name: 'Mine' } });
+    send();
+    await page.ask(EVENT.PATCH, { slug: 'order', patch: { name: 'Theirs' } });
+    send();
+    await sleep(20);
+    expect(page.journeys().map((m) => [m.ask, m.journey?.name])).toEqual([['one', 'Mine'], ['ask-0', 'Theirs'], ['one', 'Theirs']]);
+  });
+
   it('explains what went wrong, with the id of the question', async () => {
     put('.storybook/journeys/bad.journey.json', '{');
     const page = await start();
@@ -269,6 +279,27 @@ describe('changes on disk', () => {
     put('src/parts/Cart.tsx', 'export const Cart = 22;');
     expect(await page.next(EVENT.PRINTS)).toEqual(changed);
   });
+  it('sends a print for the styles of all screens', async () => {
+    createJourney(dir, 'Order', 'phone', { screens: { a: screen('a') } });
+    put('.storybook/preview.tsx', 'import "../src/theme/colours";');
+    put('src/theme/colours.ts', 'red');
+    const page = await start(), { prints } = await page.load();
+    expect(Object.keys(prints).sort()).toEqual([EVERY, 'cart--default']);
+    const { journey } = await page.ask(EVENT.APPROVE, { slug: 'order', by: 'Kim' });
+    expect(journey!.approvals).toMatchObject([{ size: 'phone', styles: prints[EVERY] }]);
+    put('src/theme/colours.ts', 'green');
+    const now = (await page.next<{ prints: Record<string, string> }>(EVENT.PRINTS)).prints;
+    expect(now).toEqual({ ...prints, [EVERY]: expect.not.stringMatching(prints[EVERY]) });
+    expect(approvalStatus(journey!, now)).toMatchObject([{ current: false, stylesChanged: true, changed: [] }]);
+  });
+  it('keeps following the code while a story file has a mistake in it', async () => {
+    createJourney(dir, 'Order', 'phone', { screens: { a: screen('a') } });
+    const page = await start(), { prints } = await page.load();
+    index = new Error('Unable to index ./src/Home.stories.tsx');
+    expect((await page.load()).prints).toEqual(prints);
+    put('src/parts/Cart.tsx', 'export const Cart = 22;');
+    expect((await page.next<{ prints: object }>(EVENT.PRINTS)).prints).toEqual({ 'cart--default': fingerprint(project, './src/Cart.stories.tsx') });
+  });
   it('sends prints for a story that joins a journey', async () => {
     createJourney(dir, 'Order');
     const page = await start();
@@ -305,6 +336,18 @@ describe('working together', () => {
     expect(agents).toMatchObject([{ name: 'Codex', slug: 'a', screen: 's1' }]);
     await page.load();
     expect((await page.next<{ agents: object[] }>(EVENT.AGENTS)).agents).toHaveLength(1);
+  });
+
+  it('gives the project an id only when a page asks, and sees a teammate\'s id arrive', async () => {
+    const page = await start(), file = join(dir, 'settings.json');
+    expect((await page.load()).project).toBeUndefined();
+    expect(existsSync(file)).toBe(false);
+    const { project: id } = await page.ask(EVENT.NEED_PROJECT, {}) as unknown as { project: string };
+    expect(id).toMatch(/^[\w-]{16,40}$/);
+    expect(await page.ask(EVENT.NEED_PROJECT, {})).toMatchObject({ project: id });
+    expect((await page.load()).project).toBe(id);
+    put('.storybook/journeys/settings.json', '{"project":"0123456789abcdef-theirs"}');
+    expect(await page.next(EVENT.PROJECT, (m) => /theirs/.test(m.project))).toEqual({ ask: undefined, project: '0123456789abcdef-theirs' });
   });
 
   it('keeps where the Storybook is online, and sees it change on disk', async () => {

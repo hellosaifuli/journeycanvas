@@ -70,7 +70,7 @@ export const STOPS = [0.05, 0.1, 0.15, 0.25, 0.35, 0.5, 0.75, 1, 1.5, 2];
 export const NAME = 30;
 
 /** The same room when names are drawn bigger or smaller than the cards, as in the stylesheet. */
-export const nameRoom = (k: number) => 4 + Math.ceil((26 * Math.max(Math.min(1, 1 / k), Math.min(2, 0.72 / k))) / 2) * 2;
+export const nameRoom = (k: number) => 4 + Math.ceil((26 * Math.max(Math.min(1, 1 / k), Math.min(4, 0.95 / k))) / 2) * 2;
 
 function route(a: Box, b: Box, shift: number, name: number): Omit<Route, 'link'> {
   const from = { x: a.x + a.width, y: a.y + a.height / 2 };

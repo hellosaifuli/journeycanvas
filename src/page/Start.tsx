@@ -5,12 +5,12 @@ import { CheckIcon, ChevronSmallDownIcon, CloseIcon, SearchIcon } from './icons'
 import { SIZES } from '../journey';
 import type { Size, Stories } from '../journey';
 import { Button, keyText, many } from './bits';
-import { likelyScreens } from './tree';
+import { likelyScreens, usualSize } from './tree';
 
 /* ---------- The first page ---------- */
 
 /** What the addon does, one thing at a time, on a little journey that isn't anybody's. */
-const SHOWS = ['Connect your screens', 'Play them like the real app', 'See which screens are missing', 'Comment on the spot', 'Approve the whole journey'];
+const SHOWS = ['Connect your screens', 'Play them like the real app', 'See which screens are missing', 'Comment on the spot', 'Approve it and share the link'];
 
 function Tour() {
   const [at, setAt] = useState(0), [held, setHeld] = useState(false);
@@ -46,9 +46,11 @@ function Tour() {
 const FEW = 12;
 
 export function NewJourney({ stories, onCreate }: { stories?: Stories; onCreate: (name: string, size: Size, stories: string[]) => Promise<void> }) {
-  const found = useMemo(() => (stories ? likelyScreens(stories) : []), [stories]);
-  const [name, setName] = useState(''), [size, setSize] = useState<Size>('desktop'), [busy, setBusy] = useState(false), [find, setFind] = useState('');
+  const [name, setName] = useState(''), [chosen, setSize] = useState<Size>(), [busy, setBusy] = useState(false), [find, setFind] = useState('');
   const [turned, setTurned] = useState<Record<string, boolean>>({});
+  // Most Storybooks say it themselves, with stories that are called "Mobile" or "Phone".
+  const size = chosen ?? useMemo(() => usualSize(stories ?? {}), [stories]);
+  const found = useMemo(() => (stories ? likelyScreens(stories, size) : []), [stories, size]);
   const on = (id: string) => turned[id] ?? found.length <= FEW, picked = found.filter((s) => on(s.id));
   const label = (s: (typeof found)[number]) => s.title.split('/').pop()!.trim();
   return (
