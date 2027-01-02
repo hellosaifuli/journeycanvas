@@ -13,8 +13,9 @@ let journeys: Record<string, Journey> = {};
 const ONLINE = 'https://storybook.example.com/';
 let online: string | undefined = ONLINE;
 const removed = new Map<string, Journey>();
-/** Nobody edits code in the demo, so every story keeps the same print. */
-const prints = () => Object.fromEntries(Object.keys(read().internal_index.entries).map((id) => [id, `${id}-1`]));
+/** How often the code of a story was changed. Its print is made of that, as the addon makes it from the code itself. */
+let edits: Record<string, number> = {};
+const prints = () => Object.fromEntries(Object.keys(read().internal_index.entries).map((id) => [id, `${id}-${1 + (edits[id] ?? 0)}`]));
 
 const heard = new Set<() => void>();
 export const onChange = (f: () => void) => { heard.add(f); };
@@ -35,11 +36,14 @@ const known = (slug: string) => { if (!journeys[slug]) throw new Error('This jou
 export const patch = (slug: string, p: Patch) => tell(slug, applyPatch(known(slug), p));
 export function load(all: Record<string, Journey>) {
   journeys = all;
+  edits = {};
   online = ONLINE;
   channel.emit(EVENT.STATE, { journeys, broken: {}, prints: prints(), user: USER, online });
   heard.forEach((f) => f());
 }
 export const sendPrints = () => channel.emit(EVENT.PRINTS, { prints: prints() });
+/** Somebody saved the code of a story, so it gets another print. */
+export const changeCode = (story: string) => { edits[story] = (edits[story] ?? 0) + 1; sendPrints(); };
 
 /** Where a teammate's mouse is, and what an agent just did. */
 export const pointer = (p: Pointer) => channel.emit(EVENT.POINTERS, p);

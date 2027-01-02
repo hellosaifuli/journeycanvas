@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { Storybook } from './Storybook';
 import { addons, api, change, read, watch } from './manager-api';
 import type { Entry } from './manager-api';
-import { agents, everything, freePlace, journey, load, onChange, patch, pointer, sendPrints } from './server';
+import { agents, changeCode, everything, freePlace, journey, load, onChange, patch, pointer, sendPrints } from './server';
 import { reset as resetLinks } from './client';
 import { forgetSteps } from 'addon/page/useJourneys';
 import { ADDON, EVENT, PAGE_URL } from 'addon/protocol';
@@ -33,11 +33,12 @@ function keepKeys(host: HTMLElement) {
   addEventListener('keyup', pass, true);
 }
 
-function mount(host: HTMLElement, start: () => Start) {
+/** `sidebar: false` hides Storybook's sidebar, as S does in Storybook. */
+function mount(host: HTMLElement, start: () => Start, { sidebar = true } = {}) {
   keepKeys(host);
   const root = createRoot(host);
   let round = 0;
-  const draw = () => flushSync(() => root.render(<Storybook round={round} />));
+  const draw = () => flushSync(() => root.render(<Storybook round={round} sidebar={sidebar} />));
   const begin = () => {
     // Close leads to the story somebody came from, and that one may not be there at the start.
     try { sessionStorage.removeItem(`${ADDON}/from`); } catch { /* private window */ }
@@ -62,6 +63,8 @@ function mount(host: HTMLElement, start: () => Start) {
     stories: () => Object.keys(read().internal_index.entries),
     /** The list of stories, as it is after somebody wrote or removed one. */
     setStories(list: Start['stories']) { change({ internal_index: { entries: entriesOf(list) } }); sendPrints(); },
+    /** What the page hears when somebody saves the code of a story. */
+    changeCode,
     /** Calls back after any change to the journey or to where the person is. */
     follow(f: () => void) { onChange(f); watch(f); },
     /** Everything as it was at the start, with an empty undo list. */
