@@ -23,29 +23,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Parkinsans:wght@400..800&family=Nunito+Sans:wght@400;700&display=swap">
-<!-- The handwriting is only for “What happens if it’s sold out?”, so only those letters are loaded. Other words need them added to text= -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shantell+Sans:wght@500&text=%20%3FWadefhilnopstu%E2%80%99&display=swap">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="demo.css">
-<link rel="stylesheet" href="agents.css">
-<noscript><style>#crew,#big,#line,.press,.art,.deck,.steps,.now,.again,.pic{display:none!important}.new{grid-template-columns:minmax(0,1fr)!important}.new p{padding-block:34px!important}#sb{height:auto!important;padding:20px 24px}</style></noscript>
+<noscript><style>#big,#line,.press,.art,.deck,.pills,.stage,.tell{display:none!important}#sb{height:auto!important;padding:20px 24px}</style></noscript>
 </head>
 <body>
-<!-- Icons drawn for this site: ink line with a colour block printed slightly off register -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-<symbol id="i-connect" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="14" y="13.5" width="7.5" height="7.5" rx="2"/><path d="M10 6.75h4.5a3 3 0 0 1 3 3v3.75"/></g></symbol>
-<symbol id="i-find" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12.5" cy="12.5" r="6.8" fill="var(--tone,#ffc933)" stroke="none"/><circle cx="10.5" cy="10.5" r="7"/><path d="M15.6 15.6l5.4 5.4"/></g></symbol>
-<symbol id="i-approve" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="13.5" r="8.5" fill="var(--tone,#ffc933)" stroke="none"/><circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16.2 9.4"/></g></symbol>
-<symbol id="i-comment" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6.5h14.5v11h-8l-4 4v-4H7z" fill="var(--tone,#ffc933)" stroke="none"/><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7.5L7 21v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 9h8M8 12.5h5"/></g></symbol>
-<symbol id="i-agent" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="6.5" width="17" height="15" rx="2.5" fill="var(--tone,#ffc933)" stroke="none"/><rect x="2.5" y="4" width="18" height="15.5" rx="2.5"/><path d="M6.5 9l3 2.75-3 2.75M12 14.5h4.5"/></g></symbol>
-<symbol id="i-pull" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="19" r="3" fill="var(--tone,#ffc933)" stroke="none"/><circle cx="19" cy="19" r="3" fill="var(--tone,#ffc933)" stroke="none"/><circle cx="6" cy="5.5" r="2.7"/><circle cx="6" cy="18.5" r="2.7"/><circle cx="18" cy="18.5" r="2.7"/><path d="M6 8.2v7.6M18 15.8V9.5a4 4 0 0 0-4-4h-2M14.5 2.7l-2.8 2.8 2.8 2.8"/></g></symbol>
-<symbol id="i-stamp" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15h15.5v5H6z" fill="var(--tone,#ffc933)" stroke="none"/><path d="M9.5 13.5c.9-2.3-1.2-3.6-1.2-6.1a3.7 3.7 0 0 1 7.4 0c0 2.5-2.1 3.8-1.2 6.1"/><rect x="3.5" y="13.5" width="17" height="4.5" rx="1.5"/><path d="M5 21.5h14"/></g></symbol>
-<symbol id="i-pencil" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21l1.500-5L18 5.500l4 4L11.500 20z" fill="var(--tone,#ffc933)" stroke="none"/><path d="M3.500 20.500l1.200-5L16 4.200a2 2 0 0 1 2.800 0l1 1a2 2 0 0 1 0 2.800L8.500 19.300z"/><path d="M13.500 6.700l3.800 3.800"/></g></symbol>
-<symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7.500h17v13H5z" fill="var(--tone,#ffc933)" stroke="none"/><rect x="2.500" y="5" width="19" height="14" rx="2.500"/><path d="M3.500 7l8.500 6.300L20.500 7"/></g></symbol>
-<symbol id="i-replay" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.500v5h5"/><path d="M4.600 9.500A8.500 8.500 0 1 1 3.500 13.500"/></g></symbol>
-<symbol id="i-tick" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7.2 12.3l3.2 3.2 6.4-6.8" fill="none" stroke="var(--on,#fff)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-<symbol id="i-cross" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></g></symbol>
-<!-- Icons inside the demo window, from @storybook/icons (MIT). Credits are in demo/CREDITS.txt -->
+<symbol id="i-tick" viewBox="0 0 24 24"><path d="M5 12.800l4.600 4.600L19 7.400" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<!-- Icons from @storybook/icons (MIT). Credits are in demo/CREDITS.txt -->
 <symbol id="s-explore" viewBox="0 0 14 14"><g fill="none" stroke="currentColor" stroke-width="1.300" stroke-linejoin="round"><circle cx="7" cy="7" r="5.600"/><path d="M9.700 4.300L8.200 8.200 4.300 9.700 5.800 5.800z"/></g></symbol>
 <symbol id="s-event" viewBox="0 0 14 14"><g fill="none" stroke="currentColor" stroke-width="1.300" stroke-linecap="round" stroke-linejoin="round"><rect x="1.700" y="2.700" width="10.600" height="9.600" rx="1.800"/><path d="M1.700 5.900h10.600M4.600 1.400v2.400M9.400 1.400v2.400M4.600 9h2"/></g></symbol>
 <symbol id="s-tickets" viewBox="0 0 14 14"><g fill="none" stroke="currentColor" stroke-width="1.300" stroke-linecap="round" stroke-linejoin="round"><path d="M1.300 3.300h11.400v2.200a1.500 1.500 0 0 0 0 3v2.200H1.300V8.500a1.500 1.500 0 0 0 0-3z"/><path d="M8.700 5.300v.2M8.700 7v.1M8.700 8.700v.1"/></g></symbol>
@@ -64,28 +49,28 @@
       <svg viewBox="0 0 36 28" width="36" height="28" aria-hidden="true"><g fill="none" stroke-width="5"><path d="M0 2.5h17A16.500 16.500 0 0 1 33.500 19v9" stroke="#ff6fae"/><path d="M0 7.500h17A11.500 11.500 0 0 1 28.500 19v9" stroke="#ffc933"/><path d="M0 12.500h17A6.500 6.500 0 0 1 23.500 19v9" stroke="#1fae74"/></g></svg>
       Journey Canvas
     </a>
-    <nav aria-label="Main"><a href="#demo">Demo</a><a href="#features">Features</a><a href="#agent">AI agents</a><a href="#pricing">Pricing</a><a href="#questions">Questions</a></nav>
+    <nav aria-label="Main"><a href="#uses">Use cases</a><a href="#pricing">Pricing</a><a href="#questions">Questions</a></nav>
     <a class="btn small" href="#demo">Try the demo</a>
   </div>
 </header>
 
 <main id="main">
-<!-- Hero: four loose screens and five loose strands. The screens fly onto the canvas below, and the strands join into one line. -->
+<!-- Hero: four loose screens and five loose strands around the heading. The screens fly onto the canvas below, and the strands join into one line. -->
 <section class="hero ha">
   <canvas id="line" aria-hidden="true"></canvas>
-  <div class="wrap wide open">
+  <div class="wrap open">
     <div class="head">
-      <h1>Prototype in Storybook, from your own design system</h1>
-      <p class="lead">Let your AI agent make versions from your components. This Storybook addon connects the screens, so you can play the path, spot what’s missing and approve the journey.</p>
+      <h1>Prototype in Storybook, <br class="lb">from your own design system</h1>
+      <p class="lead">Connect your coded screens, play the path, spot what’s missing and approve the journey.</p>
       <div class="acts-row"><a class="btn" href="#demo">Try the demo</a><button type="button" class="cmd" data-copy><code>npx storybook add <span>storybook-addon-journey-canvas</span></code><span aria-live="polite">Copy</span></button></div>
     </div>
     <div class="art" id="ab" aria-hidden="true"><div class="fan"></div><span class="stop" data-k="explore" style="--c:#e0447f;--n:0"><span class="tile"><svg class="ic"><use href="#s-explore"/></svg></span>Explore</span><span class="stop" data-k="search" style="--c:#2f74e8;--n:1"><span class="tile"><svg class="ic"><use href="#s-search"/></svg></span>Search</span><span class="stop" data-k="event" style="--c:#e8600f;--n:2"><span class="tile"><svg class="ic"><use href="#s-event"/></svg></span>Event</span><span class="stop" data-k="soldout" style="--c:#d93a1a;--n:3"><span class="tile"><svg class="ic"><use href="#s-alert"/></svg></span>Sold out?</span><span class="stop" data-k="tickets" style="--c:#178a5c;--n:4"><span class="tile"><svg class="ic"><use href="#s-tickets"/></svg></span>Tickets</span></div>
   </div>
-  <div class="wrap wide" id="demo">
+  <div class="panel" id="demo">
     <div class="deck">
     <!-- These two belong to this page, not to the addon: the steps, and what to do next -->
     <div class="steps" role="group" aria-label="Demo steps">
-      <button type="button" data-step="0"><span class="tile" style="--c:#e8600f"><svg class="i" aria-hidden="true"><use href="#i-connect"/></svg></span>Connect</button><button type="button" data-step="1"><span class="tile" style="--c:#e0447f"><svg class="i" aria-hidden="true"><use href="#i-find"/></svg></span>Check</button><button type="button" data-step="2"><span class="tile" style="--c:#178a5c"><svg class="i" aria-hidden="true"><use href="#i-approve"/></svg></span>Approve</button>
+      <button type="button" data-step="0">Connect</button><button type="button" data-step="1">Check</button><button type="button" data-step="2">Approve</button>
     </div>
     <div class="now"><p id="say" role="status">Single screens. Nothing shows how they join up.</p><button type="button" class="btn" id="next">Put them on the canvas</button></div>
     </div>
@@ -96,67 +81,85 @@
       <!-- The addon's own page runs in here: addon.js, built from src/ by demo-src/. demo.js tells the story around it. -->
       <div class="host" id="sb"><noscript>The demo needs JavaScript.</noscript></div>
     </div>
-    <p class="fine demo-note">A working demo with sample screens. Nothing you do here is saved. In the addon, comments and approval happen in your own Storybook.</p>
   </div>
+  <p class="wrap demo-note">A working demo with sample screens. Nothing you do here is saved. In the addon, comments and approval happen in your own Storybook.</p>
   <div class="loose" id="loose" aria-hidden="true"></div>
 </section>
 
-<section class="problem">
+<section class="change">
   <div class="wrap">
-    <h2 class="say-big"><b>The prototype used to be a drawing.</b> Now it’s made of your own components.</h2>
-    <!-- main.js draws the pictures -->
-    <div class="shifts" id="shifts">
-      <div class="shift"><div class="old"><svg class="i" aria-hidden="true"><use href="#i-pencil"/></svg><p>You drew the prototype in Figma, by hand.</p></div><div class="line" aria-hidden="true"></div><div class="new"><div class="pic" aria-hidden="true"></div><p>Your AI agent makes many versions, from your design system’s components.</p></div></div>
-      <div class="shift"><div class="old"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg><p>Clients and stakeholders clicked through a preview.</p></div><div class="line" aria-hidden="true"></div><div class="new"><div class="pic" aria-hidden="true"></div><p>People play the coded screens, and see which ones are missing.</p></div></div>
-      <div class="shift"><div class="old"><svg class="i" aria-hidden="true"><use href="#i-replay"/></svg><p>The design was approved. Then it was built again in code.</p></div><div class="line" aria-hidden="true"></div><div class="new"><div class="pic" aria-hidden="true"></div><p>People comment on and approve the screens you’re about to ship.</p></div></div>
-    </div>
+    <h2>The prototype used to be a drawing. <br class="lb">Now it’s made of your own components.</h2>
+    <p class="sub">We used to prototype in Figma, then get the design approved. Now we start in Storybook, with AI and our design system.</p>
+    <!-- What used to happen on the left, what happens now on the right -->
+    <ul class="pairs">
+      <li><p><span class="sr">Before: </span>You drew the prototype in Figma, by hand.</p><p><span class="sr">Now: </span>Your AI agent makes many versions, from your design system’s components.</p></li>
+      <li><p><span class="sr">Before: </span>Clients and stakeholders clicked through a preview.</p><p><span class="sr">Now: </span>People play the coded screens, and see which ones are missing.</p></li>
+      <li><p><span class="sr">Before: </span>The design was approved. Then it was built again in code.</p><p><span class="sr">Now: </span>People comment on and approve the screens you’re about to ship.</p></li>
+    </ul>
   </div>
 </section>
 
-<!-- What the addon does. Each one opens the demo at that feature: data-show is read by main.js, and demo.js does the rest -->
+<!-- Nine use cases in three chapters. Each stage runs the real addon: uses.js puts case.html in .live, and says in .said what is going on -->
+<div id="uses">
+  <section class="use" id="explore">
+    <div class="wrap">
+      <h2>Try ideas with your real components</h2>
+      <p class="sub">Line up versions, plan the next screen and see every size on one canvas.</p>
+      <div class="pills" role="tablist" aria-label="Try ideas"><button type="button" role="tab" id="tab-versions" data-case="versions" aria-selected="true" aria-controls="stage-explore">Compare versions</button><button type="button" role="tab" id="tab-plan" data-case="plan" aria-selected="false" aria-controls="stage-explore" tabindex="-1">Plan a missing screen</button><button type="button" role="tab" id="tab-sizes" data-case="sizes" aria-selected="false" aria-controls="stage-explore" tabindex="-1">Check every size</button></div>
+    </div>
+    <div class="stage" role="tabpanel" id="stage-explore" aria-labelledby="tab-versions">
+      <canvas class="strands" aria-hidden="true"></canvas>
+      <div class="live"></div>
+    </div>
+    <div class="tell"><p class="said" role="status">Three versions of one screen, side by side.</p><button type="button" class="again">Pause</button></div>
+  </section>
+  <section class="use" id="show">
+    <div class="wrap">
+      <h2>Show people something they can press</h2>
+      <p class="sub">They walk the path, comment on the exact spot and say yes.</p>
+      <div class="pills" role="tablist" aria-label="Show people"><button type="button" role="tab" id="tab-play" data-case="play" aria-selected="true" aria-controls="stage-show">Walk the path</button><button type="button" role="tab" id="tab-comment" data-case="comment" aria-selected="false" aria-controls="stage-show" tabindex="-1">Comment on the spot</button><button type="button" role="tab" id="tab-approve" data-case="approve" aria-selected="false" aria-controls="stage-show" tabindex="-1">Approve it</button></div>
+    </div>
+    <div class="stage" role="tabpanel" id="stage-show" aria-labelledby="tab-play">
+      <canvas class="strands" aria-hidden="true"></canvas>
+      <div class="live"></div>
+    </div>
+    <div class="tell"><p class="said" role="status">Press a button on the screen to move on.</p><button type="button" class="again">Pause</button></div>
+  </section>
+  <section class="use" id="finish">
+    <div class="wrap">
+      <h2>Know what’s left, and hand it over</h2>
+      <p class="sub">See which screens are missing, then let your AI agents do the work.</p>
+      <div class="pills" role="tablist" aria-label="Hand it over"><button type="button" role="tab" id="tab-missing" data-case="missing" aria-selected="true" aria-controls="stage-finish">Find what’s missing</button><button type="button" role="tab" id="tab-draft" data-case="draft" aria-selected="false" aria-controls="stage-finish" tabindex="-1">Let an agent draft it</button><button type="button" role="tab" id="tab-fix" data-case="fix" aria-selected="false" aria-controls="stage-finish" tabindex="-1">Hand over a comment</button></div>
+    </div>
+    <div class="stage" role="tabpanel" id="stage-finish" aria-labelledby="tab-missing">
+      <canvas class="strands" aria-hidden="true"></canvas>
+      <div class="live"></div>
+    </div>
+    <div class="tell"><p class="said" role="status">The addon lists what nobody has built yet.</p><button type="button" class="again">Pause</button></div>
+    <div class="wrap works" id="agent">
+      <h3 id="works-h">Works with</h3>
+      <ul aria-labelledby="works-h"><li><img src="icons/claude-code.svg" width="22" height="22" alt="" loading="lazy">Claude Code</li><li><img src="icons/cursor.svg" width="22" height="22" alt="" loading="lazy">Cursor (now Grok Build)</li><li><img src="icons/copilot.svg" width="22" height="22" alt="" loading="lazy">VS Code (Copilot)</li><li><img src="icons/codex.svg" width="22" height="22" alt="" loading="lazy">Codex CLI</li><li><img src="icons/gemini-cli.svg" width="22" height="22" alt="" loading="lazy">Gemini CLI</li><li><img src="icons/antigravity.svg" width="22" height="22" alt="" loading="lazy">Antigravity CLI</li><li><img src="icons/windsurf.svg" width="22" height="22" alt="" loading="lazy">Windsurf (now Devin Desktop)</li></ul>
+      <p>Agents get no tool for approving. People decide.</p>
+    </div>
+  </section>
+</div>
+
+<!-- What the addon does. Each one opens the demo at that feature: demo.js reads data-show -->
 <section class="features" id="features">
   <div class="wrap">
     <h2>What you get in the free addon</h2>
     <p class="sub"><span class="press">Press one to see it in the demo. </span>Journeys are small files in your repo, so there’s no account.</p>
     <ul class="feats">
-      <li><a href="#demo" data-show="canvas"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.6" y="4.2" width="7.6" height="11.5" rx="1.6" fill="var(--tone)" stroke="none"/><rect x="16.2" y="11.2" width="7.6" height="11.5" rx="1.6" fill="var(--tone)" stroke="none"/><rect x="2.2" y="2.8" width="7.2" height="11.2" rx="1.8"/><rect x="14.6" y="9.8" width="7.2" height="11.2" rx="1.8"/><path class="a" pathLength="1" d="M9.4 6.5h5.8a3 3 0 0 1 3 3"/></g></svg></span><h3>Canvas</h3><p>Your working stories, with the tools you know from Figma.</p></a></li>
-      <li><a href="#demo" data-show="play"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 4.5l9.5 5.6-9.5 5.6z" fill="var(--tone)" stroke="none"/><path d="M8 3l9.5 5.6L8 14.2z"/><path d="M3.5 20h17"/><circle class="a" cx="6" cy="20" r="2.6" fill="var(--tone)"/></g></svg></span><h3>Play</h3><p>Press the real buttons and walk the path.</p></a></li>
-      <li><a href="#demo" data-show="real"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path class="b" d="M3 7.5V5a2 2 0 0 1 2-2h2.5M16.5 3H19a2 2 0 0 1 2 2v2.5M21 16.5V19a2 2 0 0 1-2 2h-2.5M7.5 21H5a2 2 0 0 1-2-2v-2.5"/><g class="a"><rect x="9.7" y="8.2" width="7.4" height="10.4" rx="1.9" fill="var(--tone)" stroke="none"/><rect x="8.3" y="6.8" width="7.4" height="10.4" rx="1.9"/></g></g></svg></span><h3>Real size</h3><p>Press a screen twice to zoom right in.</p></a></li>
-      <li><a href="#demo" data-show="missing"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><g class="a"><circle cx="12.5" cy="12.5" r="6.8" fill="var(--tone)" stroke="none"/><circle cx="10.5" cy="10.5" r="7"/><path d="M15.6 15.6l5.4 5.4"/></g></g></svg></span><h3>Missing screens</h3><p>Finds the screens and states nobody built.</p></a></li>
-      <li><a href="#demo" data-show="comments"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6.5h14.5v11h-8l-4 4v-4H7z" fill="var(--tone)" stroke="none"/><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7.5L7 21v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path class="a" pathLength="1" d="M8 9h8"/><path class="b" pathLength="1" d="M8 12.5h5"/></g></svg></span><h3>Comments</h3><p>Pin your question to the exact spot.</p></a></li>
-      <li><a href="#demo" data-show="approval"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="13.5" r="8.5" fill="var(--tone)" stroke="none"/><circle cx="12" cy="12" r="9"/><path class="a" pathLength="1" d="M8 12.4l2.8 2.8L16.2 9.4"/></g></svg></span><h3>Approval</h3><p>Approve it, and know when the code changes.</p></a></li>
-      <li><a href="#demo" data-show="together"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 4.4L16.7 10l-5.9 2.3-2.5 5.9z" fill="var(--tone)" stroke="none"/><path d="M3.5 3l11.8 5.6-5.9 2.3-2.5 5.9z"/><path class="a" d="M13 13l8.5 4-4.3 1.7-1.8 4.3z" fill="currentColor"/></g></svg></span><h3>Together</h3><p>See teammates point in the same Storybook.</p></a></li>
-      <li><a href="#demo" data-show="share"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="9.2" width="18" height="8.6" rx="4.3" transform="rotate(-45 13.5 13.5)" fill="var(--tone)" stroke="none"/><g transform="rotate(-45 12 12)"><path class="a" d="M10 7.7H6.8a4.3 4.3 0 0 0 0 8.6H10"/><path class="b" d="M14 7.7h3.2a4.3 4.3 0 0 1 0 8.6H14"/><path d="M8.7 12h6.6"/></g></g></svg></span><h3>Share</h3><p>Link to a journey in your online Storybook.</p></a></li>
-      <li><a href="#demo" data-show="agents"><span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="6.5" width="17" height="15" rx="2.5" fill="var(--tone)" stroke="none"/><rect x="2.5" y="4" width="18" height="15.5" rx="2.5"/><path d="M6.5 9l3 2.75-3 2.75"/><path class="a" pathLength="1" d="M12 14.5h4.5"/></g></svg></span><h3>AI agents</h3><p>Several can draft, check and fix at once.</p></a></li>
+      <li><a href="#demo" data-show="canvas"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.6" y="4.2" width="7.6" height="11.5" rx="1.6" fill="var(--tone)" stroke="none"/><rect x="16.2" y="11.2" width="7.6" height="11.5" rx="1.6" fill="var(--tone)" stroke="none"/><rect x="2.2" y="2.8" width="7.2" height="11.2" rx="1.8"/><rect x="14.6" y="9.8" width="7.2" height="11.2" rx="1.8"/><path class="a" pathLength="1" d="M9.4 6.5h5.8a3 3 0 0 1 3 3"/></g></svg><h3>Canvas</h3><p>Your working stories, with the tools you know from Figma.</p></a></li>
+      <li><a href="#demo" data-show="play"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 4.5l9.5 5.6-9.5 5.6z" fill="var(--tone)" stroke="none"/><path d="M8 3l9.5 5.6L8 14.2z"/><path d="M3.5 20h17"/><circle class="a" cx="6" cy="20" r="2.6" fill="var(--tone)"/></g></svg><h3>Play</h3><p>Press the real buttons and walk the path.</p></a></li>
+      <li><a href="#demo" data-show="real"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path class="b" d="M3 7.5V5a2 2 0 0 1 2-2h2.5M16.5 3H19a2 2 0 0 1 2 2v2.5M21 16.5V19a2 2 0 0 1-2 2h-2.5M7.5 21H5a2 2 0 0 1-2-2v-2.5"/><g class="a"><rect x="9.7" y="8.2" width="7.4" height="10.4" rx="1.9" fill="var(--tone)" stroke="none"/><rect x="8.3" y="6.8" width="7.4" height="10.4" rx="1.9"/></g></g></svg><h3>Real size</h3><p>Press a screen twice to zoom right in.</p></a></li>
+      <li><a href="#demo" data-show="missing"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><g class="a"><circle cx="12.5" cy="12.5" r="6.8" fill="var(--tone)" stroke="none"/><circle cx="10.5" cy="10.5" r="7"/><path d="M15.6 15.6l5.4 5.4"/></g></g></svg><h3>Missing screens</h3><p>Finds the screens and states nobody built.</p></a></li>
+      <li><a href="#demo" data-show="comments"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 6.5h14.5v11h-8l-4 4v-4H7z" fill="var(--tone)" stroke="none"/><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7.5L7 21v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path class="a" pathLength="1" d="M8 9h8"/><path class="b" pathLength="1" d="M8 12.5h5"/></g></svg><h3>Comments</h3><p>Pin your question to the exact spot.</p></a></li>
+      <li><a href="#demo" data-show="approval"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="13.5" r="8.5" fill="var(--tone)" stroke="none"/><circle cx="12" cy="12" r="9"/><path class="a" pathLength="1" d="M8 12.4l2.8 2.8L16.2 9.4"/></g></svg><h3>Approval</h3><p>Approve it, and know when the code changes.</p></a></li>
+      <li><a href="#demo" data-show="together"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 4.4L16.7 10l-5.9 2.3-2.5 5.9z" fill="var(--tone)" stroke="none"/><path d="M3.5 3l11.8 5.6-5.9 2.3-2.5 5.9z"/><path class="a" d="M13 13l8.5 4-4.3 1.7-1.8 4.3z" fill="currentColor"/></g></svg><h3>Together</h3><p>See teammates point in the same Storybook.</p></a></li>
+      <li><a href="#demo" data-show="share"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="9.2" width="18" height="8.6" rx="4.3" transform="rotate(-45 13.5 13.5)" fill="var(--tone)" stroke="none"/><g transform="rotate(-45 12 12)"><path class="a" d="M10 7.7H6.8a4.3 4.3 0 0 0 0 8.6H10"/><path class="b" d="M14 7.7h3.2a4.3 4.3 0 0 1 0 8.6H14"/><path d="M8.7 12h6.6"/></g></g></svg><h3>Share</h3><p>Link to a journey in your online Storybook.</p></a></li>
+      <li><a href="#demo" data-show="agents"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="6.5" width="17" height="15" rx="2.5" fill="var(--tone)" stroke="none"/><rect x="2.5" y="4" width="18" height="15.5" rx="2.5"/><path d="M6.5 9l3 2.75-3 2.75"/><path class="a" pathLength="1" d="M12 14.5h4.5"/></g></svg><h3>AI agents</h3><p>Several can draft, check and fix at once.</p></a></li>
     </ul>
-  </div>
-</section>
-
-<section class="agent" id="agent">
-  <div class="wrap">
-    <div class="agent-head">
-      <h2>Bring every AI agent you use. People still decide.</h2>
-      <div><p>Journey Canvas connects to Claude Code and other agents that support MCP. They all work on the same journey, on the AI plans you already have.</p>
-      <p>They can draft journeys, find missing screens and work through comments, all in the free addon.</p></div>
-    </div>
-    <div id="crew"></div>
-    <h3 class="loop-h">One comment, from question to approval</h3>
-    <p class="loop-p">This is how client review will work. It’s planned for the Team plan.</p>
-    <ol class="loop" id="loop">
-      <li><div class="vig v1"><div class="phone" aria-hidden="true"><img class="shot" src="demo/event.webp" width="468" height="832" alt="" loading="lazy" draggable="false"></div><span class="vpin" aria-hidden="true">1</span><p class="say">What happens if it’s sold out?</p></div>
-        <h4><svg class="i" aria-hidden="true"><use href="#i-comment"/></svg>A client comments</h4><p>They pin the question to the event screen.</p></li>
-      <li><div class="vig v2" aria-hidden="true"><p>Reading comment 1</p><p>Event has no sold out screen</p><p>Drafting “Sold out”</p><p class="y">Ready to review</p></div>
-        <h4><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg>Your agent suggests a fix</h4><p>A sold out screen, built from your own components.</p></li>
-      <li><div class="vig v3" aria-hidden="true"><div class="before"><span>No screen</span></div><div class="after"><div class="phone"><img class="shot" src="demo/sold-out.webp" width="468" height="832" alt="" draggable="false"></div></div><span class="wipe"></span></div>
-        <h4><svg class="i" aria-hidden="true"><use href="#i-pull"/></svg>A developer says yes</h4><p>The change goes into a pull request, with before and after.</p></li>
-      <li><div class="vig v4" aria-hidden="true"><span class="n"><img class="shot" src="demo/explore.webp" width="468" height="832" alt="" loading="lazy" draggable="false"></span><span class="n"><img class="shot" src="demo/search.webp" width="468" height="832" alt="" loading="lazy" draggable="false"></span><span class="n"><img class="shot" src="demo/event.webp" width="468" height="832" alt="" loading="lazy" draggable="false"></span><span class="stamp">Approved</span></div>
-        <h4><svg class="i" aria-hidden="true"><use href="#i-stamp"/></svg>The client approves</h4><p>They open the same link and see the new version.</p></li>
-    </ol>
-    <div class="rule">
-      <span class="cut" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-agent"/></svg><span class="gapline"><svg class="i" aria-hidden="true"><use href="#i-cross"/></svg></span><svg class="i" aria-hidden="true"><use href="#i-stamp"/></svg></span>
-      <p>Agents get no tool for approving.</p>
-      <button type="button" class="again" id="again"><svg class="i" aria-hidden="true"><use href="#i-replay"/></svg>Play again</button>
-    </div>
   </div>
 </section>
 
@@ -193,11 +196,8 @@
 </section>
 
 <section class="faq" id="questions">
-  <div class="wrap faq-in">
-    <div class="maker">
-      <h2>Questions</h2>
-      <p>We used to prototype in Figma, then get the design approved. Now we start in Storybook, with AI and our design system. That’s why I’m making Journey Canvas.</p>
-    </div>
+  <div class="wrap">
+    <h2>Questions</h2>
     <div class="qs">
       <details open><summary>Can I use it today?</summary><p>Yes, and it’s free. Run this in your project, start Storybook and press Journeys in the toolbar. Review links for clients come later.</p><button type="button" class="cmd" data-copy><code>npx storybook add <span>storybook-addon-journey-canvas</span></code><span aria-live="polite">Copy</span></button></details>
       <details><summary>What do I need to have in place?</summary><p>A React project on Storybook 10.6 or newer, and Node 22.12 or newer (Storybook 10.6 also runs on 20.19). It’s tested with Vite, Next.js and webpack. On an older Storybook, upgrade first with npx storybook@latest upgrade. Whole screens work best, so if you only have buttons and inputs in there, add a story for each page first.</p></details>
@@ -234,7 +234,7 @@
 <script src="main.js"></script>
 <script src="lines.js"></script>
 <script src="hero.js"></script>
-<script src="agents.js"></script>
+<script src="uses.js"></script>
 <script src="addon.js"></script>
 <script src="demo.js"></script>
 </body>

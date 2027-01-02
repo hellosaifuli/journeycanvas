@@ -8,12 +8,17 @@ From Saiful Islam's design for the EventBookings app, https://eventbookings.com.
 The EventBookings name and app belong to their owner.
 Changed for this demo: the photos, event posters and event names are made up, so one
 event runs through the whole journey. sold-out and tickets-empty were made for this site
-from the Event and Tickets screens. The type is Rubik (SIL Open Font License).
+from the Event and Tickets screens, and so were event-big, event-tickets and the tablet
+and desktop layouts. The type is Rubik (SIL Open Font License).
 
-One picture for each story, 468 x 832. Replace a file with a screen from your own app and
+One picture for each story, 750 x 1624. Replace a file with a screen from your own app and
 keep the name:
   explore.webp  explore-loading.webp  search.webp  event.webp
+  event-big.webp  event-tickets.webp
   sold-out.webp  tickets.webp  tickets-empty.webp
+In a wider window Event and Tickets show these, 1640 x 2360 and 2560 x 1600:
+  event-tablet.webp  tickets-tablet.webp
+  event-desktop.webp  tickets-desktop.webp
 
 Icons
 -----

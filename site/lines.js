@@ -19,7 +19,7 @@ JC.lanes = (t, w) => [0, 1, 2, 3, 4].map(k => {
   return { x, y, n: t.n };
 });
 
-/* build(w, h) returns { w: strand width, strokes: [{ lanes, from, at, for, group, gap }] } */
+/* build(w, h) returns { w: strand width, strokes: [{ lanes, from, part, at, for, group, bare }] }. Where a line crosses itself, the part on top gets an edge in the colour of the ground; bare leaves that out. part: how much of each loose strand shows, as [from, to] */
 JC.lines = (cv, build, { wait = false, area = cv.parentElement, colours = COLOURS, round = false, after = null } = {}) => {
   const c = cv.getContext('2d'); let S = [], T = 10, W = 0, H = 0, D = 1, t0 = 0, go = !wait || still, on = false, raf = 0, last = 0, px = -1e4, py = -1e4, joinAt = 0, busy = true, turn = {};
   const ground = () => { let e = cv; while (e && /rgba\(.*, 0\)|transparent/.test(getComputedStyle(e).backgroundColor)) e = e.parentElement; return e ? getComputedStyle(e).backgroundColor : '#fff'; };
@@ -31,14 +31,11 @@ JC.lines = (cv, build, { wait = false, area = cv.parentElement, colours = COLOUR
     kick();
   }
   const kick = () => { busy = true; if (!raf && (on || still || !last)) raf = requestAnimationFrame(frame); };
-  function path(l, o, from, m, to) {                    // one strand, up to a share of its length
-    const n = l.n, end = Math.min(n - 1, to * (n - 1)), X = i => m < 1 ? from.x[i] + (l.x[i] - from.x[i]) * m : l.x[i], Y = i => m < 1 ? from.y[i] + (l.y[i] - from.y[i]) * m : l.y[i];
-    c.beginPath(); let lx, ly;
-    for (let i = 0; i <= Math.ceil(end); i++) {
-      let x = X(i), y = Y(i); const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = X(b) - X(a), dy = Y(b) - Y(a), q = Math.hypot(dx, dy) || 1; x -= dy / q * o[i]; y += dx / q * o[i];
-      if (i > end) { const k = 1 - (i - end); x = lx + (x - lx) * k; y = ly + (y - ly) * k; }
-      i ? c.lineTo(x, y) : c.moveTo(x, y); lx = x; ly = y;
-    }
+  function path(l, o, from, m, to, start = 0) {         // one strand, from one share of its length up to another
+    const n = l.n, a0 = start * (n - 1), end = Math.min(n - 1, to * (n - 1)), X = i => m < 1 ? from.x[i] + (l.x[i] - from.x[i]) * m : l.x[i], Y = i => m < 1 ? from.y[i] + (l.y[i] - from.y[i]) * m : l.y[i];
+    const spot = i => { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = X(b) - X(a), dy = Y(b) - Y(a), q = Math.hypot(dx, dy) || 1; return [X(i) - dy / q * o[i], Y(i) + dx / q * o[i]]; };
+    const share = f => { const a = Math.floor(f), p = spot(a); if (a === f) return p; const q = spot(a + 1), k = f - a; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; };
+    c.beginPath(); c.moveTo(...share(a0)); for (let i = Math.floor(a0) + 1; i < end; i++) c.lineTo(...spot(i)); c.lineTo(...share(end));
   }
   function frame(now) {
     raf = 0; const dt = Math.min(2, (now - last) / 16.7 || 1); last = now; if (go) t0 ||= now;
@@ -54,9 +51,9 @@ JC.lines = (cv, build, { wait = false, area = cv.parentElement, colours = COLOUR
         if (e > .06) live = true; else { o.fill(0); v.fill(0); }
       });
       const loose = from && m(0) < 1; c.lineCap = loose || round ? 'round' : 'butt';
-      if (!loose) { const q = p(4); if (q > 0) { path(s.lanes[2], s.o[2], s.from?.[2], 1, q); c.strokeStyle = paper; c.lineWidth = T * 5 + T * .9; c.lineCap = 'butt'; c.stroke(); } }
+      if (!loose && !s.bare) { const q = p(4); if (q > 0) { path(s.lanes[2], s.o[2], s.from?.[2], 1, q); c.strokeStyle = paper; c.lineWidth = T * 5 + T * .9; c.lineCap = 'butt'; c.stroke(); } }
       s.lanes.forEach((l, k) => {
-        const q = p(k); if (q <= 0) return; const mk = m(k), col = colours[(k + (turn[s.group] || 0)) % 5]; path(l, s.o[k], s.from?.[k], mk, q);
+        const q = p(k); if (q <= 0) return; const mk = m(k), col = colours[(k + (turn[s.group] || 0)) % 5], [a, b] = s.part?.[k] ?? [0, 1], a1 = a * (1 - mk), b1 = b + (1 - b) * mk; path(l, s.o[k], s.from?.[k], mk, a1 + (b1 - a1) * q, a1);
         if (loose) { c.strokeStyle = paper; c.lineWidth = T * 1.55; c.stroke(); }
         c.strokeStyle = col; c.lineWidth = T + (loose ? 0 : .7); c.stroke();
       });
@@ -86,6 +83,20 @@ JC.lines = (cv, build, { wait = false, area = cv.parentElement, colours = COLOUR
   });
   return api;
 };
+
+/* ---------- Behind the three stages: the same line, each time another way round the window ---------- */
+const ROUND = {                                         // w, h: the stage. l, r: the middle of the room left and right of the window, t, b: above and under it. q: how round a corner is
+  explore: ({ w, h, l, r, t, b, q, small }) => small ? `M-20 ${t}H${w * .58}a${q} ${q} 0 0 1 ${q} ${q}V${b - q}a${q} ${q} 0 0 0 ${q} ${q}H${w + 20}` : `M-30 ${h * .7}H${w * .5}V${h * .46}H${r - q}A${q} ${q} 0 0 0 ${r} ${h * .46 - q}V${t + q}A${q} ${q} 0 0 0 ${r - q} ${t}H${w * .58}a${q} ${q} 0 0 0 ${-q} ${q}v${q}`,
+  show: ({ w, h, l, r, t, b, q, small }) => small ? `M-20 ${b}H${w * .24}a${q} ${q} 0 0 0 ${q} ${-q}V${t + q}a${q} ${q} 0 0 1 ${q} ${-q}H${w + 20}` : `M${l} ${h + 30}V${h * .36 + q}a${q} ${q} 0 0 1 ${q} ${-q}H${r - q}a${q} ${q} 0 0 0 ${q} ${-q}V-30`,
+  finish: ({ w, h, r, t, b, q, small }) => small ? `M-20 ${b}H${w * .62}a${q} ${q} 0 0 0 ${q} ${-q}V${t + q}a${q} ${q} 0 0 0 ${-q} ${-q}H-20` : `M-30 ${b}H${r - q}a${q} ${q} 0 0 0 ${q} ${-q}V${h * .34 + q}a${q} ${q} 0 0 0 ${-q} ${-q}h${-q}`
+};
+document.querySelectorAll('.stage').forEach(stage => {
+  const live = stage.querySelector('.live');
+  JC.lines(stage.querySelector('.strands'), (w, h) => {
+    const small = w < 620, l = live.offsetLeft / 2, r = w - l, t = live.offsetTop / 2, b = h - t, u = small ? 5.5 : Math.max(6.5, Math.min(8, w / 150)), d = ROUND[stage.id.slice(6)]({ w, h, l, r, t, b, small, q: small ? 34 : Math.max(52, u * 8) });
+    return { w: u, strokes: [{ lanes: JC.lanes(JC.trace(d, 220), u), at: 0, for: 1900, bare: true }] };
+  }, { wait: true });
+});
 
 /* ---------- The last words, each letter one or two strokes. Units are one line thick; 0 is the middle of the bottom curve ---------- */
 const LETTER = {

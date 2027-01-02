@@ -11,7 +11,7 @@ import type { Entry } from './manager-api';
 
 const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-'), componentOf = (id: string) => id.split('--')[0];
 
-export function Storybook({ round }: { round: number }) {
+export function Storybook({ round, sidebar }: { round: number; /** Storybook can hide it, and then the page has the whole window. */ sidebar: boolean }) {
   const { path } = useStorybookState(), [sheet, setSheet] = useState(false), api = useStorybookApi();
   const root = useRef<HTMLDivElement>(null), menu = useRef<HTMLButtonElement>(null), was = useRef(false);
   const story = path.startsWith('/story/') ? path.slice(7) : '';
@@ -29,10 +29,10 @@ export function Storybook({ round }: { round: number }) {
   // On a phone the sidebar is a sheet: the keyboard goes into it and back out again.
   useEffect(() => { if (sheet) root.current?.querySelector<HTMLElement>('.sb-close')?.focus({ preventScroll: true }); else if (was.current) menu.current?.focus({ preventScroll: true }); was.current = sheet; }, [sheet]);
   return (
-    <div className="sb" ref={root} data-sheet={sheet || undefined} onKeyDown={(e) => { if (sheet && e.key === 'Escape') { e.stopPropagation(); setSheet(false); } }}>
-      <Sidebar key={round} story={story} onClose={() => setSheet(false)} />
+    <div className="sb" ref={root} data-alone={!sidebar || undefined} data-sheet={sheet || undefined} onKeyDown={(e) => { if (sheet && e.key === 'Escape') { e.stopPropagation(); setSheet(false); } }}>
+      {sidebar && <Sidebar key={round} story={story} onClose={() => setSheet(false)} />}
       <div className="sb-main" inert={sheet}>{path.startsWith(PAGE_URL) ? <Page key={round} /> : <Preview story={story} />}</div>
-      <button ref={menu} type="button" className="sb-menu" aria-expanded={sheet} inert={sheet} onClick={() => setSheet(true)}><MenuIcon size={14} />EventBookings stories</button>
+      {sidebar && <button ref={menu} type="button" className="sb-menu" aria-expanded={sheet} inert={sheet} onClick={() => setSheet(true)}><MenuIcon size={14} />EventBookings stories</button>}
       {sheet && <div className="sb-veil" onClick={() => setSheet(false)} />}
     </div>
   );
