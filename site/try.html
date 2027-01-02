@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!-- The demo on a page of its own: the real addon (addon.js) in a browser window, and a story in three steps around it (demo.js).
+     The homepage opens it in a frame over the whole window. try.html#comments shows one feature, the names are in SHOW in demo.js. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f1f6f3">
+<title>Try Journey Canvas</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d3b33'/%3E%3Cg fill='none' stroke-width='4'%3E%3Cpath d='M4.5 13.5h10a3 3 0 0 1 3 3v12' stroke='%231fae74'/%3E%3Cpath d='M4.5 9.5h10a7 7 0 0 1 7 7v12' stroke='%23ffc933'/%3E%3Cpath d='M4.5 5.500h10a11 11 0 0 1 11 11v12' stroke='%23ff6fae'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Parkinsans:wght@400..800&family=Nunito+Sans:wght@400;700&display=swap">
+<link rel="stylesheet" href="demo.css">
+<link rel="stylesheet" href="try.css">
+<noscript><style>.deck{display:none!important}.host{padding:20px 24px}</style></noscript>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<!-- Icons from @storybook/icons (MIT). Credits are in demo/CREDITS.txt -->
+<symbol id="s-back" viewBox="0 0 14 14"><g fill="currentColor"><path d="M5.354 2.146a.5.5 0 010 .708L1.707 6.5H13.5a.5.5 0 010 1H1.707l3.647 3.646a.5.5 0 01-.708.708l-4.5-4.5a.5.5 0 010-.708l4.5-4.5a.5.5 0 01.708 0z"/></g></symbol>
+<symbol id="s-next" viewBox="0 0 14 14"><g fill="currentColor"><path d="M8.646 2.146a.5.5 0 01.708 0l4.5 4.5a.5.5 0 010 .708l-4.5 4.5a.5.5 0 01-.708-.708L12.293 7.5H.5a.5.5 0 010-1h11.793L8.646 2.854a.5.5 0 010-.708z"/></g></symbol>
+<symbol id="s-sync" viewBox="0 0 14 14"><g fill="currentColor"><path d="M5.5 1A.5.5 0 005 .5H2a.5.5 0 000 1h1.535a6.502 6.502 0 002.383 11.91.5.5 0 10.165-.986A5.502 5.502 0 014.5 2.1V4a.5.5 0 001 0V1.353a.5.5 0 000-.023V1zM7.507 1a.5.5 0 01.576-.41 6.502 6.502 0 012.383 11.91H12a.5.5 0 010 1H9a.5.5 0 01-.5-.5v-3a.5.5 0 011 0v1.9A5.5 5.5 0 007.917 1.576.5.5 0 017.507 1z"/></g></symbol>
+</defs></svg>
+
+<header class="top"><a class="logo" href="/" aria-label="Journey Canvas home"><svg viewBox="0 0 36 28" width="36" height="28" aria-hidden="true"><g fill="none" stroke-width="5"><path d="M0 2.5h17A16.500 16.500 0 0 1 33.500 19v9" stroke="#ff6fae"/><path d="M0 7.500h17A11.500 11.500 0 0 1 28.500 19v9" stroke="#ffc933"/><path d="M0 12.500h17A6.500 6.500 0 0 1 23.500 19v9" stroke="#1fae74"/></g></svg> Journey Canvas</a></header>
+<script>if (parent !== window) document.querySelector('.top').remove()/* in a frame the page around it has the logo */</script>
+
+<!-- The addon in the window has a <main> of its own -->
+<div class="page">
+  <h1 class="sr">Try Journey Canvas</h1>
+  <!-- These two belong to this page, not to the addon: the steps, and what to do next -->
+  <div class="deck">
+    <div class="steps" role="group" aria-label="Demo steps">
+      <button type="button" data-step="0">Connect</button><button type="button" data-step="1">Check</button><button type="button" data-step="2">Approve</button>
+    </div>
+    <div class="now"><p id="say" role="status">Drag the dot on Event to Tickets.</p><button type="button" class="btn" id="next">Connect it for me</button></div>
+  </div>
+
+  <!-- The demo window: a browser with Storybook in it, and the addon open. The screens in it come from iframe.html -->
+  <div class="win">
+    <div class="browser" aria-hidden="true"><i></i><i></i><i></i><svg class="ic"><use href="#s-back"/></svg><svg class="ic"><use href="#s-next"/></svg><svg class="ic"><use href="#s-sync"/></svg><span>localhost:6006</span></div>
+    <!-- The addon's own page runs in here: addon.js, built from src/ by demo-src/. demo.js tells the story around it. -->
+    <div class="host" id="sb"><noscript>The demo needs JavaScript.</noscript></div>
+  </div>
+</div>
+<script src="addon.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>

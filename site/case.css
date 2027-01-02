@@ -6,6 +6,8 @@ html,body{height:100%;margin:0;overflow:hidden;background:#f6f9fc}
 /* From one case to the next. What lies under it has the colour of the canvas, so nothing flashes */
 .sb{transition:opacity .22s}
 .turning .sb{opacity:0;transition-duration:.14s}
+/* The page behind a link fills the frame as it fills a window */
+#root{height:100%;overflow:hidden auto;background:#fff;transition:opacity .22s}.turning #root{opacity:0;transition:none}
 /* The hand of the storyboard. Its tip is at the left top */
 .hand{position:fixed;left:0;top:0;z-index:40;width:26px;height:28px;pointer-events:none;filter:drop-shadow(0 3px 4px rgb(13 59 51/.35));transition:opacity .25s}
 .hand svg{display:block;transform-origin:2px 2px;transition:transform .1s}
@@ -15,3 +17,5 @@ html,body{height:100%;margin:0;overflow:hidden;background:#f6f9fc}
 /* A tool says what it is called when somebody points at it, and the hand can't point like a mouse does. So the addon's own sign shows this way */
 .jc-tool[data-hand]::after{opacity:1}
 @media(prefers-reduced-motion:reduce){*,::before,::after{transition:none!important;animation:none!important}}
+/* On a tablet the password form of that page runs off the right side. Until it's mended there, it stays inside here */
+@media(min-width:701px) and (max-width:920px){#root .gate{margin-inline:auto}}
