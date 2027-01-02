@@ -278,7 +278,7 @@ describe.each([['memory', memory], ...(real ? [['postgres', postgres] as const] 
       order('order.paid', undefined, 'x3'), order('order.paid', 'nonsense', 'x4'), order('order.paid', randomUUID(), 'x5'), { type: 'dispute.updated', data: { status: 'lost', order_id: 'nobody' } },
     ]) expect(await polar(event)).toEqual({ status: 200, ok: true });
     expect(await left(me.user)).toBeNull();
-    expect(log).toEqual(['polar: order x3 has no team', 'polar: order x4 has no team', expect.stringMatching(/^polar: the team of order x5 is gone$/)]);
+    expect(log).toEqual(['polar: order x3 has no team', 'polar: order x4 has no team', 'polar: the team of order x5 is gone', "polar: lost a dispute about order nobody, which isn't here"]);
   });
   it('reads events that are too big for other calls, up to a limit', async () => {
     const me = await addon('Ana', false);

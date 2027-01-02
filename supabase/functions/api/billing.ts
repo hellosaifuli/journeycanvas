@@ -117,7 +117,7 @@ export function createBilling({ db, shop, site, byUser, countTry, refuse, log, n
 
       if (type === 'dispute.created' || type === 'dispute.updated') {
         // While a dispute is open the team keeps its links. One that is lost is a refund.
-        if (data.status === 'lost' && typeof data.order_id === 'string') await db.refundOrder(data.order_id, at);
+        if (data.status === 'lost' && typeof data.order_id === 'string' && (await db.refundOrder(data.order_id, at)) === null) log(`polar: lost a dispute about order ${data.order_id}, which isn't here`);
         return { ok: true };
       }
       if (type !== 'order.paid' && type !== 'order.refunded') return { ok: true };
