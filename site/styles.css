@@ -106,6 +106,8 @@ main>.hero{position:relative;isolation:isolate;padding-top:0;overflow:clip}
 .pairs{list-style:none;max-width:1000px;margin:clamp(52px,6vw,92px) auto 0;padding:0;display:grid;gap:clamp(36px,3.600vw,56px)}
 .pairs li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.220fr);gap:clamp(28px,4.400vw,64px);align-items:baseline}
 .pairs p{font:400 clamp(17px,1.350vw,19.500px)/1.450 var(--display);color:var(--soft);text-align:right;text-wrap:balance}
+.pairs .tag{display:block;margin-bottom:14px;font:600 16px/1.4 var(--body);letter-spacing:0}.pairs li+li .tag{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}/* side by side, one pair of these over the columns is enough */
+@media(min-width:641px){.pairs p:first-child .tag{margin-bottom:18px}}
 .pairs p+p{font-weight:500;font-size:clamp(20px,1.800vw,26px);line-height:1.300;letter-spacing:-.025em;color:var(--ink);text-align:left}
 
 /* Use cases: what to see, the stage with the real addon on it, and what is going on */
@@ -211,14 +213,19 @@ footer{background:var(--dark);color:var(--white);padding:clamp(48px,5vw,76px) 0 
   body{font-size:16px}
   .nav-in{height:62px;gap:12px}.logo{font-size:18px;gap:8px}.logo svg{width:30px;flex:none}
   .stop{height:32px;padding:0 10px 0 6px;gap:6px;border-radius:10px;font-size:14px}.tile{width:21px;height:21px;border-radius:7px}.tile .ic{width:13px;height:13px}
-  .pairs{gap:40px;max-width:21em}.pairs li{grid-template-columns:minmax(0,1fr);gap:8px}.pairs p,.pairs p+p{text-align:center}
+  /* Everything reads from the left here: lines of a few words each are hard to follow when every one starts somewhere else */
+  main>section :is(h2,.sub),.use :is(h2,.sub),.head,.demo-note,.works,.last{text-align:left}.sub,.lead,.demo-note{text-wrap:pretty}.lead{margin-inline:0}
+  .head .acts-row,.last .acts-row{justify-content:flex-start}
+  .pairs{gap:32px;margin-top:40px}.pairs li{grid-template-columns:minmax(0,1fr);gap:10px}
+  .pairs p,.pairs p+p{display:grid;grid-template-columns:58px minmax(0,1fr);align-items:baseline;gap:12px;text-align:left;text-wrap:pretty}.pairs p+p{font-size:19px}
+  .pairs .tag,.pairs li+li .tag{position:static;clip-path:none;width:auto;height:auto;margin:0;font-size:15px}
   /* Three pills side by side, with their words on two lines, so none of them is out of sight */
   .pills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-inline:-6px}.pills button{min-height:56px;padding:0 6px;font-size:14.500px;text-wrap:balance}
   .panel,.stage{border-radius:22px}.stage{padding:40px 14px}
   .live{height:clamp(min(400px,82svh),100svh - 284px,560px);border-radius:14px}
   .tell{min-height:56px;gap:12px;margin-bottom:8px;padding:6px 6px 6px 16px;border-radius:14px}.said{font-size:15.500px}.again{min-width:0;padding-inline:14px}
-  .works ul{gap:12px 24px}.works li{font-size:15px}
-  .feats{grid-template-columns:minmax(0,1fr);gap:4px;margin-inline:-6px}.feats a{padding:14px 12px}
+  .works ul{display:grid;justify-content:start;gap:14px;margin-inline:0}.works li{font-size:16px}
+  .feats{grid-template-columns:minmax(0,1fr);gap:4px;margin-inline:-10px}.feats a{padding:14px 10px}
   .plans :is(th,td):nth-child(n+2){width:96px;padding-inline:10px}.plans tr>:nth-child(2){border-right-width:6px}
   .plans thead :is(th,td){padding-top:18px}.plans thead b{font-size:17px}.amt{font-size:26px}.for{margin-top:4px;font-size:14px}.plans .more{display:none}
   .plans thead th:nth-child(2){border-radius:14px 20px 0 0/14px 14px 0 0}.plans thead th:nth-child(3){border-radius:14px 14px 0 0}.plans tfoot td:nth-child(2){border-radius:0 0 20px 14px/0 0 14px 14px}.plans tfoot td:nth-child(3){border-radius:0 0 14px 14px}
