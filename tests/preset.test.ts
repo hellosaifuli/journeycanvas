@@ -150,6 +150,18 @@ describe('messages', () => {
   });
 });
 
+describe('comments from a client link', () => {
+  it('are fitted to the file, so an agent’s work on them stays', async () => {
+    const c = { id: 'aaaaaaaaaaaaaaa1', screen: 'a', x: 0, y: 0, text: 'Bigger', by: 'Ana', client: true, at: '2027-01-01T10:00:00.000Z', link: true }, taken = { by: 'Cursor', at: '2027-01-01T10:05:00.000Z' };
+    createJourney(dir, 'Order', 'phone', { screens: { a: screen('a') }, comments: { [c.id]: c } });
+    const page = await start(), more = { text: 'And red', by: 'Ana', client: true, at: '2027-01-01T10:06:00.000Z' }, answer = { text: 'Which?', by: 'Cursor', agent: true, at: '2027-01-01T10:05:30.000Z' };
+    patchJourney(dir, 'order', { comments: { [c.id]: { ...c, taken, replies: [answer] } } });
+    const said = await page.ask(EVENT.PATCH, { slug: 'order', was: { comments: { [c.id]: c } }, patch: { comments: { [c.id]: { ...c, replies: [more] } } } });
+    expect(said.journey!.comments).toEqual([{ ...c, taken, replies: [answer, more] }]);
+    expect(loadJourney(dir, 'order').comments).toEqual(said.journey!.comments);
+  });
+});
+
 describe('approving', () => {
   const approve = async (by?: unknown) => {
     createJourney(dir, 'Order', 'phone', { screens: { a: screen('a'), b: screen('b', 'home--default') }, links: { l: { id: 'l', from: 'a', to: 'b' } } });

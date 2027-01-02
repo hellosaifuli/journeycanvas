@@ -5,18 +5,29 @@
 // Supabase's Deno has no global Buffer, unlike Node.
 import { Buffer } from 'node:buffer';
 import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
+import { createBilling } from './billing.ts';
+import type { BillingDb, Shop } from './billing.ts';
 
 /* ---------- What it stands on ---------- */
 
-export interface Person { user: string; name: string; team: string; teamName: string; paid: boolean; until: string | null }
-export interface ShareRow { id: string; project: string; name: string; slug: string; screens: number; bytes: number; views: number; createdAt: string; updatedAt: string }
-export interface Opened { name: string; file: string; passwordHash: string; passKey: string }
-export interface NewShare { id: string; team: string; user: string; project: string; name: string; slug: string; passwordHash: string; passKey: string; screens: number; bytes: number; file: string }
+export interface Person { user: string; name: string; team: string; teamName: string; role: 'owner' | 'member'; paid: boolean; until: string | null }
+export interface ShareRow { id: string; project: string; name: string; slug: string; screens: number; bytes: number; views: number; createdAt: string; updatedAt: string; password: boolean; online: boolean; until: string | null; version: number; comments: number; approvals: { name: string; team: boolean; version: number; at: string }[] }
+export interface Opened { name: string; file: string; passwordHash: string | null; passKey: string; version: number; paid: boolean }
+export interface NewShare { id: string; team: string; user: string; project: string; name: string; slug: string; passwordHash: string | null; passKey: string; screens: number; bytes: number; file: string }
+/** Somebody with a name on one link: a client, or a teammate. */
+export interface Guest { id: string; name: string; team: boolean }
+export interface Said { text: string; by: string; team: boolean; agent: boolean; mine: boolean; at: string }
+export interface Remark { id: string; version: number; screen: string; x: number; y: number; scroll?: number; text: string; by: string; team: boolean; mine: boolean; at: string; done?: { by: string; at: string; agent: boolean }; replies: Said[] }
+export interface Feedback { version: number; updatedAt: string; comments: Remark[]; removed: string[]; approvals: { name: string; team: boolean; version: number; at: string; mine: boolean }[] }
+export interface Version { n: number; name: string; screens: number; by?: string; at: string; kept: boolean; approvals: { name: string; team: boolean; at: string; takenBackAt?: string }[] }
+export interface NewRemark { id: string; version: number; screen: string; x: number; y: number; scroll: number | null; text: string }
+/** What a Storybook knows about a comment that came from a link. */
+export interface Known { id: string; done?: { by: string; at: string; agent: boolean }; replies: { text: string; by: string; at: string; agent: boolean }[] }
 /** At most `max` tries by one, and `allMax` by everybody together, in so many minutes. */
 export interface Cap { max: number; minutes: number; allMax?: number; allMinutes?: number }
 
 /** Each method is one SQL function in supabase/migrations, so each is one step that can't be split. */
-export interface Db {
+export interface Db extends BillingDb {
   ensureAccount(user: string, name: string): Promise<Person>;
   useToken(hash: string): Promise<Person | null>;
   dropToken(hash: string): Promise<void>;
@@ -28,15 +39,38 @@ export interface Db {
   countTry(what: string, who: string, cap: Cap): Promise<number | null>;
   forgiveTry(id: number): Promise<void>;
   listShares(team: string): Promise<ShareRow[]>;
-  createShare(share: NewShare): Promise<'ok' | 'not_paid' | 'too_many' | 'too_many_projects' | 'unfinished'>;
+  createShare(share: NewShare): Promise<'ok' | 'password' | 'not_paid' | 'one_free' | 'too_many' | 'too_many_projects' | 'unfinished'>;
   startUpdate(id: string, team: string, next: { name: string; screens: number; bytes: number; file: string }): Promise<'ok' | 'gone' | 'not_paid'>;
   findUpload(id: string, team: string): Promise<{ online: boolean; file: string | null; bytes: number | null } | null>;
-  finishUpload(id: string, team: string, file: string): Promise<boolean>;
+  /** The number of the new version, null when a newer upload took over, -1 when a free team has another link by now. */
+  finishUpload(id: string, team: string, file: string, by: string): Promise<number | null>;
   dropUpload(id: string, team: string, file: string): Promise<void>;
-  setPassword(id: string, team: string, passwordHash: string, passKey: string): Promise<boolean>;
+  setPassword(id: string, team: string, passwordHash: string, passKey: string): Promise<'ok' | 'gone' | 'not_paid'>;
   deleteShare(id: string, team: string): Promise<string[] | null>;
   openShare(id: string): Promise<Opened | null>;
   addView(id: string): Promise<void>;
+  listTeams(user: string): Promise<{ id: string; name: string; role: 'owner' | 'member'; paid: boolean }[]>;
+  pickTeam(user: string, team: string): Promise<boolean>;
+  team(team: string): Promise<{ members: { id: string; name: string; role: 'owner' | 'member' }[]; invites: { id: string; createdAt: string; until: string }[] }>;
+  nameTeam(team: string, user: string, name: string): Promise<boolean>;
+  makeInvite(team: string, user: string, hash: string): Promise<'ok' | 'not_owner' | 'not_paid' | 'too_many'>;
+  dropInvite(team: string, user: string, id: string): Promise<boolean>;
+  findInvite(hash: string): Promise<{ team: string; name: string; by: string } | null>;
+  joinTeam(hash: string, user: string, name: string): Promise<Person | null>;
+  dropMember(team: string, by: string, user: string): Promise<boolean>;
+  addGuest(share: string, hash: string, name: string): Promise<boolean | null>;
+  addTeammate(share: string, hash: string, team: string, user: string): Promise<boolean>;
+  findGuest(share: string, hash: string): Promise<Guest | null>;
+  feedback(share: string, guest: string | null): Promise<Feedback | null>;
+  addComment(share: string, guest: string, c: NewRemark): Promise<'ok' | 'gone' | 'full'>;
+  addReply(share: string, comment: string, guest: string, text: string): Promise<'ok' | 'gone' | 'full'>;
+  removeComment(share: string, comment: string, guest: string): Promise<boolean>;
+  turnComment(share: string, comment: string, by: string, done: boolean): Promise<boolean>;
+  syncComments(share: string, team: string, known: Known[]): Promise<Feedback | null>;
+  approveShare(share: string, guest: string, version: number): Promise<'ok' | 'changed'>;
+  takeBack(share: string, guest: string): Promise<boolean>;
+  listVersions(share: string): Promise<Version[]>;
+  findVersion(share: string, n: number): Promise<string | null>;
   cleanUp(): Promise<void>;
   takeTrash(limit: number): Promise<{ file: string; last: boolean }[]>;
   dropTrash(files: string[]): Promise<void>;
@@ -52,6 +86,8 @@ export interface Files {
 export interface Auth { user(token: string): Promise<{ id: string; name: string } | null> }
 export interface Parts {
   db: Db; files: Files; auth: Auth; site: string;
+  /** Without it, nobody can buy the Team plan. */
+  shop?: Shop;
   /** Work that may go on after the answer. */
   later(work: Promise<unknown>): void;
   /** Never gets a secret, an address of a link or a password. */
@@ -63,13 +99,19 @@ export interface Parts {
 
 // The same as in src/share/bundle.ts. A function is uploaded by itself, so it can't import from there. A test compares them.
 export const MAX_PACKED = 20 * 1024 * 1024, MAX_SCREENS = 100, MIN_PASSWORD = 8;
-const MAX_PASSWORD = 200, MAX_NAME = 120, MAX_BODY = 8 * 1024;
+const MAX_PASSWORD = 200, MAX_NAME = 120, MAX_BODY = 8 * 1024, MAX_TEXT = 4000;
+// 1000 comments, most of them without answers.
+const MAX_WRITE = 32 * 1024, MAX_SYNC = 1024 * 1024;
 const PASS_HOURS = 12, FILE_SECONDS = 60, CONNECT_SECONDS = 600, POLL_SECONDS = 3;
 const VIEW_CAP: Cap = { max: 10, minutes: 15, allMax: 100, allMinutes: 60 };
 const CODE_CAP: Cap = { max: 10, minutes: 15 };
 const START_CAP: Cap = { max: 30, minutes: 15 };
 const UPLOAD_CAP: Cap = { max: 60, minutes: 60 };
 const PASSWORD_CAP: Cap = { max: 30, minutes: 60 };
+const ENTER_CAP: Cap = { max: 120, minutes: 60 };
+const INVITE_CAP: Cap = { max: 60, minutes: 60 };
+const NAME_CAP: Cap = { max: 20, minutes: 60, allMax: 100, allMinutes: 60 };
+const WRITE_CAP: Cap = { max: 60, minutes: 10, allMax: 600, allMinutes: 60 };
 
 /* ---------- Secrets ---------- */
 
@@ -124,7 +166,11 @@ export function checkPass(pass: unknown, id: string, key: string, now: number): 
 
 /* ---------- Answers ---------- */
 
-class Refusal extends Error { constructor(readonly status: number, readonly code: string, message: string) { super(message); } }
+class Refusal extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(status: number, code: string, message: string) { super(message); this.status = status; this.code = code; }
+}
 class Busy extends Refusal { constructor() { super(503, 'busy', 'The server is busy. Try again in a moment.'); } }
 const HEADERS = {
   'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
@@ -134,7 +180,11 @@ const answer = (status: number, body: unknown) => new Response(JSON.stringify(bo
 
 const gone = () => new Refusal(404, 'gone', "This link doesn't exist, or it is no longer online.");
 const codeGone = () => new Refusal(404, 'code_gone', 'This code has expired or was already used. Start again from Storybook.');
-const notPaid = (until?: string | null) => new Refusal(402, 'not_paid', until ? 'Your year of links with a password is over. Pay again to go on.' : "Links with a password are a paid extra, and this team doesn't have it yet.");
+const notPaid = (until?: string | null) => new Refusal(402, 'not_paid', until ? 'Your year of the Team plan is over. Pay again to go on.' : "This is part of the Team plan, and this team doesn't have it yet.");
+const freeOver = () => new Refusal(402, 'not_paid', "This link's 30 days are over. Remove it, then make a new one.");
+const notOwner = () => new Refusal(403, 'not_owner', 'Only the owner of the team can do this.');
+const inviteGone = () => new Refusal(404, 'invite_gone', 'This invitation has expired or was already used. Ask for a new one.');
+const oneFree = () => new Refusal(409, 'one_free', 'The free plan has one client link at a time. Remove the other one first.');
 const signedOut = () => new Refusal(401, 'signed_out', 'You are signed out. Sign in again.');
 const bad = (message: string) => new Refusal(400, 'bad_request', message);
 const wrong = (message: string) => new Refusal(401, 'wrong_password', message);
@@ -143,9 +193,9 @@ const tooMany = (message: string) => new Refusal(429, 'too_many', message);
 /* ---------- What people send ---------- */
 
 type Body = Record<string, unknown>;
-async function readBody(request: Request): Promise<Body> {
+async function readBody(request: Request, most = MAX_BODY): Promise<Body> {
   const big = () => new Refusal(413, 'too_big', 'That is too much to send at once.');
-  if (Number(request.headers.get('content-length')) > MAX_BODY) throw big();
+  if (Number(request.headers.get('content-length')) > most) throw big();
   const parts: Uint8Array[] = [];
   let size = 0;
   // The length above can be left out or be a lie, so count while reading.
@@ -154,7 +204,7 @@ async function readBody(request: Request): Promise<Body> {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > MAX_BODY) { void reader.cancel().catch(() => undefined); throw big(); }
+    if (size > most) { void reader.cancel().catch(() => undefined); throw big(); }
     parts.push(value);
   }
   if (!size) return {};
@@ -177,6 +227,35 @@ function readPassword(body: Body): string {
   if (password.length > MAX_PASSWORD) throw bad(`The password can have at most ${MAX_PASSWORD} characters.`);
   return password;
 }
+/** More than one line, with the same letters left out as in a name. */
+export const cleanText = (value: unknown) => (typeof value === 'string' ? Array.from(value.replace(/\r\n?/g, '\n').replace(/(?!\n)[\p{Cc}\p{Cs}]/gu, ' ').trim()).slice(0, MAX_TEXT).join('').trim() : '');
+function readText(body: Body): string {
+  const text = cleanText(body.text);
+  if (!text) throw bad('Write something first.');
+  return text;
+}
+function readInvite(body: Body): string {
+  if (typeof body.invite !== 'string' || !/^[\w-]{43}$/.test(body.invite)) throw inviteGone();
+  return body.invite;
+}
+const COMMENT = /^[0-9a-z]{16}$/, UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+function readId(value: unknown, shape: RegExp): string {
+  if (typeof value !== 'string' || !shape.test(value)) throw new Refusal(404, 'not_found', "That isn't there any more.");
+  return value;
+}
+const part = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1;
+/** A journey file is made by hand, or by an agent, so what doesn't fit is left out. */
+function readKnown(body: Body): Known[] {
+  const said = (v: any) => {
+    const at = typeof v?.at === 'string' ? Date.parse(v.at) : NaN, by = cleanName(v?.by);
+    return by && at > 0 && at < Date.now() + 86_400_000 ? { by, at: new Date(at).toISOString(), agent: v.agent === true } : undefined;
+  };
+  if (!Array.isArray(body.comments)) throw bad('The comments are missing.');
+  return body.comments.slice(0, 1000).flatMap((c: any) => (typeof c?.id !== 'string' || !COMMENT.test(c.id) ? [] : [{
+    id: c.id as string, done: said(c.done),
+    replies: (Array.isArray(c.replies) ? c.replies as any[] : []).slice(0, 100).flatMap((r) => { const s = said(r), text = cleanText(r?.text); return s && text ? [{ ...s, text }] : []; }),
+  }]));
+}
 const whole = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0;
 function readSizes(body: Body): { screens: number; bytes: number } {
   const { screens, bytes } = body;
@@ -189,9 +268,10 @@ function readSizes(body: Body): { screens: number; bytes: number } {
 /* ---------- The server ---------- */
 
 const ID = /^[\w-]{24}$/;
+const SECRET = /^[\w-]{43}$/;
 const TOKEN = /^jc_[\w-]{43}$/;
 
-export function createServer({ db, files, auth, site, later, log, now = Date.now }: Parts) {
+export function createServer({ db, files, auth, site, shop, later, log, now = Date.now }: Parts) {
   const iso = (t: string) => new Date(t).toISOString();
   const untilOf = (p: Person) => (p.until ? iso(p.until) : null);
   const linkOf = (id: string) => `${site}/s/${id}`;
@@ -211,6 +291,7 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
     if (!user) throw signedOut();
     return db.ensureAccount(user.id, cleanName(user.name) || 'You');
   }
+  const billing = createBilling({ db, shop, site, byUser, countTry: db.countTry, refuse: (...said) => new Refusal(...said), log, now });
   const byEither = (request: Request) => (bearer(request).startsWith('jc_') ? byToken(request) : byUser(request));
 
   /**
@@ -218,6 +299,48 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
    * The first entry is used, because through the website the last one is the website's own server, the same for everybody.
    */
   const addressOf = (request: Request, forWhat: string) => sha256(`${forWhat} ${(request.headers.get('x-forwarded-for') ?? '').split(',')[0]!.trim().slice(0, 64)}`);
+
+  const stamps = (f: Feedback) => ({
+    ...f, updatedAt: iso(f.updatedAt), approvals: f.approvals.map((a) => ({ ...a, at: iso(a.at) })),
+    comments: f.comments.map((c) => ({ ...c, at: iso(c.at), ...(c.done && { done: { ...c.done, at: iso(c.done.at) } }), replies: c.replies.map((r) => ({ ...r, at: iso(r.at) })) })),
+  });
+
+  /** Who is looking at a link. A teammate's key is enough, everybody else needs the password or its pass when the link has one. */
+  async function enter(id: string, body: Body): Promise<{ share: Opened; guest: Guest | null }> {
+    const share = await db.openShare(id);
+    if (!share) throw gone();
+    const guest = typeof body.guest === 'string' && SECRET.test(body.guest) ? await db.findGuest(id, sha256(body.guest)) : null;
+    if (!guest?.team && share.passwordHash && !checkPass(body.pass, id, share.passKey, now())) throw wrong('Type the password to open this link.');
+    return { share, guest };
+  }
+  async function asGuest(id: string, body: Body) {
+    const { share, guest } = await enter(id, body);
+    if (!guest) throw new Refusal(403, 'no_name', 'Say who you are first.');
+    return { share, guest };
+  }
+  /** As asGuest, and counted, because anybody with the link can write. */
+  async function asWriter(id: string, body: Body) {
+    const who = await asGuest(id, body);
+    // The team is counted by itself, so that a flood from outside can't keep it from answering.
+    if ((await db.countTry(`${who.guest.team ? 'team' : 'write'} ${id}`, who.guest.id, WRITE_CAP)) === null) throw tooMany('That is a lot at once. Wait a few minutes, then go on.');
+    return who;
+  }
+  async function asHistorian(id: string, body: Body) {
+    const who = await enter(id, body);
+    if (!who.guest?.team) throw new Refusal(403, 'team_only', 'Only the team can see earlier versions.');
+    if (!who.share.paid) throw notPaid();
+    return who;
+  }
+  const feedbackOf = async (id: string, guest: Guest | null) => {
+    const feedback = await db.feedback(id, guest?.id ?? null);
+    // Somebody removed the link a moment ago.
+    if (!feedback) throw gone();
+    return stamps(feedback);
+  };
+  const put = (state: 'ok' | 'gone' | 'full') => {
+    if (state === 'gone') throw new Refusal(404, 'not_found', 'This comment was removed.');
+    if (state === 'full') throw new Refusal(409, 'full', 'There is no room for more comments here.');
+  };
 
   /** Removes rows and files that nobody needs. A file that couldn't be removed stays on the list. */
   async function sweep(): Promise<void> {
@@ -247,6 +370,8 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
   }
 
   const calls: Record<string, (request: Request, id: string) => Promise<unknown>> = {
+    ...billing.calls,
+
     async 'POST /connect/start'(request) {
       if ((await db.countTry('start', addressOf(request, 'start'), START_CAP)) === null) throw tooMany('Too many sign-ins were started here. Wait 15 minutes, then try again.');
       const device = random(32);
@@ -280,7 +405,7 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
 
     async 'GET /me'(request) {
       const me = await byEither(request);
-      return { user: { name: me.name }, team: { id: me.team, name: me.teamName, paid: me.paid, until: untilOf(me) } };
+      return { user: { name: me.name }, team: { id: me.team, name: me.teamName, role: me.role, paid: me.paid, until: untilOf(me), buy: billing.open(me.team) } };
     },
 
     async 'POST /signout'(request) {
@@ -295,22 +420,83 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
       return { ok: true };
     },
 
+    async 'GET /teams'(request) {
+      const me = await byUser(request);
+      return { teams: (await db.listTeams(me.user)).map((t) => ({ ...t, here: t.id === me.team })) };
+    },
+
+    async 'POST /teams/pick'(request) {
+      const me = await byUser(request);
+      if (!(await db.pickTeam(me.user, readId((await readBody(request)).team, UUID)))) throw new Refusal(404, 'not_found', "You aren't in that team any more.");
+      return { ok: true };
+    },
+
+    async 'GET /team'(request) {
+      const me = await byUser(request), { members, invites } = await db.team(me.team);
+      return { members: members.map((m) => ({ ...m, you: m.id === me.user })), invites: me.role === 'owner' ? invites.map((i) => ({ ...i, createdAt: iso(i.createdAt), until: iso(i.until) })) : [] };
+    },
+
+    async 'POST /team/name'(request) {
+      const me = await byUser(request), name = cleanName((await readBody(request)).name);
+      if (!name) throw bad('Give the team a name.');
+      if (!(await db.nameTeam(me.team, me.user, name))) throw notOwner();
+      return { ok: true };
+    },
+
+    async 'POST /team/invite'(request) {
+      const me = await byUser(request);
+      if ((await db.countTry('invite', me.user, INVITE_CAP)) === null) throw tooMany('That is a lot of invitations. Wait an hour, then try again.');
+      const secret = random(32), made = await db.makeInvite(me.team, me.user, sha256(secret));
+      if (made === 'not_owner') throw notOwner();
+      if (made === 'not_paid') throw notPaid(me.until);
+      if (made === 'too_many') throw new Refusal(409, 'too_many_people', 'A team can have 50 people, invitations included.');
+      // After the #, so that it never reaches a server's log.
+      return { url: `${site}/account#join=${secret}` };
+    },
+
+    async 'POST /team/uninvite'(request) {
+      const me = await byUser(request);
+      if (!(await db.dropInvite(me.team, me.user, readId((await readBody(request)).id, UUID)))) throw new Refusal(404, 'not_found', "That invitation isn't there any more.");
+      return { ok: true };
+    },
+
+    // Somebody leaves with their own id.
+    async 'POST /team/remove'(request) {
+      const me = await byUser(request);
+      if (!(await db.dropMember(me.team, me.user, readId((await readBody(request)).id, UUID)))) throw new Refusal(403, 'not_owner', "You can't remove this person.");
+      return { ok: true };
+    },
+
+    async 'POST /invite/info'(request) {
+      const me = await byUser(request), found = await db.findInvite(sha256(readInvite(await readBody(request))));
+      if (!found) throw inviteGone();
+      return { team: found.name, by: found.by, member: (await db.listTeams(me.user)).some((t) => t.id === found.team) };
+    },
+
+    async 'POST /invite/join'(request) {
+      const me = await byUser(request), joined = await db.joinTeam(sha256(readInvite(await readBody(request))), me.user, me.name);
+      if (!joined) throw inviteGone();
+      return { team: { id: joined.team, name: joined.teamName, role: joined.role } };
+    },
+
     async 'GET /shares'(request) {
       const me = await byEither(request);
-      return { shares: (await db.listShares(me.team)).map((s) => ({ ...s, url: linkOf(s.id), createdAt: iso(s.createdAt), updatedAt: iso(s.updatedAt) })) };
+      return { shares: (await db.listShares(me.team)).map((s) => ({ ...s, url: linkOf(s.id), createdAt: iso(s.createdAt), updatedAt: iso(s.updatedAt), until: s.until && iso(s.until), approvals: s.approvals.map((a) => ({ ...a, at: iso(a.at) })) })) };
     },
 
     async 'POST /shares'(request) {
       const me = await byToken(request);
-      if (!me.paid) throw notPaid(me.until);
-      const body = await readBody(request);
-      const name = readName(body), password = readPassword(body), sizes = readSizes(body), { slug, project } = body;
+      const body = await readBody(request), open = body.password === undefined || body.password === null;
+      if (!me.paid && !open) throw notPaid(me.until);
+      const name = readName(body), password = open && !me.paid ? null : readPassword(body), sizes = readSizes(body), { slug, project } = body;
       if (typeof slug !== 'string' || slug.length > 80 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) throw bad("That isn't a journey id.");
       if (typeof project !== 'string' || !/^[\w-]{16,40}$/.test(project)) throw bad("That isn't a project id.");
       await countUpload(me);
       const id = random(18), file = newFile(id);
-      const made = await db.createShare({ id, team: me.team, user: me.user, project, name, slug, passwordHash: await hashPassword(password), passKey: random(32), ...sizes, file });
+      const made = await db.createShare({ id, team: me.team, user: me.user, project, name, slug, passwordHash: password === null ? null : await hashPassword(password), passKey: random(32), ...sizes, file });
       if (made === 'not_paid') throw notPaid();
+      if (made === 'password') throw bad(`The password needs at least ${MIN_PASSWORD} characters.`);
+      if (made === 'one_free') throw oneFree();
       if (made === 'too_many') throw new Refusal(409, 'too_many_links', 'Your team has 100 links, which is the most. Delete one first.');
       if (made === 'too_many_projects') throw new Refusal(409, 'too_many_projects', 'Your team has links from 10 projects, which is the most. Delete the links of one first.');
       if (made === 'unfinished') throw new Refusal(409, 'too_many_uploads', "Ten uploads of your team didn't finish. Wait a few hours, then try again.");
@@ -320,12 +506,11 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
 
     async 'POST /shares/:id/update'(request, id) {
       const me = await byToken(request);
-      if (!me.paid) throw notPaid(me.until);
       const body = await readBody(request), file = newFile(id);
       const next = { name: readName(body), ...readSizes(body), file };
       await countUpload(me);
       const started = await db.startUpdate(id, me.team, next);
-      if (started === 'not_paid') throw notPaid();
+      if (started === 'not_paid') throw me.until ? notPaid(me.until) : freeOver();
       if (started === 'gone') throw gone();
       sweepLater();
       return { upload: { url: await files.uploadUrl(file) } };
@@ -348,20 +533,51 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
         if (size > MAX_PACKED) throw new Refusal(413, 'too_big', 'The copy is over 20 MB. Share fewer screens, or use smaller pictures.');
         throw new Refusal(409, 'wrong_size', "The file didn't arrive in one piece. Try again.");
       }
-      if (!(await db.finishUpload(id, me.team, upload.file))) throw new Refusal(409, 'replaced', 'A newer upload took over. Try again.');
+      const version = await db.finishUpload(id, me.team, upload.file, me.name);
+      if (version === -1) throw oneFree();
+      if (version === null) throw new Refusal(409, 'replaced', 'A newer upload took over. Try again.');
       sweepLater();
       return { id, url: linkOf(id) };
     },
 
     async 'POST /shares/:id/password'(request, id) {
       const me = await byEither(request);
+      if (!me.paid) throw notPaid(me.until);
       const password = readPassword(await readBody(request));
       // Looked up first, so that a wrong id doesn't cost a slow hash.
       if (!(await db.findUpload(id, me.team))) throw gone();
       // Each one costs a slow hash, and those share one line with everybody who opens a link.
       if ((await db.countTry('password', me.team, PASSWORD_CAP)) === null) throw tooMany('That is a lot of new passwords. Wait an hour, then try again.');
-      if (!(await db.setPassword(id, me.team, await hashPassword(password), random(32)))) throw gone();
+      const set = await db.setPassword(id, me.team, await hashPassword(password), random(32));
+      if (set === 'not_paid') throw notPaid(me.until);
+      if (set === 'gone') throw gone();
       return { ok: true };
+    },
+
+    /** A key to one link, so that somebody of the team gets in without the password and with their own name. */
+    async 'POST /shares/:id/enter'(request, id) {
+      const me = await byUser(request), guest = random(32);
+      if ((await db.countTry('enter', me.user, ENTER_CAP)) === null) throw tooMany('You opened a lot of links. Wait an hour, then try again.');
+      if (!(await db.addTeammate(id, sha256(guest), me.team, me.user))) throw gone();
+      return { guest };
+    },
+
+    // The comments of clients in the team's own Storybook, and so in reach of its agents.
+    async 'POST /shares/:id/sync'(request, id) {
+      const me = await byToken(request);
+      if (!me.paid) throw notPaid(me.until);
+      const feedback = await db.syncComments(id, me.team, readKnown(await readBody(request, MAX_SYNC)));
+      if (!feedback) throw gone();
+      return stamps(feedback);
+    },
+
+    async 'POST /shares/:id/turn'(request, id) {
+      const me = await byToken(request);
+      if (!me.paid) throw notPaid(me.until);
+      const body = await readBody(request);
+      if (!(await db.findUpload(id, me.team))) throw gone();
+      if (!(await db.turnComment(id, readId(body.comment, COMMENT), me.name, body.done === true))) put('gone');
+      return feedbackOf(id, null);
     },
 
     async 'DELETE /shares/:id'(request, id) {
@@ -375,10 +591,12 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
     },
 
     async 'POST /view/:id'(request, id) {
-      const { password, pass } = await readBody(request);
+      const body = await readBody(request), { password, pass } = body;
       const share = await db.openShare(id);
       if (!share) throw gone();
-      if (!checkPass(pass, id, share.passKey, now())) {
+      const guest = typeof body.guest === 'string' && SECRET.test(body.guest) ? await db.findGuest(id, sha256(body.guest)) : null;
+      const known = checkPass(pass, id, share.passKey, now());
+      if (share.passwordHash && !guest?.team && !known) {
         if (typeof password !== 'string' || !password) throw wrong('Type the password to open this link.');
         const attempt = await db.countTry(`view ${id}`, addressOf(request, id), VIEW_CAP);
         if (attempt === null) throw tooMany('Too many wrong passwords. Wait a while, then try again.');
@@ -391,10 +609,84 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
         if (!right) throw wrong("That isn't the password.");
         await db.forgiveTry(attempt);
       }
-      const file = await files.downloadUrl(share.file, FILE_SECONDS);
-      later(db.addView(id).catch((e: unknown) => log(`view: ${say(e)}`)));
-      // The pass that came in is kept, so 12 hours after the password it ends.
-      return { name: share.name, file, pass: checkPass(pass, id, share.passKey, now()) ? pass : makePass(id, share.passKey, now()) };
+      const [file, feedback] = await Promise.all([files.downloadUrl(share.file, FILE_SECONDS), feedbackOf(id, guest)]);
+      // The team's own visits would only blur the number.
+      if (!guest?.team) later(db.addView(id).catch((e: unknown) => log(`view: ${say(e)}`)));
+      return {
+        name: share.name, file, version: share.version, feedback, me: guest && { name: guest.name, team: guest.team }, history: !!guest?.team && share.paid,
+        // The pass that came in is kept, so 12 hours after the password it ends. A teammate's key is no reason for one.
+        pass: known ? pass : guest?.team ? undefined : makePass(id, share.passKey, now()),
+      };
+    },
+
+    async 'POST /view/:id/name'(request, id) {
+      const body = await readBody(request), name = cleanName(body.name);
+      await enter(id, body);
+      if (!name) throw bad('Type your name.');
+      if ((await db.countTry(`name ${id}`, addressOf(request, id), NAME_CAP)) === null) throw tooMany('Too many names were given here. Wait a while, then try again.');
+      const guest = random(32);
+      const added = await db.addGuest(id, sha256(guest), name);
+      if (added === null) throw gone();
+      if (!added) throw new Refusal(409, 'full', 'Too many people gave their name on this link.');
+      return { guest, me: { name, team: false } };
+    },
+
+    async 'POST /view/:id/feedback'(request, id) { return feedbackOf(id, (await enter(id, await readBody(request))).guest); },
+
+    async 'POST /view/:id/comment'(request, id) {
+      const body = await readBody(request, MAX_WRITE), { screen, x, y, scroll, version } = body, text = readText(body);
+      if (typeof screen !== 'string' || !/^[\w-]{1,80}$/.test(screen) || !part(x) || !part(y) || !whole(version) || version > 1e6) throw bad("The place of this comment isn't right.");
+      const { guest } = await asWriter(id, body);
+      const comment = Array.from({ length: 16 }, () => randomInt(36).toString(36)).join('');
+      put(await db.addComment(id, guest.id, { id: comment, version, screen, x, y, scroll: whole(scroll) && scroll <= 1e6 ? scroll : null, text }));
+      return { ...await feedbackOf(id, guest), comment };
+    },
+
+    async 'POST /view/:id/reply'(request, id) {
+      const body = await readBody(request, MAX_WRITE), text = readText(body), comment = readId(body.comment, COMMENT), { guest } = await asWriter(id, body);
+      put(await db.addReply(id, comment, guest.id, text));
+      return feedbackOf(id, guest);
+    },
+
+    /** Resolves a comment, or opens it again. For the team, and for whoever wrote it. */
+    async 'POST /view/:id/turn'(request, id) {
+      const body = await readBody(request), comment = readId(body.comment, COMMENT), { guest } = await asWriter(id, body);
+      if (!guest.team && !(await feedbackOf(id, guest)).comments.some((c) => c.id === comment && c.mine)) throw new Refusal(403, 'not_yours', 'Only the team can resolve this.');
+      if (!(await db.turnComment(id, comment, guest.name, body.done === true))) put('gone');
+      return feedbackOf(id, guest);
+    },
+
+    async 'POST /view/:id/remove'(request, id) {
+      const body = await readBody(request), comment = readId(body.comment, COMMENT), { guest } = await asWriter(id, body);
+      if (!(await db.removeComment(id, comment, guest.id))) put('gone');
+      return feedbackOf(id, guest);
+    },
+
+    async 'POST /view/:id/approve'(request, id) {
+      const body = await readBody(request), { version } = body;
+      if (!whole(version) || version > 1e6) throw bad('Which version?');
+      const { guest } = await asWriter(id, body);
+      if ((await db.approveShare(id, guest.id, version)) === 'changed') throw new Refusal(409, 'changed', 'A newer version is online. Open it, then approve that one.');
+      return feedbackOf(id, guest);
+    },
+
+    async 'POST /view/:id/unapprove'(request, id) {
+      const { guest } = await asWriter(id, await readBody(request));
+      await db.takeBack(id, guest.id);
+      return feedbackOf(id, guest);
+    },
+
+    async 'POST /view/:id/versions'(request, id) {
+      await asHistorian(id, await readBody(request));
+      return { versions: (await db.listVersions(id)).map((v) => ({ ...v, at: iso(v.at), approvals: v.approvals.map((a) => ({ ...a, at: iso(a.at), ...(a.takenBackAt && { takenBackAt: iso(a.takenBackAt) }) })) })) };
+    },
+
+    async 'POST /view/:id/version'(request, id) {
+      const body = await readBody(request), { n } = body;
+      await asHistorian(id, body);
+      const file = whole(n) && n <= 1e6 ? await db.findVersion(id, n) : null;
+      if (!file) throw new Refusal(404, 'not_found', "This version isn't kept any more.");
+      return { file: await files.downloadUrl(file, FILE_SECONDS) };
     },
   };
 

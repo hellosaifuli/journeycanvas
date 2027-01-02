@@ -11,11 +11,14 @@ let home = PAGE_URL, state = { path: home, theme, internal_index: { entries: {} 
 const watching = new Set<() => void>();
 const change = (part: Partial<typeof state>) => { state = { ...state, ...part }; watching.forEach((f) => f()); };
 
+/** The account page leads to /s/<id>#versions, for the panel with the older versions. That isn't a place in the journey. */
+export const toVersions = location.hash === '#versions';
 /** What is after the # says which screen plays, so that Back in the browser and a reload work. */
 const follow = () => { let rest = ''; try { rest = decodeURI(location.hash.slice(1)); } catch { /* not ours */ } change({ path: home + rest }); };
 export function start(slug: string, stories: Stories) {
   home = PAGE_URL + slug;
   change({ internal_index: { entries: Object.fromEntries(Object.values(stories).map((s) => [s.id, { ...s, type: 'story' }])) } });
+  if (toVersions) history.replaceState(null, '', location.pathname);
   follow();
   addEventListener('popstate', follow);
 }

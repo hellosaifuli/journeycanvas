@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SetStateAction } from 'react';
 import { addons, useStorybookState } from 'storybook/manager-api';
 import { applyPatch, isEmptyPatch, joined, newId, replay, stepOf, unreadable } from '../journey';
-import type { Journey, Patch, Prints, Size, Step, Stories } from '../journey';
+import type { Approval, Comment, Journey, Patch, Prints, Size, Step, Stories } from '../journey';
 import { EVENT, STATIC_FILE } from '../protocol';
 import type { JourneyMessage, Snapshot } from '../protocol';
 import { overlay, save, sendAgain, unsaved, watch } from './unsaved';
@@ -11,6 +11,20 @@ import { LOCAL } from './where';
 
 /** A built Storybook has no dev server behind it, so journeys can be viewed and played but not changed. */
 const BUILT = (globalThis as any).CONFIG_TYPE === 'PRODUCTION';
+
+/** For somebody who may comment and approve, but change nothing about the journey: a client on a link. An addon never has this. It comes from share-src. */
+export interface Reviewing {
+  /** What they may do with this comment. `on` names the version it was about, when that isn't the open one. */
+  of: (c: Comment) => { reply?: boolean; resolve?: boolean; remove?: boolean; on?: string };
+  /** One change to a comment. Gives the id of a new one. When it fails, the person has been told why, and what they wrote stays. */
+  send: (patch: Patch) => Promise<string | undefined>;
+  /** Who approved the open version. */
+  approvals: (Pick<Approval, 'by' | 'at'> & { id: string; client?: boolean; mine: boolean })[];
+  approve: () => Promise<unknown>;
+  withdraw: () => Promise<unknown>;
+  /** Opens the newer version, when there is one. Then this one can't be approved any more. */
+  newer?: () => void;
+}
 
 type Answer = { slug: string; journey: Journey | null; online?: string; project?: string };
 type Asked = { done: (a: Answer) => void; failed: (message: string) => void; quiet?: boolean };
@@ -142,13 +156,13 @@ export function useJourneys(onError: (message: string) => void) {
 
   const nudged = useRef<{ at: number; step?: Step }>({ at: 0 });
   /** Changes a journey now, tells the server, and remembers how to undo it. */
-  const edit = useCallback((slug: string, patch: Patch, { undoable = true, join = false } = {}) => {
+  const edit = useCallback((slug: string, patch: Patch, { undoable = true, join = false, fit = false } = {}) => {
     const before = latest.current[slug];
     if (BUILT || !before) return;
     const step = stepOf(before, patch);
     if (isEmptyPatch(step.was)) return;
     latest.current = { ...latest.current, [slug]: applyPatch(before, patch) };
-    save(slug, step, patch);
+    save(slug, step, patch, fit);
     // Pressing an arrow key ten times is one step back, not ten.
     const back = past[slug]?.back ?? [], last = join && Date.now() - nudged.current.at < 1000 && nudged.current.step === back.at(-1) ? back.at(-1) : undefined;
     const one = last ? joined(last, step) : step;
@@ -173,7 +187,7 @@ export function useJourneys(onError: (message: string) => void) {
     ready: !!snap, problem,
     /** Why the last edits aren't saved yet, once that takes longer than it should. */
     unsaved: !stuck ? undefined : !waiting.open ? (waiting.back ? 'back' as const : 'stopped' as const) : slow ? 'slow' as const : undefined,
-    readOnly: BUILT, journeys, broken: snap?.broken ?? {}, prints: snap?.prints ?? {}, user: name || (LOCAL ? snap?.user ?? '' : ''), online: snap?.online, project: snap?.project,
+    readOnly: BUILT, reviewing: undefined as Reviewing | undefined, journeys, broken: snap?.broken ?? {}, prints: snap?.prints ?? {}, user: name || (LOCAL ? snap?.user ?? '' : ''), online: snap?.online, project: snap?.project,
     edit,
     /** For a colleague who opens this Storybook over the network: the git name on this computer isn't theirs. */
     sign: (text: string) => { const n = text.trim().slice(0, 120); setName(n); try { localStorage.setItem(NAME, n); } catch { /* private window */ } },

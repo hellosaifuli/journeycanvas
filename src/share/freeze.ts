@@ -16,7 +16,7 @@ export interface Wish {
   journey: Journey;
   prints: Prints;
   stories: Stories;
-  /** Send the comments too. */
+  /** Send the team's comments too. Those that came from a link are there already. */
   comments: boolean;
   /** Where Storybook is. The window's own address if left out. */
   base?: string;
@@ -126,7 +126,7 @@ export async function makeBundle({ slug, journey: j, prints, stories, comments, 
 
   const only = <T>(all: Record<string, T>) => Object.fromEntries(ids.filter((id) => Object.hasOwn(all, id)).map((id) => [id, all[id]]));
   return {
-    v: 1, slug, journey: { ...j, comments: comments ? j.comments : [] }, prints: only(prints),
+    v: 1, slug, journey: { ...j, comments: comments ? j.comments.filter((c) => !c.link) : [] }, prints: only(prints),
     stories: Object.fromEntries(ids.map((id) => [id, { id, title: stories[id].title, name: stories[id].name }])),
     screens: only(screens), assets,
   };

@@ -21,6 +21,7 @@ interface Props {
   stories: Stories;
   at?: string;
   readOnly: boolean;
+  mayComment: boolean;
   commenting: boolean;
   activeComment?: string;
   draftPin?: Pin;
@@ -37,7 +38,7 @@ const pageOf = (frame: HTMLIFrameElement | null) => { try { const doc = frame?.c
 /** Whether there is something to see: the story, or what Storybook says when it can't show it. */
 const isDrawn = (doc: Document) => !!doc.getElementById('storybook-root')?.childElementCount || !!doc.body?.matches('.sb-show-errordisplay, .sb-show-nopreview') || (doc.readyState === 'complete' && !doc.getElementById('storybook-root'));
 
-export function Play({ journey: j, stories, at, readOnly, commenting, activeComment, draftPin, onAt, onClose, onCommenting, onPin, onComment, onReview }: Props) {
+export function Play({ journey: j, stories, at, readOnly, mayComment, commenting, activeComment, draftPin, onAt, onClose, onCommenting, onPin, onComment, onReview }: Props) {
   const start = startOf(j);
   const screen = j.screens.find((s) => s.id === at) ?? start;
   const [trail, setTrail] = useState<string[]>(() => (screen ? [screen.id] : []));
@@ -84,7 +85,7 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
     if (key === 'Escape') { if (commenting) onCommenting(false); else onClose(); }
     else if (key === 'ArrowLeft' || key === 'Backspace') back();
     else if (key === 'ArrowRight') { if (exits.length === 1) go(exits[0].to); }
-    else if (key === 'c' && !readOnly) onCommenting(!commenting);
+    else if (key === 'c' && mayComment) onCommenting(!commenting);
     else if (/^[1-9]$/.test(key)) { const l = exits[Number(key) - 1]; if (l) go(l.to); }
     else return false;
     return true;
@@ -174,7 +175,7 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
           ))}
         </ol>
         <div>
-          {!readOnly && <Button icon={<CommentIcon size={13} />} on={commenting} title="Comment on this screen (C)" onClick={() => onCommenting(!commenting)}>Comment</Button>}
+          {mayComment && <Button icon={<CommentIcon size={13} />} on={commenting} title="Comment on this screen (C)" onClick={() => onCommenting(!commenting)}>Comment</Button>}
         </div>
       </div>
       <div className="jc-stage" ref={stage}>

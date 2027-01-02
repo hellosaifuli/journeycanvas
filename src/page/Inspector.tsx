@@ -63,7 +63,7 @@ const SIDES: [Side, string, string][] = [
 const Arrange = ({ label, d, onClick }: { label: string; d: string; onClick: () => void }) => <Button aria-label={label} title={label} icon={<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" aria-hidden="true"><path d={d} /></svg>} onClick={() => { onClick(); if (!keyboard.last) toCanvas(); }} />;
 
 interface Props {
-  journey: Journey; stories: Stories; readOnly: boolean; selection: Selection; naming: number;
+  journey: Journey; stories: Stories; readOnly: boolean; mayComment: boolean; selection: Selection; naming: number;
   onEdit: (p: Patch) => void; onSize: (s: Size) => void; onAdd: () => void;
   onShow: (screen: string) => void; /** The screen of the row that somebody points at. */ onPoint: (screen?: string) => void; onLink: (link: string) => void; onConnect: (screen: string) => void; onPick: (screen: string) => void;
   onOpenStory: (story: string) => void; onComment: (id: string) => void; onCommentOn: () => void; onDuplicate: () => void; onRemove: () => void; onClose?: () => void;
@@ -122,7 +122,7 @@ const Quiet = ({ onDuplicate, onRemove }: Pick<Props, 'onDuplicate' | 'onRemove'
   <div className="jc-acts jc-quiet"><Button title={`Duplicate, ${keyText('mod D')}`} onClick={onDuplicate}>Duplicate</Button><Button title={`Remove, ${keyText('delete')}`} onClick={onRemove}>Remove</Button></div>
 );
 
-function OneScreen({ journey: j, stories, readOnly, screen: s, link, row, ...p }: Props & { screen: Screen; link?: string; row: (s: Screen, more: { small?: string; end?: ReactNode; on?: boolean; key?: string; onClick: () => void }) => ReactNode }) {
+function OneScreen({ journey: j, stories, readOnly, mayComment, screen: s, link, row, ...p }: Props & { screen: Screen; link?: string; row: (s: Screen, more: { small?: string; end?: ReactNode; on?: boolean; key?: string; onClick: () => void }) => ReactNode }) {
   const story = s.story ? stories[s.story] : undefined, find = (id: string) => j.screens.find((o) => o.id === id)!;
   const out = j.links.filter((l) => l.from === s.id), back = j.links.filter((l) => l.to === s.id), open = j.comments.filter((c) => c.screen === s.id && !c.done);
   const own = screenName({ ...s, name: undefined }, stories), put = (change: Partial<Screen>) => p.onEdit({ screens: { [s.id]: { ...s, ...change } } });
@@ -139,8 +139,8 @@ function OneScreen({ journey: j, stories, readOnly, screen: s, link, row, ...p }
         {out.map((l) => row(find(l.to), { key: l.id, small: l.label, on: l.id === link, onClick: () => (readOnly ? p.onShow(l.to) : p.onLink(l.id)) }))}
       </Section>
       {back.length > 0 && <Section title="Comes from">{back.map((l) => row(find(l.from), { key: l.id, small: l.label, onClick: () => p.onShow(l.from) }))}</Section>}
-      {(open.length > 0 || !readOnly) && (
-        <Section title="Comments" add="Comment on a screen" onAdd={readOnly ? undefined : p.onCommentOn}>
+      {(open.length > 0 || mayComment) && (
+        <Section title="Comments" add="Comment on a screen" onAdd={mayComment ? p.onCommentOn : undefined}>
           {open.map((c) => <button key={c.id} type="button" data-row className="jc-row" onClick={() => p.onComment(c.id)}><em className="jc-dot" style={{ margin: 0 } as CSSProperties}>{j.comments.indexOf(c) + 1}</em><span>{c.text}</span></button>)}
         </Section>
       )}

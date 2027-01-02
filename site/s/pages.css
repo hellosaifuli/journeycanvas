@@ -102,7 +102,7 @@ button{cursor:pointer}
 .side nav svg{flex:none;width:20px;height:20px}
 .plan{display:grid;justify-items:start;gap:2px;padding:14px;border-radius:16px;background:#fff;overflow-wrap:anywhere}
 .plan b{font-weight:600}.plan>span:not(.tag){text-wrap:balance;font-size:15px;color:var(--soft)}
-.tag{padding:4px 11px;border-radius:99px;background:var(--mint);font-size:14px;font-weight:600}.plan .tag{margin-top:8px}
+.tag{padding:4px 11px;border-radius:99px;background:var(--mint);font-size:14px;font-weight:600}.plan .tag,.plan .small{margin-top:8px}.plan .note:empty{display:none}
 .more{position:relative}
 .me{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 10px;border:0;border-radius:14px;background:none;text-align:left}
 .me:hover,.me[aria-expanded=true]{background:#dff0e8}
@@ -162,7 +162,7 @@ button{cursor:pointer}
   .side .logo{margin:0;padding:0}.side .more{grid-area:1/2}.me{width:auto;padding:4px}.me span{display:none}
   .side .menu{top:calc(100% + 6px);bottom:auto;left:auto}
   .side nav{grid-column:1/-1;display:flex;margin:0 -6px;overflow-x:auto;scrollbar-width:none}.side nav a{padding:0 12px;font-size:15px;white-space:nowrap}.side nav svg{display:none}.side nav a:focus-visible{outline-offset:-3px}.side nav a[aria-current]:focus-visible{outline-color:#fff}
-  .plan{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;padding:0 0 4px;background:none;font-size:15px}.plan .tag{display:none}
+  .plan{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;padding:0 0 4px;background:none;font-size:15px}.plan .tag{display:none}.plan .small{margin:6px 0}
   .work{padding:28px var(--side) 72px}.work h1{margin-bottom:20px;font-size:30px}
   .row{padding-right:16px}.row>a{padding-right:40px}.row .acts{flex:0 0 100%;justify-content:flex-start;margin:0}.row .small{margin:8px 0 6px}.row .more{position:absolute;top:8px;right:8px}
   .door{display:flex;flex-direction:column}.in{flex:none}.ask{margin:0 var(--side);width:auto;padding:28px 0 56px}
@@ -182,5 +182,60 @@ dialog .note{margin-top:10px}dialog .note:empty{min-height:0}
 dialog .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}dialog .note:not(:empty)+.acts{margin-top:14px}
 @media(max-width:480px){dialog{padding:24px}.acts .btn{padding-inline:16px}}
 
-.journey{position:fixed;inset:0}.journey .jc-title+.jc-tag{margin-left:4px}
+.journey{position:fixed;inset:0;display:flex;flex-direction:column}.journey>[inert],.journey>div:not([role]){position:relative;flex:1;min-height:0}
+/* Out of sight behind the password, and still as somebody left it */
+.journey[inert]{visibility:hidden}
+.newer{display:flex;align-items:center;justify-content:center;gap:4px;padding:0 12px;background:var(--mint);font-size:15px;animation:jc-in .2s}
+.newer button{min-height:44px;padding:0 10px;border:0;border-radius:10px;background:none;font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
+
+/* The versions of a link, in the panel of the journey */
+.vers{display:grid;gap:2px;margin:0 -8px!important;list-style:none}
+.journey .ver{display:grid;gap:2px;width:100%;padding:9px 8px;border:0;border-radius:8px;background:none;text-align:left}
+.journey button.ver:hover{background:var(--tint)}
+.ver>span{display:flex;align-items:center;gap:7px;min-width:0;overflow-wrap:anywhere}
+.ver i{flex:none;font-style:normal}
+.ver-top i{padding:0 7px;border-radius:9px;background:var(--mint);font-size:11px;font-weight:600;line-height:18px}
+.ver-top time{margin-left:auto;color:var(--soft);font-size:12px}
+.ver-by{color:var(--soft)}
+.ver-ok{color:var(--ok)}.ver-ok svg{flex:none}.ver-ok .jc-ai{color:var(--ink)}
+
+/* Two of them side by side */
+.journey>.compare{position:absolute;z-index:40;inset:0;flex:none}
+.compare .jc-top{justify-content:flex-start;gap:4px;height:auto;min-height:48px}
+.compare .jc-top p{margin-left:auto;padding-right:8px;color:var(--soft)}
+.compare .jc-top>span{color:var(--soft)}.compare .jc-select select{field-sizing:content}
+.compare-body{flex:1;min-height:0;overflow:auto;padding:24px 28px 48px;background:var(--ground)}
+.compare-body[data-wait]>.pairs{opacity:.4}
+.compare-body>.jc-fold{margin:28px 0 0 -9px}.compare-body>.jc-fold:first-child,.compare-body>.pairs:empty+.jc-fold{margin-top:0}
+.compare-body>.jc-fold+.pairs{margin-top:16px}
+.compare-bad{display:grid;justify-items:center;gap:10px;padding-top:18vh}
+.pairs{display:flex;flex-wrap:wrap;gap:40px 56px}
+.pair h3{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700}
+.pair h3 i{padding:0 8px;border-radius:10px;background:#ffe9a8;font-size:12px;font-style:normal;font-weight:600;line-height:20px}
+.pair h3 i[data-kind=added]{background:var(--mint)}.pair h3 i[data-kind=removed]{background:#ffdcd3}
+.shots{display:flex;gap:16px}
+.shots figure{margin:0}
+.shots figcaption{padding:4px 0 6px;color:var(--soft);font-size:12px}
+.shot{position:relative;overflow:hidden;border-radius:10px;background:#fff;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 9%,transparent)}
+.shot iframe{position:absolute;top:0;left:0;border:0;transform-origin:0 0;pointer-events:none}
+.shot[data-none]{display:grid;place-items:center;padding:16px;background:none;box-shadow:none;border:2px dashed color-mix(in srgb,var(--ink) 18%,transparent);color:var(--soft);text-align:center}
+.shot :is(b,small){display:block;color:var(--ink);font-size:16px}.shot small{margin-top:8px;color:inherit;font-size:13px}
+/* On a phone both lie in the same place, so that a press shows what is different. */
+.compare[data-narrow] .jc-top>span{display:none}.compare[data-narrow] .jc-top{flex-wrap:wrap;padding-block:4px}.compare[data-narrow] .jc-top p{width:100%;margin:0;padding:2px 9px 6px}
+.compare[data-narrow] .compare-body{padding:16px 16px 96px}
+.compare[data-narrow] .pairs{display:grid;justify-content:center}
+.compare[data-narrow] .shots{display:grid}.compare[data-narrow] .shots figure{grid-area:1/1}
+.shots figure[data-off]{visibility:hidden}
+.flip{position:absolute;left:50%;bottom:16px;display:flex;padding:4px;border-radius:14px;background:var(--surface);box-shadow:0 0 0 1px var(--edge),0 12px 28px -10px var(--shade);transform:translateX(-50%)}
+.flip button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:none;font-weight:600;white-space:nowrap}
+.flip button[aria-pressed=true]{background:var(--ink);color:#fff}
+
+/* Fingers need more room than a mouse */
+@media(pointer:coarse){
+  .journey .jc-btn{height:40px}.journey .jc-top .jc-btn{min-width:40px}.journey .jc-btn-icon,.journey .jc-tools .jc-tool:not(.jc-tool-add){width:40px;height:40px}
+  .journey :is(.jc-tab,.jc-zoom,.jc-row,.jc-select select,.jc-field input){min-height:40px}
+  .journey .jc-btn.jc-send{width:36px;height:36px}
+  .journey .jc-corner{bottom:78px}.journey .jc-tip{max-width:calc(100% - 16px)}
+  .journey .jc-top{height:52px}.journey .compare .jc-top{height:auto}
+}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.toast span{animation:said 5s step-end forwards!important}}

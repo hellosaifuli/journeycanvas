@@ -3,6 +3,7 @@
  *
  *   npm --prefix share-src ci && npm --prefix share-src run build && node tests/pages.mjs
  *   node tests/pages.mjs --no-storybook          without the frozen copy of the sample app, which needs its Storybook on port 6222
+ *   node tests/pages.mjs --only account          one part: headers, link, file, copy, connect or account
  *   node tests/pages.mjs --shots /some/folder      also takes pictures, 1440 and 390 wide
  *
  * CHROMIUM=/path/to/chrome uses that browser instead of Playwright's own.
@@ -20,6 +21,7 @@ import { BAD_ASSETS, attacks } from './freeze-pages.mjs';
 import { makeBundle, startServer } from './pages-server.mjs';
 
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
+const only = arg('only'), want = (part) => !only || only === part;
 const shots = arg('shots'), port = 6221, base = `http://localhost:${port}`, SUPABASE = 'https://wobuklmwuoxwewnruevo.supabase.co';
 if (shots) mkdirSync(shots, { recursive: true });
 
@@ -30,13 +32,15 @@ const expect = async (name, test, ms) => check(name, await soon(test, ms));
 
 const bundle = makeBundle(), { world, close } = await startServer(port, bundle), browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 const { packed } = world;
-const fresh = () => { Object.assign(world, { password: 'donuts for all', trouble: {}, tries: 0, approved: false, calls: [], paid: true, until: '2027-12-30T12:00:00.000Z', packed: packed, code: 'KMPT-4827' }); };
+const fresh = () => { Object.assign(world, { password: 'donuts for all', trouble: {}, tries: 0, approved: false, calls: [], buy: false, packed: packed, code: 'KMPT-4827', real: null }); };
 
-/** A new tab in a new browser window. `auth` collects what it sends to Supabase, `out` whatever tried to go anywhere else. */
-async function tab(options = {}) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options }), page = await context.newPage();
-  const seen = { auth: [], out: [], errors: [], file: 'ok', deny: false, challenge: '' };
+/** A new tab in a new browser window, for who has the token `as`. `auth` collects what it sends to Supabase, `out` whatever tried to go anywhere else, and `asked` every address. */
+async function tab({ as = 'good', ...options } = {}) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...(shots && { deviceScaleFactor: 2 }), ...options }), page = await context.newPage();
+  const seen = { auth: [], out: [], errors: [], file: 'ok', deny: false, challenge: '', asked: [], said: [] };
   page.on('pageerror', (e) => seen.errors.push(e.message));
+  page.on('request', (r) => seen.asked.push(r.url()));
+  page.on('console', (m) => seen.said.push(m.text()));
   await context.route((url) => url.origin !== base && !/^(blob|data):/.test(url.href), async (route) => {
     const r = route.request(), url = new URL(r.url()), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     if (url.origin !== SUPABASE) { seen.out.push(r.url()); return route.abort(); }
@@ -52,7 +56,7 @@ async function tab(options = {}) {
     }
     if (url.pathname === '/auth/v1/token') {
       const b = r.postDataJSON(), right = b.refresh_token ? b.refresh_token === 'refresh' : createHash('sha256').update(b.code_verifier).digest('base64url') === seen.challenge;
-      return route.fulfill({ status: right ? 200 : 400, headers: cors, json: right ? { access_token: 'good', refresh_token: 'refresh', expires_in: 3600 } : { error_code: 'bad_code_verifier' } });
+      return route.fulfill({ status: right ? 200 : 400, headers: cors, json: right ? { access_token: as, refresh_token: 'refresh', expires_in: 3600 } : { error_code: 'bad_code_verifier' } });
     }
     return route.fulfill({ status: 204, headers: cors });
   });
@@ -63,10 +67,10 @@ const picture = (page, name) => shots && page.waitForTimeout(900).then(() => pag
 const type = async (page, password) => { await page.fill('#password', password); await page.keyboard.press('Enter'); };
 
 /* ---------- The rules ---------- */
-{
+if (want('headers')) {
   console.log('Headers');
   const get = async (path) => (await fetch(base + path)).headers;
-  for (const path of ['/s', '/s/', '/s/abc123', '/s/abc123/', '/s/app.js', '/connect', '/connect/', '/connect/connect.js', '/account']) {
+  for (const path of ['/s', '/s/', '/s/abc123', '/s/abc123/', '/s/app.js', '/connect', '/connect/', '/connect/connect.js', '/account', '/account/team.js', '/account/account.css']) {
     const h = await get(path);
     check(`${path} has the strict rules`, /default-src 'none'/.test(h.get('content-security-policy')) && !/script-src[^;]*unsafe/.test(h.get('content-security-policy')) && h.get('referrer-policy') === 'no-referrer' && /noindex/.test(h.get('x-robots-tag')) && h.get('x-content-type-options') === 'nosniff');
   }
@@ -74,7 +78,7 @@ const type = async (page, password) => { await page.fill('#password', password);
 }
 
 /* ---------- The shared page ---------- */
-for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } })) {
+if (want('link')) for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } })) {
   console.log(`A link with a password, ${size}`);
   fresh();
   const { page, seen } = await tab(options);
@@ -97,7 +101,7 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
   await expect('opens the journey', () => page.locator('.jc-canvas').isVisible());
   await expect('the title has its name', async () => (await page.title()) === 'Order a snack, Journey Canvas');
   await expect('the screens show', async () => (await page.locator('.jc-live[data-state=shown]').count()) >= (size === '1440' ? 6 : 1));
-  check('view only', await page.getByText('View only').isVisible() && !(await page.getByRole('button', { name: 'Add screens' }).count()));
+  check('nothing to change the journey with', !(await page.getByRole('button', { name: 'Add screens' }).count()));
   check('no way back to stories, no Share', !(await page.getByRole('button', { name: /Back to your stories|Share/ }).count()));
   await picture(page, `s-canvas-${size}`);
 
@@ -122,7 +126,7 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
   await page.waitForTimeout(400);
   check('and could do nothing', await page.evaluate(() => window.hacked === undefined && document.title === 'Order a snack, Journey Canvas') && !seen.out.length, seen.out.join(' '));
   await page.goto(`${base}/s/abc123#/play/placed`);
-  await page.getByRole('button', { name: 'Review', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Review and approve' }).last().click();
   await expect('the end of a path opens the review', () => page.getByText('Not approved yet.').isVisible());
   await picture(page, `s-review-${size}`);
 
@@ -144,15 +148,17 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
     fresh(); seen.file = 'ok'; set();
     await page.evaluate(() => sessionStorage.clear());
     await page.goto('about:blank'); await page.goto(`${base}/s/abc123`);
-    await type(page, 'donuts for all');
+    if (name === 'damaged') await type(page, 'donuts for all');
     await expect(`state: ${name}`, async () => title.test(await h1(page)));
     await picture(page, `s-${name}-${size}`);
   }
   world.trouble = {};
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect('Try again opens it', () => page.locator('.jc-canvas').isVisible());
+  await type(page, 'donuts for all');
+  await expect('Try again goes on, and the password opens it', () => page.locator('.jc-canvas').isVisible());
   await page.evaluate(() => sessionStorage.clear());
   await page.goto('about:blank'); await page.goto(`${base}/s/abc123`);
+  await page.locator('#password').waitFor();
   await page.context().setOffline(true);
   await type(page, 'donuts for all');
   await expect('state: offline', async () => /offline/.test(await h1(page)));
@@ -165,7 +171,7 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
 }
 
 /* ---------- A file made by hand ---------- */
-{
+if (want('file')) {
   console.log('A file made by hand');
   const open = async (change, options) => {
     fresh();
@@ -225,7 +231,7 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
 }
 
 /* ---------- A real copy ---------- */
-if (!process.argv.includes('--no-storybook')) {
+if (want('copy') && !process.argv.includes('--no-storybook')) {
   console.log('The sample app, frozen from its Storybook');
   fresh();
   const root = fileURLToPath(new URL('..', import.meta.url)), storybook = 'http://localhost:6222';
@@ -269,7 +275,7 @@ if (!process.argv.includes('--no-storybook')) {
 }
 
 /* ---------- Connecting ---------- */
-for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 } })) {
+if (want('connect')) for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 } })) {
   console.log(`Connecting, ${size}`);
   fresh();
   const { page, seen } = await tab(options);
@@ -306,74 +312,363 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
 }
 
 /* ---------- The account ---------- */
-for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 } })) {
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
+const date = (days, year) => { const d = new Date(Date.now() + days * 864e5), t = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); return year ? t : t.replace(` ${new Date().getFullYear()}`, ''); };
+const narrow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+const focus = (page) => page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent);
+const signIn = async (page, path = '/account') => { await page.goto(base + path); await page.getByRole('button', { name: 'Sign in with GitHub' }).click(); };
+const inMenu = async (page, button, name) => { await page.getByRole('button', { name: button }).click(); await page.locator('.menu:visible').getByRole('button', { name, exact: true }).click(); };
+const inBox = (page, name) => page.locator('dialog').getByRole('button', { name, exact: true }).click();
+const row = (page, name) => page.locator('.strand').filter({ hasText: name });
+const called = (call, test = () => true) => world.calls.some(([c, b]) => c === call && test(b));
+
+if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 390: PHONE })) {
   console.log(`The account, ${size}`);
   fresh();
-  const { page, seen } = await tab(options), all = world.shares;
-  await page.goto(`${base}/account`);
-  await page.getByRole('button', { name: 'Sign in with GitHub' }).click();
-  await expect('lists the links', async () => (await page.locator('.row').count()) === 5);
-  check('with the team and its plan', await page.getByText('Snack Shop').isVisible() && await page.getByText('Team plan until 30 Dec 2027').isVisible());
+  const real = await world.account(), snack = real.id('Order a snack'), { page, context, seen } = await tab(options);
+  await signIn(page);
+  await expect('lists the links', async () => (await page.locator('.strand').count()) === 5);
+  check('with the team and its plan', await page.getByText('Snack Shop').isVisible() && /Team plan until \d+ \w+ \d{4}/.test(await page.textContent('.plan .has')));
   await page.getByRole('button', { name: 'Copy link to Order a snack' }).click();
   await expect('answers a press on Copy link', async () => /Copied|Can’t copy/.test(await page.locator('.small').first().textContent()));
-  check('nothing scrolls sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  check('nothing scrolls sideways', await narrow(page));
   await picture(page, `account-${size}`);
-  const more = async (name) => { await page.getByRole('button', { name: 'More for Order a snack' }).click(); await page.locator('.menu').getByRole('button', { name }).click(); }, account = async (name) => { await page.getByRole('button', { name: /^Account of/ }).click(); await page.locator('.side .menu').getByRole('button', { name }).click(); };
+  const more = (name) => inMenu(page, 'More for Order a snack', name), account = (name) => inMenu(page, /^Account of/, name);
   await more('Change password');
   await page.getByLabel('New password').fill('cupcakes');
   await picture(page, `account-password-${size}`);
-  await page.locator('dialog').getByRole('button', { name: 'Change password' }).click();
-  await expect('changes a password', () => world.calls.some(([c, b]) => c === 'POST /shares/abc123/password' && b.password === 'cupcakes'));
+  await inBox(page, 'Change password');
+  await expect('changes a password', () => called(`POST /shares/${snack}/password`, (b) => b.password === 'cupcakes'));
   await expect('and closes the box', async () => !(await page.locator('dialog').count()));
   await more('Delete');
   check('asks before it deletes', !world.calls.some(([c]) => c.startsWith('DELETE')) && await page.getByText('Delete Order a snack?').isVisible());
   await picture(page, `account-delete-${size}`);
   await page.keyboard.press('Escape');
-  await expect('gives the keyboard back to the button', () => page.evaluate(() => document.activeElement.getAttribute('aria-label') === 'More for Order a snack'));
-  await expect('Escape keeps it', async () => !(await page.locator('dialog').count()) && (await page.locator('.row').count()) === 5);
+  await expect('gives the keyboard back to the button', async () => (await focus(page)) === 'More for Order a snack');
+  await expect('Escape keeps it', async () => !(await page.locator('dialog').count()) && (await page.locator('.strand').count()) === 5);
   await more('Delete');
-  world.trouble['DELETE /shares/abc123'] = [500, { error: 'down', message: 'That didn’t work. Try again.' }];
-  await page.locator('dialog').getByRole('button', { name: 'Delete' }).click();
+  world.trouble[`DELETE /shares/${snack}`] = [500, { error: 'down', message: 'That didn’t work. Try again.' }];
+  await inBox(page, 'Delete');
   await expect('says when deleting didn’t work', () => page.getByText('That didn’t work. Try again.').isVisible());
   world.trouble = {};
-  await page.locator('dialog').getByRole('button', { name: 'Delete' }).click();
-  await expect('deletes, says so, and goes back to the title', async () => (await page.locator('.row').count()) === 4 && await page.getByText('Order a snack is deleted.').isVisible() && await page.evaluate(() => document.activeElement.tagName === 'H1'));
+  await inBox(page, 'Delete');
+  await expect('deletes, says so, and goes back to the title', async () => (await page.locator('.strand').count()) === 4 && await page.getByText('Order a snack is deleted.').isVisible() && await page.evaluate(() => document.activeElement.tagName === 'H1'));
   await account('Disconnect Storybook');
   await picture(page, `account-disconnect-${size}`);
-  await page.locator('dialog').getByRole('button', { name: 'Cancel' }).click();
-  check('asks before it disconnects', !world.calls.some(([c]) => c === 'POST /disconnect'));
+  await inBox(page, 'Cancel');
+  check('asks before it disconnects', !called('POST /disconnect'));
   await account('Disconnect Storybook');
-  await page.locator('dialog').getByRole('button', { name: 'Disconnect' }).click();
-  await expect('disconnects every Storybook, and says so', async () => world.calls.some(([c]) => c === 'POST /disconnect') && await page.getByText('Every Storybook is disconnected.').isVisible());
-  check('the links stay', (await page.locator('.row').count()) === 4);
-  await picture(page, `account-disconnected-${size}`);
+  await inBox(page, 'Disconnect');
+  await expect('disconnects every Storybook, and says so', async () => called('POST /disconnect') && await page.getByText('Every Storybook is disconnected.').isVisible());
+  check('the links stay', (await page.locator('.strand').count()) === 4);
   // An hour later the sign-in has run out, and a new one is asked for quietly.
   await page.evaluate(() => { const k = 'journey-canvas/session', s = JSON.parse(sessionStorage.getItem(k)); sessionStorage.setItem(k, JSON.stringify({ ...s, access: 'old', until: 0 })); });
-  Object.assign(world, { paid: false, until: '2026-12-01T12:00:00.000Z' });
+  seen.auth.length = 0;
+  await real.pay(real.team, 370);
   await page.reload();
-  await expect('renews the sign-in, and says when the year is over', () => Promise.all([page.getByText('Team plan ended 1 Dec 2026').isVisible(), page.getByText('Your links are offline.').isVisible()]).then((all) => all.every(Boolean)));
+  await expect('renews the sign-in, and says when the year is over', async () => /Team plan ended \d/.test(await page.textContent('.plan .has')) && await page.getByText('Your links are offline.').isVisible());
+  check('with one new sign-in for all calls', seen.auth.filter(([, p]) => p.includes('refresh_token')).length === 1);
+  check('each link says that it’s offline, and has nothing to open or copy', (await page.locator('.meta').getByText('Offline').count()) === 4 && !(await page.getByRole('button', { name: /^Copy link/ }).count()) && !(await page.locator('a.name').count()));
+  await page.getByRole('button', { name: 'More for Refund a ticket' }).click();
+  check('only Delete is left in the menu', (await page.locator('.menu:visible button').allTextContents()).join() === 'Delete');
+  await page.keyboard.press('Escape');
   await picture(page, `account-ended-${size}`);
-  world.until = null; world.shares = [];
+  await real.sql('update public.teams set paid_at = null'); await real.sql('delete from public.shares');
   await page.reload();
   await expect('shows an account without links', () => page.getByRole('heading', { name: 'Make your first journey' }).isVisible());
-  check('with three steps to start', (await page.locator('.start li').count()) === 3 && await page.locator('.start').getByText('coming soon').isVisible());
-  check('that doesn’t scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  check('with three steps to start', (await page.locator('.start li').count()) === 3 && await page.locator('.start').getByText('Coming soon').isVisible());
+  check('that doesn’t scroll sideways', await narrow(page));
   await page.locator('.cmd').click();
   await expect('copies the command, or selects it', async () => /Copied|Selected/.test(await page.locator('.cmd span').textContent()));
   check('that never paid', await page.getByText('Free plan').isVisible());
+  check('and can’t buy yet', !(await page.getByRole('button', { name: /\$9\.99/ }).count()));
+
+  // Buying. Polar itself is played by an empty page.
+  await page.route('https://polar.sh/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Polar</title>' }));
+  world.buy = true;
+  await page.reload();
+  const buy = page.getByRole('button', { name: 'Get Team, $9.99' });
+  await expect('offers the Team plan once it is for sale', () => buy.isVisible());
+  check('with the button as wide as it needs', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await picture(page, `account-buy-${size}`);
+  world.trouble['POST /checkout'] = [500, { error: 'server', message: 'Something went wrong on the server.' }];
+  await buy.click();
+  await expect('says when the checkout can’t start', () => page.getByText('Something went wrong on the server.').isVisible());
+  delete world.trouble['POST /checkout'];
+  await buy.click();
+  await expect('goes to the checkout', async () => page.url() === 'https://polar.sh/checkout/polar_c_test');
+  await page.goto(`${base}/account?paid=1`);
+  await expect('checks the payment', () => page.getByText('Checking your payment.').isVisible());
+  check('a slow payment changes nothing yet', await page.getByText('Free plan').isVisible());
+  await real.pay(real.team);
+  await expect('thanks when the payment is in', () => page.getByText(/^Thank you\. Your Team plan runs until \d+ \w+ \d{4}\.$/).isVisible());
+  check('with a clean address, and no button', page.url() === `${base}/account` && !(await page.getByRole('button', { name: /\$9\.99/ }).count()));
+  await real.pay(real.team, 335);
+  await page.reload();
+  await expect('offers another year near the end', () => page.getByRole('button', { name: 'Add a year, $9.99' }).isVisible());
+  await picture(page, `account-renew-${size}`);
+  world.buy = false;
+  await real.sql('update public.teams set paid_at = null');
+  await page.reload();
+  await page.getByText('Free plan').waitFor();
   await picture(page, `account-empty-${size}`);
   await page.getByRole('link', { name: 'Links' }).click();
-  await expect('says there are no links', () => page.getByRole('heading', { name: 'No links yet' }).isVisible());
+  await expect('says there are no links, and that they are coming', async () => await page.getByRole('heading', { name: 'No links yet' }).isVisible() && /coming soon.*30 days, without a password/.test(await page.textContent('.none')));
   await picture(page, `account-none-${size}`);
   await page.getByRole('link', { name: 'See how to start' }).click();
   await expect('and leads back to the steps', async () => (await page.locator('.start li').count()) === 3);
+  await page.getByRole('link', { name: 'Team', exact: true }).click();
+  await expect('alone in a team without the plan: a friendly page', async () => await page.getByRole('heading', { name: 'It’s just you here' }).isVisible() && /coming soon/i.test(await page.textContent('.none')));
+  check('with nothing to press that doesn’t work', !(await page.getByRole('button', { name: 'Invite' }).count()) && !(await page.locator('main :disabled').count()));
+  await picture(page, `team-alone-${size}`);
   await account('Sign out');
   await expect('signs out', async () => await page.getByRole('button', { name: 'Sign in with GitHub' }).isVisible() && seen.auth.some(([, p]) => p === '/auth/v1/logout?scope=local'));
   check('nothing stays behind in the browser', await page.evaluate(() => !localStorage.length && !sessionStorage.getItem('journey-canvas/session')));
   await picture(page, `account-signed-out-${size}`);
   check('no errors in the page', !seen.errors.length, seen.errors.join('\n'));
-  world.shares = all;
-  await page.context().close();
+  await context.close();
+}
+
+/* ---------- What a link says, and going in ---------- */
+if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 390: PHONE })) {
+  console.log(`The links of a team, ${size}`);
+  fresh();
+  const real = await world.account(), snack = real.id('Order a snack'), sign = real.id('Sign up and choose a plan'), table = real.id('Book a table for a large group on a holiday'), refund = real.id('Refund a ticket');
+  const spot = { version: 1, screen: 'home', x: .5, y: .5, text: 'Bigger?' }, meta = async (name) => (await row(page, name).locator('.meta > *').allTextContents()).join(' | ');
+  for (const name of ['Alex', 'Mia', 'Robin']) { const c = await real.client(snack, name); await c('approve', { version: 1 }); if (name !== 'Robin') await c('comment', spot); if (name === 'Mia') await c('comment', spot); }
+  await (await real.client(sign, 'Robin'))('approve', { version: 1 });
+  await real.publish(real.storybook, world.packed, { id: sign, name: 'Sign up and choose a plan' });
+  const c = await real.client(table, '<img src=x onerror=hacked=1>');
+  await c('approve', { version: 1 });
+  const { comment } = await c('comment', spot), { guest } = await real.ask('POST', `/shares/${table}/enter`, { as: 'good' });
+  await real.ask('POST', `/view/${table}/turn`, { body: { guest, comment, done: true } });
+  await real.sql('update public.shares set password_hash = null where id = $1', [refund]);
+  const { page, context, seen } = await tab(options);
+  await signIn(page);
+  await expect('counts the open comments, and says who approved', async () => /3 comments \| Approved by Robin and 2 more \| 9 screens/.test(await meta('Order a snack')));
+  check('an approval of an older version is told apart', /^Changed since Robin approved/.test(await meta('Sign up')), await meta('Sign up'));
+  check('a resolved comment doesn’t count, and a name is only text', /^Approved by <img src=x onerror=hacked=1>/.test(await meta('Book a table')) && await page.evaluate(() => window.hacked === undefined && !document.querySelector('.strand img')));
+  check('a link with nothing says nothing, and a paid one not how long', !/comment|pprove|Online|Offline/.test(await meta('Refund')));
+  check('nothing scrolls sideways', await narrow(page));
+  await picture(page, `links-${size}`);
+  await inMenu(page, 'More for Refund a ticket', 'Add a password');
+  await page.locator('dialog input').fill('cupcakes');
+  await inBox(page, 'Add password');
+  await expect('a link without a password gets one', async () => await page.getByText('Refund a ticket has a password now.').isVisible() && (await focus(page)) === 'More for Refund a ticket');
+  await page.getByRole('button', { name: 'More for Refund a ticket' }).click();
+  check('and can change it then', await page.locator('.menu:visible').getByRole('button', { name: 'Change password' }).isVisible());
+  await picture(page, `links-menu-${size}`);
+  await page.keyboard.press('Escape');
+  world.trouble[`POST /shares/${snack}/enter`] = [429, { error: 'too_many', message: 'You opened a lot of links.' }];
+  await inMenu(page, 'More for Order a snack', 'Open');
+  await expect('says when somebody opened too many', async () => await page.getByText('You opened a lot of links.').isVisible() && page.url() === `${base}/account`);
+  world.trouble = {};
+  // With the keyboard alone: Tab goes through the menu, Enter opens.
+  await page.getByRole('button', { name: 'More for Order a snack' }).focus();
+  await page.keyboard.press('Enter');
+  check('the menu takes the keyboard', (await focus(page)) === 'Open');
+  await page.keyboard.press('Tab');
+  check('and Tab goes on in it', (await focus(page)) === 'Versions');
+  await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Enter');
+  const key = () => page.evaluate((id) => sessionStorage.getItem(`journey-canvas/guest/${id}`), snack);
+  await expect('Open goes to the link in this tab', () => page.url() === `${base}/s/${snack}`);
+  const first = await key();
+  check('with a key that opens it', !!first && (await real.ask('POST', `/view/${snack}`, { body: { guest: first } })).me?.team === true);
+  await page.goBack();
+  await expect('Back leads to the links', async () => (await page.locator('.strand').count()) === 5);
+  await inMenu(page, 'More for Order a snack', 'Versions');
+  await expect('Versions goes there with its own address, and a new key', async () => page.url() === `${base}/s/${snack}#versions` && !!(await key()) && (await key()) !== first);
+  check('the key is in no address', !seen.asked.some((u) => u.includes(first)));
+  // Without the plan
+  await real.sql('update public.teams set paid_at = null'); await real.sql('delete from public.shares');
+  await real.publish(real.storybook, world.packed, { name: 'Order a snack' });
+  await page.goto(`${base}/account`);
+  await expect('a free link says how long it’s online', async () => new RegExp(`Online until (${date(30)}|${date(29)})$`).test(await meta('Order a snack')));
+  await page.getByRole('button', { name: 'More for Order a snack' }).click();
+  check('it has no password and no versions', (await page.locator('.menu:visible button').allTextContents()).join() === 'Open,Delete');
+  await page.keyboard.press('Escape');
+  await picture(page, `links-free-${size}`);
+  await real.sql("update public.shares set free_until = now() - interval '1 day'");
+  await page.reload();
+  await expect('and after that, that it’s offline', async () => /^Offline/.test(await meta('Order a snack')));
+  check('no errors in the page', !seen.errors.length, seen.errors.join('\n'));
+  await context.close();
+}
+
+/* ---------- The team ---------- */
+if (want('account')) for (const [size, options] of Object.entries({ 1440: { permissions: ['clipboard-read', 'clipboard-write'] }, 390: PHONE })) {
+  console.log(`The team, ${size}`);
+  fresh();
+  const real = await world.account(), evil = '<b onclick=x>Eve</b>', { page, context, seen } = await tab(options), names = async () => (await page.locator('.strand .name').allTextContents()).join();
+  await signIn(page);
+  await page.getByRole('link', { name: 'Team', exact: true }).click();
+  await expect('alone with the plan: invites from there', () => page.locator('.none').getByRole('button', { name: 'Invite' }).isVisible());
+  await picture(page, `team-first-${size}`);
+  await page.getByRole('button', { name: 'Invite' }).click();
+  const code = page.locator('dialog code');
+  await expect('makes a link for one person', async () => /\/account#join=[\w-]{43}$/.test(await code.textContent()) && /one person.*7 days/.test(await page.textContent('dialog')));
+  const link = await code.textContent(), secret = link.split('#join=')[1];
+  check('the keyboard is on the link', (await focus(page)) === 'Copy the invitation link');
+  await page.keyboard.press('Enter');
+  await expect('copies it, or selects it', async () => /Copied|Selected/.test(await page.textContent('dialog .cmd span')));
+  if (size === '1440') check('it is on the clipboard', (await page.evaluate(() => navigator.clipboard.readText())) === link);
+  await picture(page, `team-invite-${size}`);
+  await inBox(page, 'Done');
+  await expect('the invitation is in the list, and the keyboard back on Invite', async () => await page.getByRole('heading', { name: 'Waiting to join' }).isVisible() && /Works until/.test(await row(page, 'Invitation from').textContent()) && (await focus(page)) === 'Invite');
+  check('the link shows only once', !(await page.content()).includes(secret));
+  await page.getByRole('button', { name: /^Cancel the invitation/ }).click();
+  await expect('cancels it', async () => await page.getByText('The invitation is cancelled.').isVisible() && await page.getByRole('heading', { name: 'It’s just you here' }).isVisible());
+  check('on the server too', (await real.ask('POST', '/invite/info', { as: 'good', body: { invite: secret } })).error === 'invite_gone');
+
+  const mia = await real.join('Mia', 'good-mia'); await real.join(evil); await real.ask('POST', '/team/invite', { as: 'good' });
+  await page.reload();
+  await expect('lists who is in it', async () => (await names()).startsWith(`Robin Doe,Mia,${evil},Invitation from`));
+  check('says who owns it and who you are', /Owner, You/.test(await row(page, 'Robin Doe').textContent()) && !(await row(page, 'Robin Doe').getByRole('button').count()));
+  check('a name with HTML in it is only text', !(await page.locator('.strand b b').count()));
+  check('nothing scrolls sideways', await narrow(page));
+  await picture(page, `team-${size}`);
+  await page.getByRole('button', { name: 'Rename' }).click();
+  check('renaming starts with the name it has', (await page.locator('dialog input').inputValue()) === 'Snack Shop');
+  await page.locator('dialog input').fill('<i>Snack</i> Bar');
+  await page.keyboard.press('Enter');
+  await expect('renames the team everywhere', async () => (await page.textContent('h1')) === '<i>Snack</i> Bar' && (await page.textContent('.plan b')) === '<i>Snack</i> Bar' && (await focus(page)) === 'Rename');
+  await inMenu(page, 'More for Mia', 'Remove');
+  check('asks before it removes, and says what happens', /Storybooks are signed out/.test(await page.textContent('dialog')) && !called('POST /team/remove') && (await focus(page)) === 'Cancel');
+  await picture(page, `team-remove-${size}`);
+  await inBox(page, 'Remove');
+  await expect('removes somebody', async () => !/Mia/.test(await names()) && await page.getByText('Mia is removed.').isVisible());
+  check('on the server too', (await real.ask('GET', '/teams', { as: mia })).teams.length === 1);
+  world.trouble['POST /team/invite'] = [409, { error: 'too_many_people', message: 'A team can have 50 people, invitations included.' }];
+  await page.getByRole('button', { name: 'Invite', exact: true }).click();
+  await expect('says why there is no invitation', async () => await page.getByText('A team can have 50 people').isVisible() && !(await page.locator('dialog').count()));
+  world.trouble = {};
+  await real.sql('update public.teams set paid_at = null');
+  await page.reload();
+  await expect('without the plan: inviting is coming soon, and the people stay', async () => /will add teammates.*Coming soon/.test(await page.textContent('.hint')) && (await names()).startsWith('Robin Doe,'));
+  check('no Invite button then', !(await page.getByRole('button', { name: 'Invite', exact: true }).count()));
+  await picture(page, `team-unpaid-${size}`);
+  await real.pay(real.team, 370);
+  await page.reload();
+  await expect('after the year nothing is coming, it is part of the plan', async () => /is part of the Team plan/.test(await page.textContent('.hint')) && !/soon/i.test(await page.textContent('main')));
+  check('no errors in the page', !seen.errors.length, seen.errors.join('\n'));
+  await context.close();
+}
+
+/* ---------- A member, and several teams ---------- */
+if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 390: PHONE })) {
+  console.log(`Somebody in two teams, ${size}`);
+  fresh();
+  const real = await world.account(), mia = await real.join('Mia', 'good-mia'), storybook = await real.addon(mia), { page, context, seen } = await tab({ ...options, as: 'good-mia' });
+  await real.join('Ana');
+  await signIn(page);
+  await expect('sees the team’s links', async () => (await page.locator('.strand').count()) === 5);
+  check('and its plan, with nothing to buy', /Team plan until/.test(await page.textContent('.plan .has')) && !(await page.locator('.plan').getByRole('button', { name: /buy|upgrade|pay/i }).count()));
+  await page.getByRole('link', { name: 'Team', exact: true }).click();
+  await expect('sees who is in the team', async () => (await page.locator('.strand').count()) === 3);
+  check('but can’t change it', !(await page.getByRole('button', { name: /^(Invite|Rename|More for)/ }).count()));
+  await picture(page, `member-${size}`);
+  world.buy = true;
+  await real.sql('update public.teams set paid_at = null where id = $1', [real.team]);
+  await page.reload();
+  await expect('for sale, a member still sees only the plan', async () => (await page.textContent('.plan .has')) === 'Free plan' && !(await page.getByRole('button', { name: /\$/ }).count()));
+  check('though the team could be bought, by its owner', (await real.ask('GET', '/me', { as: 'good-mia' })).team.buy === true && (await real.ask('POST', '/checkout', { as: 'good-mia' })).error === 'not_owner');
+  world.buy = false;
+  await real.pay(real.team, 3);
+  await page.reload();
+  await expect('and the plan is back', async () => /Team plan until/.test(await page.textContent('.plan .has')));
+  const pick = page.locator('.pick');
+  await pick.focus(); await page.keyboard.press('Enter');
+  check('the team’s name opens the others', (await page.locator('.menu:visible button').allTextContents()).join() === 'Mia,Snack Shop' && await page.locator('.menu [aria-current=true]').textContent() === 'Snack Shop');
+  check('the menu is on the screen', await page.locator('.menu:visible').evaluate((m) => { const b = m.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.top >= 0; }));
+  await picture(page, `teams-${size}`);
+  await page.keyboard.press('Enter');
+  await expect('choosing one goes there, and says so', async () => (await pick.textContent()) === 'Mia' && await page.getByText('Your Storybooks now work in Mia too.').isVisible());
+  check('the keyboard stays on it', (await focus(page)) === 'Mia, switch team');
+  check('the Storybook went along', (await real.ask('GET', '/me', { as: storybook })).team.name === 'Mia');
+  check('no plan to wait for in somebody’s own team', await page.getByRole('heading', { name: 'It’s just you here' }).isVisible());
+  await inMenu(page, 'Mia, switch team', 'Snack Shop');
+  await expect('and back', async () => (await pick.textContent()) === 'Snack Shop');
+  await page.getByRole('button', { name: 'Leave' }).click();
+  await expect('asks before leaving', async () => /Leave Snack Shop\?/.test(await page.textContent('dialog')) && !called('POST /team/remove'));
+  await picture(page, `member-leave-${size}`);
+  await inBox(page, 'Leave');
+  await expect('leaves, and is back in the own team', async () => await page.getByText('You left Snack Shop.').isVisible() && (await page.textContent('.plan b')) === 'Mia' && !(await pick.count()));
+  check('its Storybook is signed out', (await real.ask('GET', '/me', { as: storybook })).status === 401);
+  // Taken out of a team while the page was open
+  const { url } = await real.ask('POST', '/team/invite', { as: 'good' });
+  await real.ask('POST', '/invite/join', { as: mia, body: { invite: url.split('#join=')[1] } });
+  await page.reload();
+  await expect('is in again', () => pick.isVisible());
+  await inMenu(page, 'Snack Shop, switch team', 'Mia');
+  await expect('goes to the own team', async () => (await pick.textContent()) === 'Mia');
+  await real.sql("delete from public.members where name = 'Mia' and role = 'member'");
+  await inMenu(page, 'Mia, switch team', 'Snack Shop');
+  await expect('a team that somebody was taken out of is gone from the list', async () => /aren.t in that team/.test(await page.textContent('.toast')) && !(await pick.count()));
+  check('no errors in the page', !seen.errors.length, seen.errors.join('\n'));
+  await context.close();
+}
+
+/* ---------- An invitation ---------- */
+if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 390: PHONE })) {
+  console.log(`An invitation, ${size}`);
+  fresh();
+  const real = await world.account(), invite = async () => (await real.ask('POST', '/team/invite', { as: 'good' })).url.split('#join=')[1], secret = await invite();
+  real.people.set('good-mia', real.people.get(real.person('Mia')));
+  await real.ask('POST', '/team/name', { as: 'good', body: { name: 'Snack <s>Shop</s>' } });
+  const { page, context, seen } = await tab({ ...options, as: 'good-mia' });
+  await page.goto(`${base}/account#join=${secret}`);
+  await expect('signed out: says that there is an invitation', async () => /invited to a team/.test(await h1(page)));
+  check('without the name of the team', !/Snack/.test(await page.textContent('#root')));
+  check('the secret is out of the address at once', page.url() === `${base}/account`);
+  await picture(page, `join-signed-out-${size}`);
+  seen.deny = true;
+  await page.getByRole('button', { name: 'Sign in with GitHub' }).click();
+  await expect('still knows it when signing in didn’t work', async () => await page.getByText('Signing in didn’t work').isVisible() && /invited to a team/.test(await h1(page)));
+  seen.deny = false;
+  await page.getByRole('button', { name: 'Sign in with GitHub' }).click();
+  await expect('signed in: who invites, and to what', async () => (await h1(page)) === 'Robin Doe invites you to Snack <s>Shop</s>');
+  check('never joins by itself', !called('POST /invite/join'));
+  check('says that Storybooks go along', /your Storybooks work in that team/.test(await page.textContent('.gate')));
+  check('nothing scrolls sideways', await narrow(page));
+  await picture(page, `join-${size}`);
+  await page.getByRole('button', { name: 'Not now' }).click();
+  await expect('Not now goes to the own account', async () => (await page.textContent('.plan b')) === 'Mia' && !called('POST /invite/join'));
+  await page.reload();
+  await expect('and doesn’t ask again', () => page.locator('.app').isVisible());
+
+  // In a tab where the account is open already, only what comes after the # changes.
+  await page.goto(`${base}/account#join=${secret}`);
+  await expect('opens in a tab that is there', async () => /invites you/.test(await h1(page)));
+  world.trouble['POST /invite/join'] = [500, { error: 'down', message: 'Something went wrong.' }];
+  await page.getByRole('button', { name: 'Join', exact: true }).click();
+  await expect('says when joining didn’t work', () => page.getByText('Something went wrong.').isVisible());
+  world.trouble = {};
+  await page.getByRole('button', { name: 'Join', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect('joins', async () => (await page.textContent('.pick')) === 'Snack <s>Shop</s>' && await page.getByText('now.').isVisible() && (await page.locator('.strand').count()) === 5);
+  check('nothing of it stays', await page.evaluate(() => sessionStorage.getItem('journey-canvas/join') === null));
+  const second = await invite();
+  await inMenu(page, /switch team/, 'Mia');
+  await expect('goes to another team', async () => (await page.textContent('.pick')) === 'Mia');
+  await page.goto(`${base}/account#join=${second}`);
+  await expect('somebody who is in it already only goes there', async () => (await page.textContent('.pick')) === 'Snack <s>Shop</s>' && await page.getByText('already.').isVisible());
+  check('and leaves the invitation for somebody else', (await real.ask('POST', '/invite/info', { as: 'good-mia', body: { invite: second } })).member === true);
+  for (const [what, old] of [['a used', secret], ['a broken', 'nonsense%']]) {
+    await page.goto(`${base}/account#join=${old}`);
+    await expect(`${what} one says so`, async () => /doesn’t work any more/.test(await h1(page)) && await page.getByText('Ask for a new one.').isVisible());
+    if (old === secret) await picture(page, `join-gone-${size}`);
+    await page.getByRole('button', { name: 'Go to your account' }).click();
+    await expect('and leads to the account', () => page.locator('.app').isVisible());
+  }
+  await real.sql("update public.invites set created_at = now() - interval '8 days'");
+  await page.goto(`${base}/account#join=${second}`);
+  await expect('one from last week too', async () => /doesn’t work any more/.test(await h1(page)));
+  // The first one is what the browser itself was told to open. It never goes over the network, because it comes after the #.
+  const asked = seen.asked.map((u) => u.split('#')[0]).concat(seen.auth.map(([, p]) => p));
+  check('the secret is in no address and not in the console', ![secret, second].some((s) => asked.concat(seen.said).some((t) => t.includes(s)) || page.url().includes(s)));
+  check('and not in the history of the tab', !(await page.evaluate(() => location.href + document.referrer)).includes(second));
+  check('no errors in the page', !seen.errors.length && !seen.said.some((t) => /Content Security/.test(t)), [...seen.errors, ...seen.said].join('\n'));
+  await context.close();
 }
 
 await browser.close();
