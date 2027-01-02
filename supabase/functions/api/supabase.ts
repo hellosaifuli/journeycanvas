@@ -50,6 +50,8 @@ export function connect(url: string, key: string, fetcher: typeof fetch = fetch)
     addView: (id) => rpc('add_view', { p_id: id }),
     cleanUp: () => rpc('clean_up'),
     takeTrash: (limit) => rpc('take_trash', { p_limit: limit }),
+    markPaid: (team, order, paidAt) => rpc('mark_paid', { p_team: team, p_order: order, p_paid_at: paidAt }),
+    refundOrder: (order, refundedAt) => rpc('refund_order', { p_order: order, p_refunded_at: refundedAt }),
     dropTrash: (files) => rpc('drop_trash', { p_files: files }),
   };
 

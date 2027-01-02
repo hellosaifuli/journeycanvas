@@ -1,5 +1,6 @@
 /* The account: the links with a password that somebody made, and how to start. */
 import { MARK, api, bar, comeBack, door, el, gate, note, says, show, signOut, signedIn, svg } from '/connect/auth.js';
+import { paidNow, paying, plan } from '/account/plan.js';
 
 /* Links with a password aren't in the released addon yet. Make this false together with RELEASED in src/share/api.ts. */
 const SOON = true;
@@ -15,7 +16,6 @@ const many = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 const full = at => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 /* Without the year when it's this year. */
 const day = at => full(at).replace(` ${new Date().getFullYear()}`, '');
-const plan = ({ paid, until }) => (paid ? `Team plan${until ? ` until ${full(until)}` : ''}` : until ? `Team plan ended ${full(until)}` : 'Free plan');
 const ask = wrong => door('See your Storybook screens as one journey', SOON ? 'Journey Canvas joins them into user journeys. Your account will keep the links you send to clients, coming soon with the Team plan.' : 'Journey Canvas joins them into user journeys. Sign in to send those to clients as links with a password.', wrong,
   el('p', { class: 'fine' }, 'The addon is free and needs no account. ', el('a', { href: '/#demo' }, 'Try the demo')));
 const failed = e => (e.code === 'signed_out' ? ask() : gate('cut', 'Your links can’t load', says(e.message), el('button', { type: 'button', class: 'btn', onclick: () => void load(true) }, 'Try again')));
@@ -125,13 +125,12 @@ const first = name => [...name.trim()][0]?.toUpperCase() ?? '';
 const tab = (href, drawing, text, here) => el('a', { href, 'aria-current': here && 'page' }, svg(drawing), text);
 
 function side(me, here, status) {
-  const { paid, until } = me.team;
   return el('header', { class: 'side' },
     el('a', { class: 'logo', href: '/' }, svg(MARK), 'Journey Canvas'),
     el('nav', { 'aria-label': 'Account' },
       tab('#links', LINK, 'Links', here === 'links'), tab('#start', START, 'Get started', here === 'start'),
       tab('/#demo', PLAY, 'Demo'), tab('https://github.com/hellosaifuli/journeycanvas#readme', BOOK, 'Guide')),
-    el('div', { class: 'plan' }, el('b', {}, me.team.name), el('span', {}, plan(me.team)), !paid && !until && SOON && el('span', { class: 'tag' }, 'Team plan coming soon')),
+    plan(me, { soon: SOON, signedOut: ask }),
     menu(`Account of ${me.user.name}`, [el('i', { 'aria-hidden': 'true' }, first(me.user.name)), el('span', {}, me.user.name)], 'me',
       item('Disconnect Storybook', () => apart(status)), item('Sign out', async () => { await signOut(); ask(); })));
 }
@@ -160,7 +159,15 @@ async function load(moved) {
 
 (async () => {
   show(bar());
+  const bought = paying();
   const back = await comeBack().catch(() => false);
-  if (back !== undefined) history.replaceState(null, '', location.pathname);
-  if (signedIn()) await load(); else ask(back === false);
+  if (back !== undefined || bought) history.replaceState(null, '', location.pathname);
+  if (!signedIn()) return ask(back === false);
+  await load();
+  if (!bought || !known) return;
+  tell(document.querySelector('.toast'), 'Checking your payment.');
+  const { me, text } = await paidNow();
+  if (!document.querySelector('.app')) return;
+  if (me) { known.me = me; draw(); }
+  tell(document.querySelector('.toast'), text);
 })();

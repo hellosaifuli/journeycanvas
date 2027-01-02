@@ -1,5 +1,5 @@
--- The parts of Supabase that the migration leans on, for trying it on a plain and empty Postgres:
---   createdb jctest && psql jctest -f supabase/tests/stub.sql && psql jctest -1 -f supabase/migrations/20261230000000_hosted_links.sql
+-- The parts of Supabase that the migrations lean on, for trying it on a plain and empty Postgres:
+--   createdb jctest && psql jctest -f supabase/tests/stub.sql && for f in supabase/migrations/*.sql; do psql jctest -1 -f $f; done
 --   JC_TEST_DB=postgres://.../jctest npx vitest run tests/server.test.ts
 do $$ begin
   if not exists (select from pg_roles where rolname = 'anon') then create role anon nologin; end if;

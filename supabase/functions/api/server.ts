@@ -5,6 +5,8 @@
 // Supabase's Deno has no global Buffer, unlike Node.
 import { Buffer } from 'node:buffer';
 import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
+import { createBilling } from './billing.ts';
+import type { BillingDb, Shop } from './billing.ts';
 
 /* ---------- What it stands on ---------- */
 
@@ -16,7 +18,7 @@ export interface NewShare { id: string; team: string; user: string; project: str
 export interface Cap { max: number; minutes: number; allMax?: number; allMinutes?: number }
 
 /** Each method is one SQL function in supabase/migrations, so each is one step that can't be split. */
-export interface Db {
+export interface Db extends BillingDb {
   ensureAccount(user: string, name: string): Promise<Person>;
   useToken(hash: string): Promise<Person | null>;
   dropToken(hash: string): Promise<void>;
@@ -52,6 +54,8 @@ export interface Files {
 export interface Auth { user(token: string): Promise<{ id: string; name: string } | null> }
 export interface Parts {
   db: Db; files: Files; auth: Auth; site: string;
+  /** Without it, nobody can buy the Team plan. */
+  shop?: Shop;
   /** Work that may go on after the answer. */
   later(work: Promise<unknown>): void;
   /** Never gets a secret, an address of a link or a password. */
@@ -191,7 +195,7 @@ function readSizes(body: Body): { screens: number; bytes: number } {
 const ID = /^[\w-]{24}$/;
 const TOKEN = /^jc_[\w-]{43}$/;
 
-export function createServer({ db, files, auth, site, later, log, now = Date.now }: Parts) {
+export function createServer({ db, files, auth, site, shop, later, log, now = Date.now }: Parts) {
   const iso = (t: string) => new Date(t).toISOString();
   const untilOf = (p: Person) => (p.until ? iso(p.until) : null);
   const linkOf = (id: string) => `${site}/s/${id}`;
@@ -211,6 +215,7 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
     if (!user) throw signedOut();
     return db.ensureAccount(user.id, cleanName(user.name) || 'You');
   }
+  const billing = createBilling({ db, shop, site, byUser, countTry: db.countTry, refuse: (...said) => new Refusal(...said), log, now });
   const byEither = (request: Request) => (bearer(request).startsWith('jc_') ? byToken(request) : byUser(request));
 
   /**
@@ -247,6 +252,8 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
   }
 
   const calls: Record<string, (request: Request, id: string) => Promise<unknown>> = {
+    ...billing.calls,
+
     async 'POST /connect/start'(request) {
       if ((await db.countTry('start', addressOf(request, 'start'), START_CAP)) === null) throw tooMany('Too many sign-ins were started here. Wait 15 minutes, then try again.');
       const device = random(32);
@@ -280,7 +287,7 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
 
     async 'GET /me'(request) {
       const me = await byEither(request);
-      return { user: { name: me.name }, team: { id: me.team, name: me.teamName, paid: me.paid, until: untilOf(me) } };
+      return { user: { name: me.name }, team: { id: me.team, name: me.teamName, paid: me.paid, until: untilOf(me), buy: billing.open(me.team) } };
     },
 
     async 'POST /signout'(request) {

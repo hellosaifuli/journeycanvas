@@ -50,7 +50,7 @@ export function startServer(port, bundle) {
   const now = Date.now(), at = (days) => new Date(now - days * 864e5).toISOString();
   /** What a test can look at and change. `trouble` holds an answer for the next call to a path. */
   const world = {
-    password: 'donuts for all', packed: gzipSync(JSON.stringify(bundle)), code: 'KMPT-4827', approved: false, calls: [], paid: true, until: '2027-12-30T12:00:00.000Z', trouble: {}, tries: 0,
+    password: 'donuts for all', packed: gzipSync(JSON.stringify(bundle)), code: 'KMPT-4827', approved: false, calls: [], paid: true, until: '2027-12-30T12:00:00.000Z', buy: false, trouble: {}, tries: 0,
     shares: [
       { id: 'abc123', name: 'Order a snack', slug: 'order-a-snack', screens: 9, bytes: 812345, views: 14, createdAt: at(20), updatedAt: at(1) },
       { id: 'def456', name: 'Sign up and choose a plan', slug: 'sign-up', screens: 12, bytes: 912345, views: 3, createdAt: at(30), updatedAt: at(9) },
@@ -71,7 +71,8 @@ export function startServer(port, bundle) {
       return ++world.tries > 10 ? no(429, 'too_many', 'Too many tries.') : no(401, 'wrong_password', 'That isn’t the password.');
     }
     if (!user) return no(401, 'signed_out', 'Sign in again.');
-    if (path === '/me') return [200, { user: { name: 'Robin Doe' }, team: { id: 't1', name: 'Snack Shop', paid: world.paid, until: world.until } }];
+    if (path === '/me') return [200, { user: { name: 'Robin Doe' }, team: { id: 't1', name: 'Snack Shop', paid: world.paid, until: world.until, buy: world.buy } }];
+    if (path === '/checkout') return [200, { url: 'https://polar.sh/checkout/polar_c_test' }];
     if (path === '/connect/info') return body.code === world.code ? [200, { code: world.code, startedAt: new Date(Date.now() - 70e3).toISOString() }] : no(404, 'code_gone', 'This code has run out.');
     if (path === '/connect/approve') { if (body.code !== world.code) return no(404, 'code_gone', 'This code has run out.'); world.approved = true; return [200, { ok: true }]; }
     if (path === '/disconnect') return [200, { ok: true }];

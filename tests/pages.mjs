@@ -30,7 +30,7 @@ const expect = async (name, test, ms) => check(name, await soon(test, ms));
 
 const bundle = makeBundle(), { world, close } = await startServer(port, bundle), browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 const { packed } = world;
-const fresh = () => { Object.assign(world, { password: 'donuts for all', trouble: {}, tries: 0, approved: false, calls: [], paid: true, until: '2027-12-30T12:00:00.000Z', packed: packed, code: 'KMPT-4827' }); };
+const fresh = () => { Object.assign(world, { password: 'donuts for all', trouble: {}, tries: 0, approved: false, calls: [], paid: true, until: '2027-12-30T12:00:00.000Z', buy: false, packed: packed, code: 'KMPT-4827' }); };
 
 /** A new tab in a new browser window. `auth` collects what it sends to Supabase, `out` whatever tried to go anywhere else. */
 async function tab(options = {}) {
@@ -361,6 +361,34 @@ for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { widt
   await page.locator('.cmd').click();
   await expect('copies the command, or selects it', async () => /Copied|Selected/.test(await page.locator('.cmd span').textContent()));
   check('that never paid', await page.getByText('Free plan').isVisible());
+  check('and can’t buy yet', !(await page.getByRole('button', { name: /\$9\.99/ }).count()));
+
+  // Buying. Polar itself is played by an empty page.
+  await page.route('https://polar.sh/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Polar</title>' }));
+  world.buy = true;
+  await page.reload();
+  const buy = page.getByRole('button', { name: 'Get Team, $9.99' });
+  await expect('offers the Team plan once it is for sale', () => buy.isVisible());
+  check('with the button as wide as it needs', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await picture(page, `account-buy-${size}`);
+  world.trouble['POST /checkout'] = [500, { error: 'server', message: 'Something went wrong on the server.' }];
+  await buy.click();
+  await expect('says when the checkout can’t start', () => page.getByText('Something went wrong on the server.').isVisible());
+  delete world.trouble['POST /checkout'];
+  await buy.click();
+  await expect('goes to the checkout', async () => page.url() === 'https://polar.sh/checkout/polar_c_test');
+  await page.goto(`${base}/account?paid=1`);
+  await expect('checks the payment', () => page.getByText('Checking your payment.').isVisible());
+  Object.assign(world, { paid: true, until: '2028-01-02T12:00:00.000Z' });
+  await expect('thanks when the payment is in', () => page.getByText('Thank you. Your Team plan runs until 2 Jan 2028.').isVisible());
+  check('with a clean address, and no button', page.url() === `${base}/account` && !(await page.getByRole('button', { name: /\$9\.99/ }).count()));
+  world.until = new Date(Date.now() + 30 * 864e5).toISOString();
+  await page.reload();
+  await expect('offers another year near the end', () => page.getByRole('button', { name: 'Add a year, $9.99' }).isVisible());
+  await picture(page, `account-renew-${size}`);
+  Object.assign(world, { buy: false, paid: false, until: null });
+  await page.reload();
+  await page.getByText('Free plan').waitFor();
   await picture(page, `account-empty-${size}`);
   await page.getByRole('link', { name: 'Links' }).click();
   await expect('says there are no links', () => page.getByRole('heading', { name: 'No links yet' }).isVisible());

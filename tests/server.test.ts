@@ -1,19 +1,22 @@
 /**
  * The server for links with a password. Runs against a small database in memory, and with JC_TEST_DB also against a real Postgres
- * that has the migration in it (supabase/tests/stub.sql says how to make one): JC_TEST_DB=postgres://... npx vitest run tests/server.test.ts
+ * that has the migrations in it (supabase/tests/stub.sql says how to make one): JC_TEST_DB=postgres://... npx vitest run tests/server.test.ts
  */
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as limits from '../src/share/bundle';
 import { MAX_PACKED, MAX_SCREENS, MIN_PASSWORD, checkPass, checkPassword, cleanName, createServer, hashPassword, makePass } from '../supabase/functions/api/server';
 import type { Db, NewShare, Person } from '../supabase/functions/api/server';
+import { openShop, signedByPolar } from '../supabase/functions/api/billing';
+import type { Shop } from '../supabase/functions/api/billing';
 import { connect, secretKey } from '../supabase/functions/api/supabase';
 
 const MINUTE = 60_000, DAY = 24 * 60 * MINUTE, PROJECT = 'project-aaaaaaaaaaaa', SITE = 'https://links.test', BASE = 'https://db.test', PASSWORD = 'snacks for all';
 type Say = Record<string, any>;
+const PRODUCT = randomUUID(), SECRET = `whsec_${randomBytes(24).toString('base64')}`;
 // Passwords are slow to check on purpose.
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -24,9 +27,17 @@ function memory(): World {
   const iso = (t: number) => new Date(t).toISOString();
   const teams = new Map<string, { name: string; paidAt?: number; user: string; person: string }>(), tokens = new Map<string, { team: string; at: number }>();
   const connects = new Map<string, { code: string; team?: string; at: number }>(), trash = new Map<string, { at: number; swept: boolean }>();
-  const shares = new Map<string, any>();
+  const shares = new Map<string, any>(), orders = new Map<string, { team: string; at: number; refunded?: number }>();
   let tries: { id: number; what: string; who: string; at: number }[] = [], next = 1;
-  const until = (team: string) => { const at = teams.get(team)?.paidAt; return at === undefined ? null : new Date(at).setUTCFullYear(new Date(at).getUTCFullYear() + 1); };
+  const year = (t: number, n: number) => new Date(t).setUTCFullYear(new Date(t).getUTCFullYear() + n);
+  const until = (team: string) => { const at = teams.get(team)?.paidAt; return at === undefined ? null : year(at, 1); };
+  const count = (team: string) => {
+    const theirs = [...orders.values()].filter((o) => o.team === team).sort((a, b) => a.at - b.at), refund = Math.max(...theirs.map((o) => o.refunded ?? 0));
+    let start: number | undefined;
+    for (const o of theirs) if (!o.refunded) start = start === undefined ? o.at : Math.max(o.at, year(start, 1));
+    if (refund && (start === undefined || year(start, 1) < refund)) start = year(refund, -1);
+    teams.get(team)!.paidAt = start;
+  };
   const paid = (team: string) => (until(team) ?? 0) > Date.now();
   const person = (team: string): Person => { const t = teams.get(team)!, end = until(team); return { user: t.user, name: t.person, team, teamName: t.name, paid: paid(team), until: end === null ? null : iso(end) }; };
   const fresh = (c: { at: number }) => c.at > Date.now() - 10 * MINUTE;
@@ -89,6 +100,13 @@ function memory(): World {
       return out.map(({ file, t, last }) => { t.swept = true; return { file, last }; });
     },
     async dropTrash(files) { for (const f of files) trash.delete(f); },
+    async markPaid(team, order, at) {
+      if (!teams.has(team)) return null;
+      const known = orders.get(order);
+      if (known) { if (known.team !== team) throw new Error('This order belongs to another team'); return false; }
+      orders.set(order, { team, at: Math.min(Date.parse(at), Date.now()) }); count(team); return true;
+    },
+    async refundOrder(order, at) { const o = orders.get(order); if (!o) return null; if (o.refunded) return false; o.refunded = Math.min(Date.parse(at), Date.now()); count(o.team); return true; },
   };
   return {
     db,
@@ -124,18 +142,149 @@ function postgres(): World {
 }
 
 describe.each([['memory', memory], ...(real ? [['postgres', postgres] as const] : [])] as const)('the server on %s', (_name, make) => {
-  let world: World, server: ReturnType<typeof createServer>, stored: Map<string, number>, log: string[], work: Promise<unknown>[], clock: number, users: Map<string, { id: string; name: string }>, down: boolean;
+  let world: World, server: ReturnType<typeof createServer>, stored: Map<string, number>, log: string[], work: Promise<unknown>[], clock: number, users: Map<string, { id: string; name: string }>, down: boolean, shop: Shop;
   beforeEach(async () => {
     if (real) await sql('truncate public.teams, public.attempts, public.connects, public.trash cascade');
     world = make(); stored = new Map(); log = []; work = []; clock = 0; users = new Map(); down = false;
+    shop = { product: PRODUCT, secret: SECRET, start: async (team, back) => `https://polar.sh/checkout/${team}?back=${back}` };
     server = createServer({
-      db: world.db, site: SITE, log: (l) => log.push(l), later: (w) => work.push(w), now: () => Date.now() + clock,
+      shop, db: world.db, site: SITE, log: (l) => log.push(l), later: (w) => work.push(w), now: () => Date.now() + clock,
       auth: { user: async (t) => users.get(t) ?? null },
       files: {
         uploadUrl: async (f) => `up:${f}`, downloadUrl: async (f, s) => `down:${f}:${s}`, size: async (f) => { if (down) throw new Error('storage is down'); return stored.get(f) ?? null; },
         remove: async (list) => { for (const f of list) stored.delete(f); },
       },
     });
+  });
+
+  /* ---------- Paying ---------- */
+
+  const signed = (body: string, { secret = SECRET, at = Date.now() }: { secret?: string; at?: number } = {}) => {
+    const t = String(Math.floor(at / 1000));
+    return { 'webhook-id': 'msg_1', 'webhook-timestamp': t, 'webhook-signature': `v1,${createHmac('sha256', Buffer.from(secret.slice(6), 'base64')).update(`msg_1.${t}.${body}`).digest('base64')}` };
+  };
+  async function polar(event: Say, headers?: Record<string, string>) {
+    const body = JSON.stringify(event), r = await server.handle(new Request('https://x.test/api/polar', { method: 'POST', headers: headers ?? signed(body), body }));
+    return { status: r.status, ...(await r.json() as Say) } as Say;
+  }
+  const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+  const order = (type: string, team: string | undefined, id: string, days = 0, more: Say = {}) => ({
+    type, timestamp: ago(days), data: { id, paid: true, status: type === 'order.refunded' ? 'refunded' : 'paid', product_id: PRODUCT, created_at: ago(days), metadata: team ? { team } : {}, customer: { email: 'ana@example.com' }, ...more },
+  });
+  /** Days left, rounded. 0 when it is over, null for a team that never paid. */
+  const left = async (as: string) => { const { team } = await ask('GET', '/me', { as }); return team.until === null ? null : team.paid ? Math.round((Date.parse(team.until) - Date.now()) / DAY) : 0; };
+  const years = (n: number, from = 0) => { const d = new Date(Date.now() - from * DAY); return Math.round((d.setUTCFullYear(d.getUTCFullYear() + n) - Date.now()) / DAY); };
+
+  it('starts a checkout for the team of who asks', async () => {
+    const me = await addon('Ana', false);
+    expect(await ask('POST', '/checkout', { as: me.user })).toEqual({ status: 200, url: `https://polar.sh/checkout/${me.team}?back=${SITE}/account` });
+    expect((await ask('GET', '/me', { as: me.user })).team.buy).toBe(true);
+    // The addon's token can't spend money, and nobody else can either.
+    for (const as of [me.token, undefined]) expect((await ask('POST', '/checkout', { as })).error).toBe('signed_out');
+    expect(await left(me.user)).toBeNull();
+    for (let i = 0; i < 19; i++) await ask('POST', '/checkout', { as: me.user });
+    expect((await ask('POST', '/checkout', { as: me.user })).error).toBe('too_many');
+  });
+  it('sells nothing until it is open, or only to one team', async () => {
+    const me = await addon('Ana', false), other = person('Ben');
+    shop.only = me.team;
+    expect((await ask('POST', '/checkout', { as: me.user })).status).toBe(200);
+    expect((await ask('POST', '/checkout', { as: other })).error).toBe('not_open');
+    expect((await ask('GET', '/me', { as: other })).team.buy).toBe(false);
+  });
+  it('gives a year when Polar says an order is paid, once', async () => {
+    const me = await addon('Ana', false), event = order('order.paid', me.team, 'o1');
+    for (let i = 0; i < 3; i++) expect(await polar(event)).toEqual({ status: 200, ok: true });
+    expect(await left(me.user)).toBe(years(1));
+    expect(JSON.stringify(log)).not.toContain('ana@');
+  });
+  it('believes only Polar', async () => {
+    const me = await addon('Ana', false), event = order('order.paid', me.team, 'o1'), body = JSON.stringify(event);
+    const bad: Record<string, string>[] = [{}, signed(body, { secret: `whsec_${randomBytes(24).toString('base64')}` }), signed(body, { at: Date.now() - 6 * MINUTE }), signed(body, { at: Date.now() + 6 * MINUTE }), signed(`${body} `), { ...signed(body), 'webhook-id': 'msg_2' }, { ...signed(body), 'webhook-signature': 'v1,' }];
+    for (const headers of bad) expect((await polar(event, headers)).status).toBe(403);
+    expect(await left(me.user)).toBeNull();
+  });
+  it('adds a year for who pays early, and starts a new one for who pays late', async () => {
+    const early = await addon('Ana', false), late = await addon('Ben', false);
+    await polar(order('order.paid', early.team, 'e1', 340));
+    await polar(order('order.paid', early.team, 'e2'));
+    expect(await left(early.user)).toBe(years(2, 340));
+    await polar(order('order.paid', late.team, 'l1', 500));
+    expect(await left(late.user)).toBe(0);
+    await polar(order('order.paid', late.team, 'l2'));
+    expect(await left(late.user)).toBe(years(1));
+  });
+  it('does not sell a third year', async () => {
+    const me = await addon('Ana', false);
+    await polar(order('order.paid', me.team, 'o1'));
+    expect((await ask('POST', '/checkout', { as: me.user })).status).toBe(200);
+    await polar(order('order.paid', me.team, 'o2'));
+    expect((await ask('POST', '/checkout', { as: me.user })).error).toBe('paid_ahead');
+  });
+  it('takes the links offline after a refund, and brings them back for who pays again', async () => {
+    const me = await addon('Ana', false);
+    await polar(order('order.paid', me.team, 'o1', 3));
+    const { id, file } = await link(me.token);
+    expect((await view(id, { password: PASSWORD })).status).toBe(200);
+    expect((await polar(order('order.refunded', me.team, 'o1', 0, { status: 'partially_refunded' }))).status).toBe(200);
+    expect(await left(me.user)).toBe(years(1, 3));
+    for (let i = 0; i < 2; i++) expect((await polar(order('order.refunded', me.team, 'o1'))).status).toBe(200);
+    expect(await left(me.user)).toBe(0);
+    expect((await view(id, { password: PASSWORD })).error).toBe('gone');
+    expect((await ask('POST', '/shares', { as: me.token, body: wanted() })).error).toBe('not_paid');
+    // Polar tells about the payment once more, late.
+    await polar(order('order.paid', me.team, 'o1', 3));
+    expect(await left(me.user)).toBe(0);
+    await server.sweep();
+    expect(stored.has(file)).toBe(true);
+    await polar(order('order.paid', me.team, 'o2'));
+    expect((await view(id, { password: PASSWORD })).status).toBe(200);
+  });
+  it('removes the links 30 days after a refund', async () => {
+    const me = await addon('Ana', false);
+    await polar(order('order.paid', me.team, 'o1', 60));
+    const { id } = await link(me.token);
+    await polar(order('order.refunded', me.team, 'o1', 31));
+    await server.sweep();
+    await polar(order('order.paid', me.team, 'o2'));
+    expect((await view(id, { password: PASSWORD })).error).toBe('gone');
+  });
+  it('takes only the refunded year away', async () => {
+    const me = await addon('Ana', false);
+    await polar(order('order.paid', me.team, 'o1', 340));
+    await polar(order('order.paid', me.team, 'o2', 5));
+    await polar(order('order.refunded', me.team, 'o2'));
+    expect(await left(me.user)).toBe(years(1, 340));
+  });
+  it('understands a refund that arrives before its payment', async () => {
+    const me = await addon('Ana', false);
+    await polar(order('order.refunded', me.team, 'o1'));
+    await polar(order('order.paid', me.team, 'o1'));
+    expect(await left(me.user)).toBe(0);
+  });
+  it('treats a lost dispute as a refund, and not one that is open or won', async () => {
+    const me = await addon('Ana', false);
+    await polar(order('order.paid', me.team, 'o1', 3));
+    const dispute = (status: string) => polar({ type: 'dispute.updated', timestamp: ago(0), data: { id: 'd1', status, order_id: 'o1' } });
+    for (const status of ['needs_response', 'under_review', 'won']) expect((await dispute(status)).status).toBe(200);
+    expect(await left(me.user)).toBe(years(1, 3));
+    await dispute('lost');
+    expect(await left(me.user)).toBe(0);
+  });
+  it('says ok to what it has no use for, so that Polar does not switch it off', async () => {
+    const me = await addon('Ana', false);
+    for (const event of [
+      { type: 'customer.created', data: {} }, { type: 'order.paid' }, order('order.paid', me.team, 'x1', 0, { product_id: randomUUID() }), order('order.paid', me.team, 'x2', 0, { paid: false }),
+      order('order.paid', undefined, 'x3'), order('order.paid', 'nonsense', 'x4'), order('order.paid', randomUUID(), 'x5'), { type: 'dispute.updated', data: { status: 'lost', order_id: 'nobody' } },
+    ]) expect(await polar(event)).toEqual({ status: 200, ok: true });
+    expect(await left(me.user)).toBeNull();
+    expect(log).toEqual(['polar: order x3 has no team', 'polar: order x4 has no team', expect.stringMatching(/^polar: the team of order x5 is gone$/)]);
+  });
+  it('reads events that are too big for other calls, up to a limit', async () => {
+    const me = await addon('Ana', false);
+    expect((await polar(order('order.paid', me.team, 'o1', 0, { notes: 'x'.repeat(100_000) }))).status).toBe(200);
+    expect(await left(me.user)).toBe(years(1));
+    expect((await polar({ type: 'x', data: { notes: 'x'.repeat(600_000) } })).status).toBe(413);
   });
 
   // What goes on after an answer would get in the way of the next test.
@@ -524,24 +673,25 @@ describe.runIf(real)('the rights in the database', () => {
     expect(await as('service_role', "select public.open_share('x') is null")).toBe('t');
     expect(await sql("select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'shares'")).toBe('f|20971520|{application/gzip}');
   });
-  it('takes each order once, and never shortens the time', async () => {
+  it('takes each order once, and adds the years up', async () => {
     await sql('truncate public.teams, public.trash cascade');
     const [a, b] = [randomUUID(), randomUUID()];
     await sql(`insert into public.teams (id, name) values ('${a}', 'a'), ('${b}', 'b')`);
     const pay = (team: string, order: string, ago: string) => as('service_role', `select public.mark_paid('${team}', '${order}', now() - interval '${ago}')`);
-    const days = () => sql(`select extract(day from now() - paid_at) from public.teams where id = '${a}'`);
+    const until = () => sql(`select public.paid_until(paid_at)::date - now()::date from public.teams where id = '${a}'`), days = (text: string) => sql(`select (${text})::date - now()::date`);
     expect((await Promise.all(Array.from({ length: 5 }, () => pay(a, 'one', '100 days')))).sort()).toEqual(['f', 'f', 'f', 'f', 't']);
-    expect(await days()).toBe('100');
-    expect(await pay(a, 'older', '200 days')).toBe('t');
-    expect(await days()).toBe('100');
-    expect(await pay(a, 'two', '10 days')).toBe('t');
+    expect(await until()).toBe(await days("now() - interval '100 days' + interval '1 year'"));
     // The first order is told again, with another time.
     expect(await pay(a, 'one', '0 days')).toBe('f');
-    expect(await days()).toBe('10');
+    expect(await until()).toBe(await days("now() - interval '100 days' + interval '1 year'"));
     await expect(pay(b, 'one', '0 days')).rejects.toThrow('another team');
-    await expect(pay(randomUUID(), 'three', '0 days')).rejects.toThrow('foreign key');
-    expect(await pay(a, 'ahead', '-50 days')).toBe('t');
-    expect(await days()).toBe('0');
+    expect(await pay(randomUUID(), 'three', '0 days')).toBe('');
+    // A clock that runs ahead gives no more than the others, and orders that come together all count.
+    expect((await Promise.all([pay(a, 'ahead', '-50 days'), pay(a, 'two', '10 days'), pay(a, 'older', '200 days')]))).toEqual(['t', 't', 't']);
+    expect(await until()).toBe(await days("now() - interval '200 days' + interval '4 years'"));
+    expect((await Promise.all(['two', 'two', 'ahead'].map((o) => as('service_role', `select public.refund_order('${o}', now())`)))).sort()).toEqual(['f', 't', 't']);
+    expect(await until()).toBe(await days("now() - interval '200 days' + interval '2 years'"));
+    expect(await as('service_role', "select public.refund_order('nobody', now())")).toBe('');
     for (const role of ['anon', 'authenticated']) await expect(as(role, `select public.mark_paid('${a}', 'x', now())`)).rejects.toThrow('permission denied');
   });
   it('takes the team, its links and tokens along when somebody deletes their account', async () => {
@@ -594,11 +744,32 @@ describe('its secrets', () => {
 
 describe('its place in Deno', () => {
   it('imports what only Node has as a global', () => {
-    for (const file of ['index', 'server', 'supabase']) {
+    for (const file of ['index', 'server', 'billing', 'supabase']) {
       const code = readFileSync(new URL(`../supabase/functions/api/${file}.ts`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
       expect(code, file).not.toMatch(/\b(process|global|setImmediate|require|__dirname)\b/);
       if (/\bBuffer\b/.test(code)) expect(code, file).toContain("import { Buffer } from 'node:buffer'");
     }
+  });
+});
+
+describe('its calls to Polar', () => {
+  const keys: Record<string, string> = { POLAR_TOKEN: 'polar_oat_x', POLAR_PRODUCT: PRODUCT, POLAR_WEBHOOK_SECRET: SECRET };
+  it('is closed while a key is missing', () => {
+    for (const missing of Object.keys(keys)) expect(openShop((n) => (n === missing ? undefined : keys[n]))).toBeUndefined();
+  });
+  it('asks for one product, and passes the team along', async () => {
+    const asked: [string, RequestInit][] = [];
+    const reply = (status: number, body: Say) => (async (url: string, init: RequestInit) => { asked.push([url, init]); return new Response(JSON.stringify(body), { status }); }) as typeof fetch;
+    expect(await openShop((n) => keys[n], reply(201, { url: 'https://buy.polar.sh/x' }))!.start('t1', `${SITE}/account`)).toBe('https://buy.polar.sh/x');
+    expect(asked[0]![0]).toBe('https://api.polar.sh/v1/checkouts/');
+    expect(JSON.parse(String(asked[0]![1].body))).toEqual({ products: [PRODUCT], metadata: { team: 't1' }, success_url: `${SITE}/account?paid=1`, return_url: `${SITE}/account` });
+    for (const answer of [reply(422, { detail: 'secret' }), reply(201, { url: 'https://evil.example/polar.sh/' }), reply(201, {})]) await expect(openShop((n) => keys[n], answer)!.start('t1', SITE)).rejects.toThrow(/^Polar (answered 422|gave no address)/);
+  });
+  it('knows the signature of an older secret too', () => {
+    const body = '{}', at = String(Math.floor(Date.now() / 1000)), mac = createHmac('sha256', SECRET).update(`m.${at}.${body}`).digest('base64');
+    const headers = new Headers({ 'webhook-id': 'm', 'webhook-timestamp': at, 'webhook-signature': `v1,AAAA v1,${mac}` });
+    expect(signedByPolar(headers, body, SECRET, Date.now())).toBe(true);
+    expect(signedByPolar(headers, body, '', Date.now())).toBe(false);
   });
 });
 
