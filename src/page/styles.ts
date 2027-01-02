@@ -1,3 +1,15 @@
+import type { CSSProperties } from 'react';
+
+/** The colours of Storybook's theme, by the names that the stylesheet uses. */
+export const colorsIn = (theme: any) => {
+  const dark = theme.base === 'dark';
+  return {
+    '--app': theme.appBg, '--surface': theme.appContentBg, '--bar': theme.barBg ?? theme.appContentBg, '--ink': theme.textColor, '--soft': theme.textMutedColor, '--edge': theme.appBorderColor,
+    '--font': theme.fontBase, '--mono': theme.fontCode, '--red': dark ? '#ff6a45' : '#d92d0a', '--pick': theme.colorSecondary ?? '#006deb', '--shade': dark ? 'rgb(0 0 0 / .5)' : 'rgb(27 26 23 / .16)',
+    colorScheme: dark ? 'dark' : 'light',
+  } as CSSProperties;
+};
+
 /** The page's stylesheet. Greys come from Storybook's theme, so it follows light, dark and custom themes. */
 export const styles = /* css */ `
 .jc{--canary:#ffdf5c;--black:#1b1a17;--ok:#1a7f45;--warn:#8f5b00;--tint:color-mix(in srgb,var(--ink) 7%,transparent);--tint2:color-mix(in srgb,var(--ink) 12%,transparent);--focus:0 0 0 2px var(--surface),0 0 0 4px var(--pick);--ground:color-mix(in srgb,var(--surface) 95.5%,#000);--pickfill:var(--pick);
@@ -238,7 +250,12 @@ a.jc-row{color:inherit;text-decoration:none}
 .jc-note .jc-write{display:flex;align-items:flex-end;gap:4px}
 .jc-note .jc-write textarea{flex:1;min-width:0;min-height:32px;max-height:180px;padding:6px 8px;background:none}
 .jc-note .jc-write textarea:focus-visible{box-shadow:none}
+.jc-write .jc-field{margin-top:10px}
 .jc-note .jc-field{margin:4px 4px 6px}
+.jc-note .jc-write:has(.jc-field){flex-wrap:wrap}
+.jc-note .jc-write .jc-send{order:1}
+.jc-note .jc-write .jc-field{order:2;flex:1 0 calc(100% - 8px)}
+.jc-note .jc-write:has(.jc-field) textarea{flex-basis:calc(100% - 40px)}
 .jc-btn.jc-send{width:28px;height:28px;margin:2px;border-radius:50%;background:var(--pickfill);color:#fff!important}
 .jc-btn.jc-send:disabled{background:var(--tint2);color:var(--soft)!important}
 .jc-pop-title{padding:3px 8px 6px!important;font-weight:600}
@@ -284,9 +301,6 @@ a.jc-row{color:inherit;text-decoration:none}
 .jc-connect{font:600 26px/1.3 var(--mono);letter-spacing:.06em;text-align:center;user-select:all}
 .jc-bar-fill{height:4px;border-radius:2px;background:var(--tint2);overflow:hidden}
 .jc-bar-fill i{display:block;height:100%;border-radius:2px;background:var(--ink);transition:width .2s}
-.jc-soon{display:flex;align-items:center;gap:8px;color:var(--soft)}
-.jc-soon span{margin-left:auto;font-size:12px}
-.jc-more .jc-soon{min-height:30px;padding:4px 8px}
 .jc-chips{display:flex;flex-wrap:wrap;gap:5px;padding:4px 4px 6px}
 .jc-chips>span{width:100%;color:var(--soft);font-size:12px}
 .jc-chip{max-width:100%;height:26px;padding:0 9px;border:0;border-radius:13px;background:var(--tint);font-size:12px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -404,11 +418,13 @@ a.jc-row{color:inherit;text-decoration:none}
 .jc-quiet{margin:3px 0 0 -9px;gap:0}
 .jc-quiet .jc-btn{color:var(--soft)!important;font-weight:400!important}
 .jc-quiet .jc-btn:hover{color:var(--ink)!important}
+.jc-quiet .jc-sure,.jc-quiet .jc-sure:hover{color:var(--red)!important;font-weight:600!important}
 .jc-who{display:flex;align-items:center;gap:6px;min-width:0}
 .jc-who b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jc-who span{flex:0 9 auto;color:var(--soft);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jc-who time{margin-left:auto;color:var(--soft);font-size:12px;flex:none}
-.jc-ai{padding:0 5px;border-radius:4px;background:var(--tint2);font-size:10.5px;font-style:normal;font-weight:600;line-height:16px}
+.jc-about{color:var(--soft);font-size:12px}
+.jc-ai{flex:none;white-space:nowrap;padding:0 5px;border-radius:4px;background:var(--tint2);font-size:10.5px;font-style:normal;font-weight:600;line-height:16px}
 .jc-busy{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600}
 .jc-busy::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--canary);box-shadow:0 0 0 1.5px var(--black)}
 .jc-write textarea{display:block;width:100%;padding:7px 10px;border:0;border-radius:7px;background:var(--tint);resize:none;field-sizing:content;max-height:200px}

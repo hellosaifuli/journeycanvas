@@ -17,11 +17,8 @@ export function createElement(type: any, props: any, ...kids: any[]) {
   }
   const name = props?.className;
   // There are no stories to go back to, nothing to share and only one journey to choose from.
-  if (props?.['aria-label'] === 'Back to your stories' || name === 'jc-share-open') return null;
+  if (name === 'jc-back' || name === 'jc-share-open') return null;
   if (name === 'jc-switch') return make('h1', { className: 'jc-title' }, kids[0]?.props.children);
-  if (name === 'jc-tag' && kids[0] === 'View only') return make(type, { className: name }, ...kids);
-  // Approving happens in the team's own Storybook.
-  if (kids[0] === 'Review and approve') return make(type, props, 'Review');
   return make(type, props, ...kids);
 }
 

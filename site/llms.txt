@@ -6,8 +6,8 @@
 - Install: `npx storybook add storybook-addon-journey-canvas`
 - Needs: React, Storybook 10.6 or 11, and Node 22.12 or later (Storybook 10.6 also runs on Node 20.19). Tested with Vite, Next.js and webpack.
 - Works best when Storybook has stories for whole screens, not only small parts.
-- Ready today: canvas, play, missing screens and states, comments, approval, sharing a link to your own online Storybook, and AI agents over MCP.
-- Coming soon, not available yet: one free link at a time for a client, and a paid Team plan ($15 a month per team, $12 for the first 3 months after it opens) with passwords, version history, teammates, and links for 10 projects.
+- Ready today: canvas, play, missing screens and states, comments, approval, sharing a link to your own online Storybook, AI agents over MCP, and one free link at a time for a client, who can comment and approve without an account. It works for 30 days and has no password.
+- Team plan: $15 a month per team, $12 for the first 3 months after it opens. Cancel at any time. Adds passwords, version history, teammates, client comments inside Storybook, and links for 10 projects. Money back within 14 days.
 - AI agents have no tool for approving. People approve.
 - It is not Adobe's "Journey canvas" in Customer Journey Analytics.
 

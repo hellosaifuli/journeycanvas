@@ -1,4 +1,4 @@
-/* Plays the server for one client link, in memory, so that the next version of the page behind a link (demo/client/app.js) runs on the homepage. Nothing that is written here is sent anywhere.
+/* Plays the server for one client link, in memory, so that the real page behind a link (s/app.js) runs on the homepage. Nothing that is written here is sent anywhere.
    The two versions of the link are real copies of the demo's screens: demo/link-1.bin and link-2.bin, made by demo-src/copies.mjs. The calls are in docs/hosted-links.md. */
 window.JCLink = (() => {
 const ID = 'sample', SLUG = 'buy-a-ticket', ago = minutes => new Date(Date.now() - minutes * 6e4).toISOString(), real = window.fetch.bind(window), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -35,7 +35,7 @@ return {
   async mount({ shared }) {
     link = { version: 2, password: false, me: null, comments: [], approvals: [], versions: [], ...shared };
     const open = await new Response((await real(`demo/link-${link.version}.bin`)).body.pipeThrough(new DecompressionStream('gzip'))).json(); journey = open.journey;
-    const here = location.href, app = document.createElement('script'); app.src = '/demo/client/app.js';
+    const here = location.href, app = document.createElement('script'); app.src = '/s/app.js';
     history.replaceState(null, '', `/s/${ID}`);
     try { await new Promise((ok, no) => { app.onload = ok; app.onerror = no; document.body.append(app); }); } finally { history.replaceState(null, '', here); }
   },

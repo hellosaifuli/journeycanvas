@@ -96,6 +96,17 @@ describe('reading and writing a file', () => {
   });
 });
 
+describe('a comment from a client link', () => {
+  it('keeps its marks in the file, and a file without them stays the same', () => {
+    const c = { id: 'a1', screen: 's', x: 0, y: 0, text: 'Hi', by: 'Ana', client: true, at: '2027-01-01T00:00:00.000Z', link: true, replies: [{ text: 'Yes', by: 'Ana', client: true, at: '2027-01-01T00:00:00.000Z' }, { text: 'No', by: 'Sam', at: '2027-01-01T00:00:00.000Z' }] };
+    const j = readJourney({ screens: [{ id: 's', missing: 'S' }], comments: [c] });
+    expect(j.comments).toEqual([c]);
+    expect(parseJourney(printJourney(j))).toEqual(j);
+    const plain = readJourney({ screens: [{ id: 's', missing: 'S' }], comments: [{ ...c, client: 'yes', link: 1, replies: [] }] });
+    expect(printJourney(plain)).not.toMatch(/client|link":/);
+  });
+});
+
 describe('patches', () => {
   it('adds, replaces in place, and removes by id', () => {
     const j = applyPatch(full, { name: ' New ', size: 'tablet', screens: { home: screen('ignored', { x: 9 }), pay: screen('pay'), sold: null }, links: { 'home-cart': null } });

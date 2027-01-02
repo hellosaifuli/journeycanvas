@@ -17,11 +17,11 @@ A Storybook addon that connects your coded screens into user journeys. See the w
 | **Together** | See the named pointers of teammates who have the same Storybook open. |
 | **Share** | Copy a link that opens the journey in your online Storybook, to look at and play. |
 | **AI agents** | Claude Code, Codex, VS Code Copilot and others, several at once. They draft journeys, find gaps and work through comments. They get no tool for approving. |
-| **Your files** | Journeys are small files in your repo, so they go through pull requests. No account, and the addon sends nothing anywhere. |
+| **Your files** | Journeys are small files in your repo, so they go through pull requests. No account, and the addon sends nothing anywhere unless you make a client link. |
 
 All of it is free.
 
-**Coming soon:** links for clients who can't open your Storybook. A paid [Team plan](https://journeycanvas.hellosaiful.com/#pricing) will add a password to them, and version history. None of this works yet.
+For clients who can't open your Storybook there is a **client link**, with a free account: one at a time, online for 30 days. They comment and approve there. **Coming soon:** a paid [Team plan](https://journeycanvas.hellosaiful.com/#pricing) with passwords, versions, teammates, and the clients' comments back in your Storybook.
 
 ## Install
 
@@ -87,6 +87,10 @@ Press **Share**, fill in where your built Storybook is online, and copy the link
 You put the built Storybook online yourself, for example on Vercel, Netlify or Chromatic. The link has no password of its own. If your host can protect a site with one, use that.
 
 To work on one canvas together, start Storybook at your computer's own network address, for example `storybook dev -p 6006 --host 192.168.1.20`, and send a teammate the network address it prints. They fill in their name, and you see each other's pointers. Everybody on your network can open and change it while it runs. Don't use `--host 0.0.0.0`: Storybook then answers under any name, so a website you visit could reach it too. An AI agent gets a pointer too, on the screen or comment it is working on.
+
+### A link for clients
+
+Under **Share** you can also make a link that opens without your Storybook. Sign in with GitHub in the tab that opens, then press the button to make the link. The addon uploads a still copy of each screen, without your code or its scripts, and your client can look, play, comment and approve. Anybody who has the link can open it, so don't put secrets in the screens. You see and delete your links in [your account](https://journeycanvas.hellosaiful.com/account).
 
 ## Connect an AI agent
 

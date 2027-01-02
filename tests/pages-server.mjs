@@ -1,5 +1,5 @@
 /**
- * Serves site/ the way Vercel does, by the rewrites and headers in vercel.json, with a server that follows docs/hosted-links.md but keeps everything in memory.
+ * Serves site/ the way Vercel does, by the rewrites and headers in vercel.json, with a small server of its own for /s/abc123 and /connect, and the real one (tests/real.mjs) for the account.
  * The tests use it, and `node tests/pages-server.mjs` leaves it running to look at the pages by hand.
  */
 import { createHash } from 'node:crypto';
@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { start as startReal } from './real.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), site = join(root, 'site');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain' };
@@ -47,37 +48,73 @@ export function makeBundle(photos = PHOTOS) {
 
 export function startServer(port, bundle) {
   const { rewrites, headers } = JSON.parse(read('vercel.json'));
-  const now = Date.now(), at = (days) => new Date(now - days * 864e5).toISOString();
   /** What a test can look at and change. `trouble` holds an answer for the next call to a path. */
   const world = {
-    password: 'donuts for all', packed: gzipSync(JSON.stringify(bundle)), code: 'KMPT-4827', approved: false, calls: [], paid: true, until: '2027-12-30T12:00:00.000Z', trouble: {}, tries: 0,
-    shares: [
-      { id: 'abc123', name: 'Order a snack', slug: 'order-a-snack', screens: 9, bytes: 812345, views: 14, createdAt: at(20), updatedAt: at(1) },
-      { id: 'def456', name: 'Sign up and choose a plan', slug: 'sign-up', screens: 12, bytes: 912345, views: 3, createdAt: at(30), updatedAt: at(9) },
-      { id: 'ghi789', name: 'Book a table for a large group on a holiday', slug: 'book-a-table', screens: 1, bytes: 112345, views: 1, createdAt: at(60), updatedAt: at(48) },
-      { id: 'jkl012', name: 'Refund a ticket', slug: 'refund', screens: 6, bytes: 312345, views: 0, createdAt: at(80), updatedAt: at(70) },
-      { id: 'mno345', name: 'Invite the team', slug: 'invite', screens: 4, bytes: 212345, views: 27, createdAt: at(500), updatedAt: at(400) },
-    ],
+    password: 'donuts for all', packed: gzipSync(JSON.stringify(bundle)), code: 'KMPT-4827', approved: false, calls: [], buy: false, trouble: {}, tries: 0,
+    /** The real server of tests/real.mjs, once `world.account()` started one. It answers for the account, and for the links that are on it. */
+    real: null,
   };
-  const api = (method, path, body, user) => {
+  /**
+   * A new database with Robin in it, who signs in with the token `good`, and with a team that paid and has five links.
+   * `id('Refund a ticket')` is a link's id, `team` the team's, `storybook` the token of Robin's Storybook, and `join('Mia')` puts somebody in the team.
+   */
+  // Polar, once `world.buy` is on. Before that nobody can buy.
+  const shop = { product: 'team', secret: 'whsec_test', get only() { return world.buy ? undefined : 'nobody'; }, start: async () => 'https://polar.sh/checkout/polar_c_test' };
+  world.account = async () => {
+    const real = await startReal({ site: `http://localhost:${port}`, shop }), { sql, ask } = real, robin = real.person('Robin Doe');
+    real.people.set('good', real.people.get(robin));
+    const { team: { id: team } } = await ask('GET', '/me', { as: 'good' }), storybook = await real.addon('good'), ids = {};
+    await ask('POST', '/team/name', { as: 'good', body: { name: 'Snack Shop' } });
+    await real.pay(team, 3);
+    for (const [name, slug, screens, views, made, updated] of [
+      ['Order a snack', 'order-a-snack', 9, 14, 20, 1], ['Sign up and choose a plan', 'sign-up', 12, 3, 30, 9], ['Book a table for a large group on a holiday', 'book-a-table', 1, 1, 60, 48],
+      ['Refund a ticket', 'refund', 6, 0, 80, 70], ['Invite the team', 'invite', 4, 27, 500, 400],
+    ]) {
+      ids[name] = (await real.publish(storybook, world.packed, { name, slug, screens, password: 'donuts for all' })).id;
+      await sql('update public.shares set views = $2, created_at = now() - make_interval(days => $3), updated_at = now() - make_interval(days => $4) where id = $1', [ids[name], views, made, updated]);
+    }
+    const join = async (name, token) => {
+      // The token that `person` makes has the name in it, and not every name fits in a header.
+      const as = token ?? `member-${real.people.size}`;
+      real.people.set(as, real.people.get(real.person(name)));
+      // Their own team comes first in the list. Here both can be made in the same millisecond, so it gets a day.
+      await ask('GET', '/me', { as });
+      await sql("update public.members set created_at = now() - interval '1 day' where user_id = $1", [real.people.get(as).id]);
+      const { url } = await ask('POST', '/team/invite', { as: 'good' });
+      await ask('POST', '/invite/join', { as, body: { invite: url.split('#join=')[1] } });
+      return as;
+    };
+    /** A client who opens a link, and gives a way to call the server as them. */
+    const client = async (link, name) => {
+      const { pass } = await ask('POST', `/view/${link}`, { body: { password: 'donuts for all' } }), { guest } = await ask('POST', `/view/${link}/name`, { body: { pass, name } });
+      return (act, body) => ask('POST', `/view/${link}/${act}`, { body: { pass, guest, ...body } });
+    };
+    return world.real = Object.assign(real, { team, storybook, join, client, id: (name) => ids[name] });
+  };
+  const api = async (method, path, body, token) => {
     const no = (status, error, message) => [status, { error, message }];
     const key = `${method} ${path}`;
     world.calls.push([key, body]);
     if (world.trouble[key]) return world.trouble[key];
-    const [, what, id, act] = path.split('/');
+    const [, what, id] = path.split('/');
+    if (world.real && what !== 'connect' && id !== 'abc123') {
+      const r = await world.real.handle(new Request(`https://x.test/api${path}`, { method, headers: token ? { Authorization: `Bearer ${token}` } : {}, body: method === 'GET' ? undefined : JSON.stringify(body) }));
+      return [r.status, await r.json()];
+    }
+    const user = token === 'good';
     if (what === 'view') {
       if (id !== 'abc123') return no(404, 'gone', 'This link doesn’t work any more.');
-      if (body.pass ? body.pass === `pass-${world.password}` : body.password === world.password) return [200, { name: 'Order a snack', file: `https://wobuklmwuoxwewnruevo.supabase.co/storage/v1/object/sign/bundles/abc123?token=x`, pass: `pass-${world.password}` }];
+      const right = body.pass ? body.pass === `pass-${world.password}` : body.password === world.password, feedback = { version: 1, updatedAt: '2027-01-01T12:00:00.000Z', comments: [], removed: [], approvals: [] };
+      if (path.endsWith('/feedback')) return right ? [200, { ...feedback, me: null }] : no(401, 'wrong_password', 'The password has changed.');
+      if (right) return [200, { version: 1, feedback, me: null, history: false, name: 'Order a snack', file: `https://wobuklmwuoxwewnruevo.supabase.co/storage/v1/object/sign/bundles/abc123?token=x`, pass: `pass-${world.password}` }];
+      // The page first asks without a password, in case the link has none. That is not a try.
+      if (!body.pass && body.password === undefined) return no(401, 'wrong_password', 'This link has a password.');
       return ++world.tries > 10 ? no(429, 'too_many', 'Too many tries.') : no(401, 'wrong_password', 'That isn’t the password.');
     }
     if (!user) return no(401, 'signed_out', 'Sign in again.');
-    if (path === '/me') return [200, { user: { name: 'Robin Doe' }, team: { id: 't1', name: 'Snack Shop', paid: world.paid, until: world.until } }];
+    if (path === '/me') return [200, { user: { name: 'Robin Doe' }, team: { id: 't1', name: 'Snack Shop', role: 'owner', paid: true, until: '2027-12-30T12:00:00.000Z' } }];
     if (path === '/connect/info') return body.code === world.code ? [200, { code: world.code, startedAt: new Date(Date.now() - 70e3).toISOString() }] : no(404, 'code_gone', 'This code has run out.');
     if (path === '/connect/approve') { if (body.code !== world.code) return no(404, 'code_gone', 'This code has run out.'); world.approved = true; return [200, { ok: true }]; }
-    if (path === '/disconnect') return [200, { ok: true }];
-    if (path === '/shares' && method === 'GET') return [200, { shares: world.shares.map((s) => ({ ...s, url: `https://journeycanvas.hellosaiful.com/s/${s.id}` })) }];
-    if (what === 'shares' && act === 'password') return body.password?.length >= 8 ? [200, { ok: true }] : no(400, 'bad_password', 'Use at least 8 characters.');
-    if (what === 'shares' && method === 'DELETE') { world.shares = world.shares.filter((s) => s.id !== id); return [200, { ok: true }]; }
     return no(404, 'gone', 'Not here.');
   };
   const server = createServer(async (req, res) => {
@@ -92,7 +129,7 @@ export function startServer(port, bundle) {
         const to = destination.replace(/:(\w+)\*/, (_, n) => m.groups[n] ?? '').split('/functions/v1/api')[1];
         let raw = '';
         for await (const part of req) raw += part;
-        const [status, said] = api(req.method, to, raw ? JSON.parse(raw) : {}, /^Bearer good/.test(req.headers.authorization ?? ''));
+        const [status, said] = await api(req.method, to, raw ? JSON.parse(raw) : {}, /^Bearer (\S+)/.exec(req.headers.authorization ?? '')?.[1]);
         return res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(said));
       }
       found = file(destination);

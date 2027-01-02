@@ -1,7 +1,8 @@
-/** Talks to the server that keeps links with a password. Nothing here runs until somebody presses Sign in, or has signed in before and opens the Share panel. */
+/** Talks to the server that keeps links with a password. Nothing here runs until somebody presses Sign in, or has signed in before. */
 import type { Journey, Prints, Stories } from '../journey';
 import { SERVICE } from './api';
-import type { Account, Failure, Polled, SharedLink, Started } from './api';
+import type { Account, Failure, Feedback, Polled, SharedLink, Started } from './api';
+import type { Known } from './clients';
 import { makeBundle } from './freeze';
 import { pack } from './pack';
 
@@ -11,12 +12,18 @@ export class Refused extends Error implements Failure {
 }
 
 const KEY = 'journey-canvas/token';
+export const FREE_DAYS = 30;
 const QUICK = 15_000, SLOW = 5 * 60_000;
 /** For a browser that keeps nothing, such as a private window: signed in until the page reloads. */
 let kept = '';
 const token = () => { try { return localStorage.getItem(KEY) ?? kept; } catch { return kept; } };
 const keep = (t: string) => { kept = t; try { if (t) localStorage.setItem(KEY, t); else localStorage.removeItem(KEY); } catch { /* private window */ } };
 export const signedIn = () => !!token();
+
+/** Tells the rest of the page that somebody signed in or out here, or that their links changed. */
+const watching = new Set<() => void>();
+export const watch = (tell: () => void) => { watching.add(tell); return () => { watching.delete(tell); }; };
+const changed = () => { for (const tell of watching) tell(); };
 
 /** Runs one request with a time limit. Covers the body too, which can also hang. */
 async function within<T>(ms: number, outer: AbortSignal | undefined, act: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -85,7 +92,7 @@ export async function signIn({ onCode, signal }: { onCode: (a: Asking) => void; 
       if (['offline', 'timeout', 'bad_answer'].includes((e as Refused).error)) continue;
       throw e;
     }
-    if (answer.status === 'done') { keep(answer.token); return { user: answer.user, team: answer.team }; }
+    if (answer.status === 'done') { keep(answer.token); changed(); return { user: answer.user, team: answer.team }; }
   }
   throw new Refused('code_gone', 'The code ran out. Sign in again.');
 }
@@ -94,20 +101,27 @@ export async function signOut() {
   // Signed out here at once, also when the server can't be reached.
   const gone = call('POST', '/signout').catch(() => {});
   keep('');
+  changed();
   await gone;
 }
 
 export const me = (signal?: AbortSignal) => call<Account>('GET', '/me', { signal });
 export const shares = async (signal?: AbortSignal) => (await call<{ shares: SharedLink[] }>('GET', '/shares', { signal })).shares;
 export const setPassword = async (id: string, password: string, signal?: AbortSignal) => { await call('POST', `/shares/${encodeURIComponent(id)}/password`, { body: { password }, signal }); };
-export const remove = async (id: string, signal?: AbortSignal) => { await call('DELETE', `/shares/${encodeURIComponent(id)}`, { signal }); };
+export const remove = async (id: string, signal?: AbortSignal) => { await call('DELETE', `/shares/${encodeURIComponent(id)}`, { signal }); changed(); };
+
+const heard = (f: Feedback) => { if (![f.comments, f.removed, f.approvals].every(Array.isArray)) throw new Refused('bad_answer', 'Something went wrong. Try again.'); return f; };
+/** Sends what happened here to the comments of a link, and gets everything that was said there. In the Team plan. */
+export const sync = async (id: string, comments: Known[], signal?: AbortSignal) => heard(await call<Feedback>('POST', `/shares/${encodeURIComponent(id)}/sync`, { body: { comments }, signal }));
+/** Resolves a comment on the link, or opens it again. */
+export const turn = async (id: string, comment: string, done: boolean, signal?: AbortSignal) => heard(await call<Feedback>('POST', `/shares/${encodeURIComponent(id)}/turn`, { body: { comment, done }, signal }));
 
 /** How far it is. Without numbers the copies are on their way to the server. */
 export interface Progress { done?: number; of?: number }
 export interface ToShare { /** Asked for only when a new link is made, because that is when a project gets its id. */ project: () => Promise<string>; slug: string; journey: Journey; prints: Prints; stories: Stories; comments: boolean; onProgress: (p: Progress) => void; signal?: AbortSignal }
 
-/** Copies every screen and puts the copies online: a new link with a password, or new copies behind a link that is there. */
-export async function publish({ project, onProgress, signal, ...what }: ToShare, to: { password: string } | SharedLink): Promise<SharedLink> {
+/** Copies every screen and puts the copies online: a new link, or new copies behind a link that is there. Without the Team plan a new link has no password, and is online for 30 days. */
+export async function publish({ project, onProgress, signal, ...what }: ToShare, to: { password?: string } | SharedLink): Promise<SharedLink> {
   const { slug, journey } = what;
   let file: Blob, screens: number;
   try {
@@ -135,8 +149,9 @@ export async function publish({ project, onProgress, signal, ...what }: ToShare,
       if (!r.ok) throw new Refused('upload', 'The screens didn’t arrive. Try again.');
     });
     const { id, url } = await call<{ id: string; url: string }>('POST', `/shares/${encodeURIComponent(made.id)}/done`, { signal });
-    const now = new Date().toISOString();
-    return { project: home, slug, views: 0, createdAt: now, ...old, ...about, id, url, updatedAt: now };
+    const now = new Date().toISOString(), password = !old && !!(to as { password?: string }).password;
+    changed();
+    return { project: home, slug, views: 0, createdAt: now, password, until: password ? undefined : new Date(Date.now() + FREE_DAYS * 86_400_000).toISOString(), ...old, online: true, version: (old?.version ?? 0) + 1, ...about, id, url, updatedAt: now };
   } catch (e) {
     // Leaves no half link behind. After an update the old copies simply stay.
     if (!old) void remove(made.id).catch(() => {});

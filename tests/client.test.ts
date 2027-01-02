@@ -166,6 +166,27 @@ describe('signed in', () => {
     expect(paths()).toEqual(['POST /shares/a%2Fb/password', 'DELETE /shares/one']);
   });
 
+  it('sends what the team did to the comments, and turns one', async () => {
+    const said = { version: 1, updatedAt: 'x', comments: [], removed: [], approvals: [] }, known = [{ id: 'c', replies: [], done: { by: 'Sam', at: 'x' } }];
+    replies = { 'POST /shares/one/sync': [{ json: said }, { json: { ok: true } }, { status: 402, json: { error: 'not_paid', message: 'This is part of the Team plan.' } }], 'POST /shares/one/turn': { json: said } };
+    expect(await client.sync('one', known)).toEqual(said);
+    expect(await client.turn('one', 'c', false)).toEqual(said);
+    expect(sent.map((s) => s.body)).toEqual([{ comments: known }, { comment: 'c', done: false }]);
+    expect(await failure(client.sync('one', []))).toMatchObject({ error: 'bad_answer' });
+    expect(await failure(client.sync('one', []))).toMatchObject({ error: 'not_paid' });
+  });
+  it('tells the page when links change or somebody signs out, until it stops listening', async () => {
+    replies = { 'DELETE /shares/one': {}, 'POST /signout': {} };
+    const tell = vi.fn(), stop = client.watch(tell);
+    await client.remove('one');
+    expect(tell).toHaveBeenCalledTimes(1);
+    await client.signOut();
+    expect(tell).toHaveBeenCalledTimes(2);
+    stop();
+    await failure(client.remove('one'));
+    expect(tell).toHaveBeenCalledTimes(2);
+  });
+
   describe('putting a journey online', () => {
     const online = { id: 'one', url: 'https://x.test/s/one', project: 'the-old-project-1', name: 'Old name', slug: 'order-a-snack', screens: 1, bytes: 1, views: 7, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' };
     const good = () => ({ 'POST /shares': { json: { id: 'one', url: 'https://x.test/s/one', upload: { url: FILE } } }, [`PUT ${FILE}`]: {}, 'POST /shares/one/done': { json: { id: 'one', url: 'https://x.test/s/one' } }, 'DELETE /shares/one': {}, 'POST /shares/one/update': { json: { upload: { url: FILE } } } });
@@ -180,6 +201,15 @@ describe('signed in', () => {
       expect(sent[1].headers).toEqual({ 'Content-Type': 'application/gzip' });
       expect(JSON.stringify(frozen.makeBundle.mock.calls)).not.toContain('long enough');
       expect(w.onProgress.mock.calls).toEqual([[{ done: 1, of: 2 }], [{}]]);
+    });
+    it('makes a free link without a password, for 30 days', async () => {
+      replies = good();
+      const link = await client.publish(what(), {});
+      expect(sent[0].body).not.toHaveProperty('password');
+      expect(link).toMatchObject({ password: false, online: true, version: 1 });
+      expect(Math.round((Date.parse(link.until!) - Date.now()) / 86_400_000)).toBe(30);
+      expect(await client.publish(what(), { password: 'long enough' })).toMatchObject({ password: true, until: undefined });
+      expect(await client.publish(what(), { ...link, version: 3 })).toMatchObject({ password: false, until: link.until, version: 4 });
     });
     it('puts new copies behind the same link', async () => {
       replies = good();

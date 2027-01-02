@@ -159,7 +159,7 @@ const recode = (story, as) => { other = [story, as]; all('iframe').forEach(renew
 const ASKS = 'What happens if it’s sold out?';
 
 /* ---------- The cases ---------- */
-/* TEAM: whether people can buy the Team plan. Without it a link has no password, and the two cases that need the plan aren't on the page */
+/* TEAM: whether people can buy the Team plan. Without it a link has no password in the first two cases, and the two that need the plan say that they come later */
 const TEAM = true, SHARED = { paid: TEAM }, SARA = { by: 'Sara', client: true, link: true };
 /* first: what it says while the case stands ready. view: where it looks then. tell: the storyboard, and peak() is where it stands for somebody who wants nothing to move. last: what it says at the end */
 const peak = () => { if (quick) throw PEAK; };
@@ -303,7 +303,7 @@ const CASES = {
     }
   },
   answer: {
-    screens: ROW, lines: PATH, view: ['event', 'search', 'tickets', 'explore'], shared: { ...SHARED, links: [{ slug: SLUG, name: 'Buy a ticket', screens: 4, comments: 1, createdAt: new Date(Date.now() - 9e6).toISOString(), updatedAt: new Date(Date.now() - 9e6).toISOString() }] },
+    screens: ROW, lines: PATH, view: ['event', 'search', 'tickets', 'explore'], shared: { paid: true, links: [{ slug: SLUG, name: 'Buy a ticket', screens: 4, comments: 1, createdAt: new Date(Date.now() - 9e6).toISOString(), updatedAt: new Date(Date.now() - 9e6).toISOString() }] },
     comments: () => [{ id: 'sara000000000001', screen: 'event', x: .5, y: .3, text: 'Can the picture be bigger?', ...SARA, at: new Date(Date.now() - 9e5).toISOString() }],
     first: 'Sara commented on your link. In Team you see it here.', last: 'Sara finds your answer on the same link.',
     async tell() {
