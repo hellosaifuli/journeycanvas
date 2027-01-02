@@ -1,0 +1,71 @@
+/* The demo on a page of its own. Around the window it looks like the website, and what is inside .sb is in demo.css.
+   Rules: no outlines and no gradients, and one shadow, the one under the window. */
+/* System fonts sized to match, so nothing jumps when the web font arrives */
+@font-face{font-family:"Text Stand-in";src:local("Arial"),local("Liberation Sans"),local("Roboto");size-adjust:113.2%;ascent-override:92.8%;descent-override:30.9%;line-gap-override:0%;font-weight:400 500}
+@font-face{font-family:"Text Stand-in";src:local("Arial Bold"),local("Arial-BoldMT"),local("Liberation Sans Bold"),local("Roboto Bold");size-adjust:107%;ascent-override:98.1%;descent-override:32.7%;line-gap-override:0%;font-weight:600 800}
+:root{
+  color-scheme:light;
+  --ink:#0d3b33; --soft:#4a6a63; --mist:#f1f6f3; --mist2:#e4eeea; --blue:#3d8bff;
+  --body:"Parkinsans","Text Stand-in","Avenir Next",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --lift:0 1px 2px rgb(13 59 51/.08),0 10px 30px rgb(13 59 51/.1);
+  --out:cubic-bezier(.2,.8,.2,1);
+  --room:clamp(20px,1.95vw,28px);                  /* around everything */
+  --gap:14px;                                      /* between the bar and the window */
+}
+/* What sits in the window keeps to the addon's own styles, so these leave it alone */
+*{box-sizing:border-box}
+:where(:not(.host *)){min-width:0}
+h1,h2,h3,h4,p,ul,ol{margin:0}
+[hidden]{display:none!important}
+:focus-visible:where(:not(.host *)){outline:3px solid var(--blue);outline-offset:3px;border-radius:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* Everything has its place on one screen: the page never scrolls, also not when the keyboard goes to something that is half out of view. That is why the body clips */
+html{height:100%;overflow:hidden;overscroll-behavior:none;background:var(--mist)}
+body{display:flex;flex-direction:column;height:100%;height:100dvh;margin:0;padding:var(--room);overflow:clip;color:var(--ink);font:16px/1.4 var(--body)}
+.page{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--gap)}
+
+/* Only there when the page is opened on its own */
+.top{flex:none;display:flex;margin:-8px 0 8px 6px}
+.logo{display:flex;align-items:center;gap:10px;min-height:44px;color:inherit;font:600 19px/1 var(--body);letter-spacing:-.035em;text-decoration:none;white-space:nowrap}.logo svg{width:32px;height:25px}
+
+/* ---------- The steps, and what to do next ---------- */
+.deck{flex:none;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:6px;border-radius:14px;background:#fff}
+.steps{display:flex;gap:4px;flex:none}
+.steps button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:0;border-radius:10px;background:none;color:var(--soft);font:500 15.5px/1 var(--body);letter-spacing:-.01em;cursor:pointer;transition:background .2s,color .2s}
+.steps button:hover{background:var(--mist);color:var(--ink)}
+.steps button[aria-pressed=true]{background:var(--mist2);color:var(--ink);font-weight:600}
+/* The longest words have to fit in the height that is here, or the bar grows and the window moves */
+.now{display:flex;align-items:center;justify-content:flex-end;gap:18px}
+.now p{font-weight:500;font-size:16px;line-height:1.25;letter-spacing:-.015em;text-align:right;text-wrap:balance}
+.btn{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border:0;border-radius:10px;background:var(--ink);color:#fff;font:600 15px/1 var(--body);letter-spacing:-.01em;white-space:nowrap;cursor:pointer;transition:background .2s}
+.btn:hover{background:#1d5348}
+.btn[aria-disabled=true]{background:var(--mist2);color:var(--soft);cursor:default}
+
+/* ---------- The browser ---------- */
+.win{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;overflow:clip;background:#fff;box-shadow:var(--lift)}
+.browser{flex:none;position:relative;display:flex;align-items:center;gap:8px;height:42px;padding:0 16px;box-shadow:inset 0 -1px rgb(13 59 51/.07);font:400 13px/1 "Nunito Sans",sans-serif;color:var(--soft)}
+.browser i{width:11px;height:11px;border-radius:50%;background:#cfdcd6}.browser i+i+i{margin-right:14px}
+.browser .ic{margin-right:8px}.browser .ic+.ic{opacity:.45}.browser .ic+.ic+.ic{opacity:1}
+.browser span{position:absolute;left:50%;translate:-50% 0;display:grid;place-items:center;width:min(320px,34%);height:28px;border-radius:9px;background:var(--mist)}
+.host{flex:1;min-height:0}
+.host .jc-canvas{touch-action:none}                /* there is no page to scroll here, so every swipe moves the canvas */
+
+/* ---------- Smaller windows ---------- */
+@media(max-width:1000px){.steps button{padding-inline:14px}.now{gap:14px}.now p{font-size:15px}}
+@media(max-width:720px){                           /* the steps in one row, what to do next in the row under it, and the rest is for the window */
+  :root{--room:8px;--gap:8px}
+  .top{margin:-4px 0 0 6px}.logo{min-height:40px;font-size:17px;gap:8px}.logo svg{width:28px;height:22px}
+  .deck{display:grid;gap:2px;padding:4px;border-radius:12px}
+  .steps button{flex:1;min-height:40px;padding:0 6px;border-radius:9px;font-size:15px}
+  .now{justify-content:space-between;gap:12px;height:52px;padding-left:10px}
+  .now p{font-size:14px;line-height:1.2;text-align:left;text-wrap:pretty}
+  .btn{max-width:44%;padding-inline:14px;border-radius:9px;font-size:14.5px;line-height:1.15;white-space:normal;text-wrap:balance}
+  .win{border-radius:12px}
+  .browser{height:34px;padding:0 12px;gap:6px}.browser i{width:8px;height:8px}.browser i+i+i{margin-right:8px}.browser .ic{width:12px;height:12px;margin-right:4px}.browser span{left:auto;right:6px;translate:0;width:calc(100% - 140px);height:24px;border-radius:7px;font-size:12px}
+}
+@media(max-width:374px){.now{gap:8px;padding-left:8px}.now p{font-size:13px}.btn{max-width:39%;padding-inline:10px;font-size:14px}}
+/* A phone on its side: the browser's own bar makes room for the canvas */
+@media(max-height:520px){:root{--room:8px;--gap:8px}.top{margin:-8px 0 0 6px}.logo{min-height:40px}.browser{display:none}}
+@media(prefers-reduced-motion:reduce){:where(:not(.jc,.jc *)),:where(:not(.jc,.jc *))::before,:where(:not(.jc,.jc *))::after{animation:none!important;transition:none!important}}

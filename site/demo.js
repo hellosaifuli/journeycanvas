@@ -1,10 +1,10 @@
-/* The demo window. The canvas in it is the addon's own page (addon.js), so everything inside works as it does in Storybook.
+/* The demo in try.html. The canvas in it is the addon's own page (addon.js), so everything inside works as it does in Storybook.
    This file only tells the story around it: which screens there are, the three steps, what a teammate and the agents do, and what to do next. */
 {
-const { $, still, wait } = JC;
+const $ = id => document.getElementById(id), still = matchMedia('(prefers-reduced-motion: reduce)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
 const host = $('sb'), SLUG = 'buy-a-ticket', PAGE = `/journeys/${SLUG}`;
 const q = s => host.querySelector(s), all = s => [...host.querySelectorAll(s)];
-const wide = () => host.clientWidth > 980, phone = () => host.clientWidth <= 640;
+const wide = () => host.clientWidth > 1000, phone = () => host.clientWidth <= 640;
 
 /* ---------- What is in this Storybook ---------- */
 const STORIES = [['Screens/Explore', ['Default', 'Loading']], ['Screens/Search', ['Default']], ['Screens/Event', ['Default']], ['Screens/Tickets', ['Default', 'Empty']],
@@ -16,9 +16,17 @@ const AT = () => phone() ? { explore: [0, 0], search: [320, 0], event: [320, 553
 const LINES = { hs: ['explore', 'search', 'Search'], sn: ['search', 'event', 'Jazz Night'], nc: ['event', 'tickets', 'Purchase Ticket'], nx: ['event', 'soldout'], hl: ['explore', 'loading'], te: ['tickets', 'empty'] };
 const now = () => new Date().toISOString();
 
+/* In a frame the keyboard stays on the page around it until somebody presses or tabs into this one. The addon moves it to whatever opens, so until then that does nothing. In Safari the last two take the keyboard as well */
+if (parent !== window) {
+  let pressed = false; addEventListener('pointerdown', e => { pressed ||= e.isTrusted; }, true); addEventListener('blur', () => { pressed = false; });
+  for (const [kind, ...acts] of [[HTMLElement, 'focus'], [HTMLInputElement, 'select', 'setSelectionRange'], [HTMLTextAreaElement, 'select', 'setSelectionRange']]) for (const act of acts) { const was = kind.prototype[act]; kind.prototype[act] = function (...at) { if (pressed || document.hasFocus()) was.apply(this, at); }; }
+}
+
 /* This page is the guide here, so the addon's own list, Get started, begins closed. It's in the ? for who wants it */
 try { localStorage.getItem('journey-canvas/start') ?? localStorage.setItem('journey-canvas/start', '{"did":[],"shut":true}'); } catch { /* private window */ }
-const demo = JCAddon.mount(host, () => ({ path: PAGE, stories: STORIES, journeys: { [SLUG]: { version: 1, name: 'Buy a ticket', size: 'phone', screens: [], links: [], comments: [], approvals: [] } } }));
+/* It starts with the four screens, and with the first two lines between them */
+const screens = () => { const at = AT(); return FOUR.map(id => ({ id, x: at[id][0], y: at[id][1], story: STORY[id] })); }, links = () => ['hs', 'sn'].map(id => { const [from, to, label] = LINES[id]; return { id, from, to, label }; });
+const demo = JCAddon.mount(host, () => ({ path: PAGE, stories: STORIES, journeys: { [SLUG]: { version: 1, name: 'Buy a ticket', size: 'phone', screens: screens(), links: links(), comments: [], approvals: [] } } }));
 const j = () => demo.journey(SLUG), patch = p => j() && demo.patch(SLUG, p);
 /* The screen on the canvas for one of the names above. People can add and remove screens themselves, so it goes by the story. */
 const card = k => j()?.screens.find(s => s.story === STORY[k] || (k === 'soldout' && s.id === 'soldout'));
@@ -101,19 +109,6 @@ async function look(keys, most = 1, ms = still ? 0 : 550) {
   }
 }
 
-/* ---------- The page keeps scrolling past the canvas until somebody zooms in on it ---------- */
-/* Where the screens are on the canvas. It can still be gliding, so this goes by the styles, which say where it is going */
-const spread = () => {
-  const c = q('.jc-canvas'), v = c && new DOMMatrix(q('.jc-world').style.transform), b = all('.jc-card').map(x => { const m = v.multiply(new DOMMatrix(x.style.transform)); return { l: m.e, t: m.f, r: m.e + x.offsetWidth * m.a, b: m.f + x.offsetHeight * m.a }; });
-  return !!b.length && { w: c.clientWidth, h: c.clientHeight, t: Math.min(...b.map(r => r.t)), b: Math.max(...b.map(r => r.b)), l: Math.min(...b.map(r => r.l)), r: Math.max(...b.map(r => r.r)) };
-};
-let last = 0, mine = false;
-host.addEventListener('wheel', e => {
-  if (!e.isTrusted || !e.target.closest('.jc-canvas') || e.ctrlKey || e.metaKey) return;
-  if (e.timeStamp - last > 200) { const s = spread(); mine = !!s && (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey ? true : e.deltaY > 0 ? s.b > s.h - 8 : s.t < 8); }
-  last = e.timeStamp; if (!mine) e.stopPropagation();
-}, { capture: true, passive: true });
-
 /* ---------- What to do next. This speaks for the page, not for the addon ---------- */
 /* run counts what was started: each thing that takes a while stops when something else has begun. set is false while a step is being set up */
 const s = { step: 0, busy: '', run: 0, set: true, show: null };
@@ -136,7 +131,6 @@ host.addEventListener('focusin', () => held?.was.focus({ preventScroll: true }))
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, e => { if (e.isTrusted) held = null; }, true);
 function words() {
   if (s.busy) return [s.busy, 'Working on it', null];
-  if (JC.loose?.()) return ['Single screens. Nothing shows how they join up.', 'Put them on the canvas', () => { front(); JC.placeAll(); }];
   if (!demo.path().startsWith('/journeys/')) return ['This is one story on its own, as Storybook shows it.', 'Back to the journey', () => demo.navigate(PAGE)];
   if (!j()) return ['This journey is gone.', 'Start again', reset];
   if (demo.open() !== SLUG) return ['This is another journey.', 'Back to Buy a ticket', home];
@@ -206,7 +200,7 @@ async function build() {
 /* ---------- The three steps ---------- */
 /* Does whatever is still needed to stand at the start of a step. False when something else began meanwhile */
 async function stand(n, joined = n > 0) {
-  const me = ++s.run; flight++; s.busy = ''; s.step = n; s.set = false; JC.dropLoose?.(); home();
+  const me = ++s.run; flight++; s.busy = ''; s.step = n; s.set = false; home();
   marks(); putScreens(FOUR); putLines(['hs', 'sn']);
   if (joined) { if (line('nc')) name1(); else putLines(['nc']); }
   if (n > 0) { if (!built()) putScreens(['soldout']); putLines(['nx']); if (n > 1 || still) ask(); } else point();
@@ -229,16 +223,9 @@ const clean = () => { s.run++; flight++; s.busy = ''; demo.reset(); };
 const reset = () => { clean(); return step(0); };
 const marks = () => document.querySelectorAll('[data-step]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.step === s.step)));
 /* Going back starts that step over. Going on keeps what you made. */
-document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => press(() => { const n = +b.dataset.step; front(); if (n <= s.step && !JC.loose?.()) clean(); return step(n); }));
-/* Brings the whole window into view, right under the bars that stay at the top, and with the steps above it when they fit too. So nothing happens out of sight */
-function front() {
-  const [nav, deck, steps, bar] = ['.nav', '.deck', '.steps', '.now'].map(c => document.querySelector(c)), r = host.parentElement.getBoundingClientRect(), one = deck.offsetHeight;
-  const bars = nav.offsetHeight + (one || bar.offsetHeight + 16), more = one ? 0 : steps.offsetHeight + 8, below = r.bottom + 8 - innerHeight;
-  if (host.getBoundingClientRect().top >= bars && below <= 8) return;
-  scrollTo({ top: scrollY + r.top - bars - (r.height + 8 + bars + more <= innerHeight ? more : 0), behavior: still ? 'instant' : 'smooth' });
-}
+document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => press(() => { const n = +b.dataset.step; if (n <= s.step) clean(); return step(n); }));
 
-/* ---------- The list of features on the page: each link has data-show, and shows that feature here ---------- */
+/* ---------- The features, one by one: try.html#comments shows the comments. The homepage's list leads here ---------- */
 /* From which step, with or without the line to Tickets, what to press then, and what to say while it shows */
 const SHOW = {
   canvas: { step: 0 },
@@ -257,35 +244,28 @@ async function together() {
 }
 /* Always from a clean journey, so it shows the same whatever was done before */
 async function show(name) {
-  const f = Object.hasOwn(SHOW, name) && SHOW[name]; if (!f) return;
-  $('next').focus({ preventScroll: true }); front(); clean();
-  await press(async () => { if (!await step(f.step, true)) return; s.show = f.say ? { ...f, run: s.run } : null; f.press?.(); await wait(60); front(); });   // again, because a field that opens in the window pulls the page to itself
+  const f = SHOW[name]; clean();
+  await press(async () => { if (!await step(f.step, true)) return; s.show = f.say ? { ...f, run: s.run } : null; f.press?.(); });
 }
-JC.show = show;
-document.addEventListener('click', e => { const a = e.target.closest?.('[data-show]'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); show(a.dataset.show); });
+/* The feature in the address. In a frame it's taken out again, so the same link works a second time. When it comes later, the keyboard goes to what to do next */
+function asked(later) {
+  const name = location.hash.slice(1); if (!Object.hasOwn(SHOW, name)) return false;
+  if (parent !== window) history.replaceState(null, '', location.pathname + location.search);
+  if (later) $('next').focus({ preventScroll: true }); show(name); return true;
+}
+addEventListener('hashchange', () => { if (begun) asked(true); });
 
 /* ---------- Follow everything that happens in the window ---------- */
 let due = false;
-const soon = () => { if (due) return; due = true; requestAnimationFrame(() => { due = false; const v = spread(); host.toggleAttribute('data-close', !!v && (v.b - v.t > v.h + 40 || v.r - v.l > v.w + 40)); guide(); }); };
+const soon = () => { if (due) return; due = true; requestAnimationFrame(() => { due = false; guide(); }); };
 demo.follow(soon);
 new MutationObserver(soon).observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-selected', 'data-status', 'data-tool', 'style'] });
 /* A phone turned on its side, or a window made smaller: the four screens take the other layout if nobody moved them */
-let form = phone();
-new ResizeObserver(() => { if (form === phone()) return; form = phone(); const was = form ? [350, 0] : [320, 0], x = card('search'); if (!x || x.x !== was[0] || x.y !== was[1]) return; const at = AT(); patch({ screens: Object.fromEntries(j().screens.filter(c => at[c.id]).map(c => [c.id, { ...c, x: at[c.id][0], y: at[c.id][1] }])) }); setTimeout(fit, 60); }).observe(host);
-
-/* ---------- What hero.js uses: the loose screens above the window fly onto the canvas ---------- */
-const sheet = document.head.appendChild(document.createElement('style'));
-Object.assign(JC, { card, here, guide: soon, follow: demo.follow,
-  /* Puts the four screens on the canvas without showing them, so a flying one knows where to land */
-  async ready() {
-    if (here() && FOUR.every(there)) return; home();
-    if (!FOUR.every(card)) { host.classList.add('now', 'flying'); JC.hide(FOUR.filter(k => !card(k))); putScreens(FOUR); putLines(['hs', 'sn']); }
-    await shown(FOUR); fit(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  },
-  hide(keys) { sheet.textContent = keys.length ? `${keys.map(k => `.host [data-screen=${k}]`).join()}{visibility:hidden}` : ''; if (!keys.length && host.classList.contains('flying')) { host.classList.remove('flying', 'now'); host.classList.add('landed'); setTimeout(() => host.classList.remove('landed'), 600); } },
-  face: k => q(`[data-screen="${card(k)?.id}"] .jc-face`)?.getBoundingClientRect()
-});
-marks(); guide();
-if (still) step(0);
-JC.demoReady?.();
+let form = phone(), begun = false;
+function relay() {
+  form = phone(); const was = form ? [350, 0] : [320, 0], x = card('search'), at = AT(); if (!x || x.x !== was[0] || x.y !== was[1]) return;
+  patch({ screens: Object.fromEntries(j().screens.filter(c => at[c.id]).map(c => [c.id, { ...c, x: at[c.id][0], y: at[c.id][1] }])) }); setTimeout(fit, 60);
+}
+/* It begins when it has a size: in a dialog that is still closed it has none. Then it's at the first step, or at the feature in the address */
+new ResizeObserver(() => { if (!host.clientWidth) return; if (form !== phone()) relay(); if (!begun) { begun = true; if (!asked()) step(0); } }).observe(host);
 }

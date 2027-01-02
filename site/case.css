@@ -17,3 +17,5 @@ html,body{height:100%;margin:0;overflow:hidden;background:#f6f9fc}
 /* A tool says what it is called when somebody points at it, and the hand can't point like a mouse does. So the addon's own sign shows this way */
 .jc-tool[data-hand]::after{opacity:1}
 @media(prefers-reduced-motion:reduce){*,::before,::after{transition:none!important;animation:none!important}}
+/* On a tablet the password form of that page runs off the right side. Until it's mended there, it stays inside here */
+@media(min-width:701px) and (max-width:920px){#root .gate{margin-inline:auto}}
