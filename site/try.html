@@ -20,6 +20,8 @@ const sample = { version: 1, name: 'Buy a ticket', size: 'phone', approvals: [],
   comments: [{ id: 'c1', screen: 'event', x: .72, y: .82, text: 'What happens if it’s sold out?', by: 'Tom', at: new Date(Date.now() - 36e5).toISOString() }] };
 /* try.html starts empty, the way a new user finds it. try.html?sample has a journey in it */
 const full = location.search.includes('sample');
+// The homepage starts with the list Get started closed, and its address is the same. Here everybody finds it open, as a new user does.
+try { localStorage.removeItem('journey-canvas/start'); } catch { /* private window */ }
 JCAddon.mount(document.getElementById('sb'), () => ({ path: full ? '/journeys/buy-a-ticket' : '/story/screens-explore--default', stories: STORIES, journeys: full ? { 'buy-a-ticket': sample } : {} }));
 }
 </script>
