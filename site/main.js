@@ -12,6 +12,7 @@ window.JC = { $, still, wait, seen };
 const nav = document.querySelector('.nav'), bars = document.querySelectorAll('.deck, .now');
 const stick = () => { nav.classList.toggle('stuck', scrollY > 8); for (const b of bars) b.classList.toggle('stuck', b.getBoundingClientRect().top <= nav.offsetHeight + 1); };
 addEventListener('scroll', stick, { passive: true }); stick();
+try { if (sessionStorage.getItem('journey-canvas/session')) nav.querySelector('.in').textContent = 'Account'; } catch { /* storage is off */ }   // signed in, see connect/auth.js
 
 /* Press the install command to copy it */
 document.querySelectorAll('[data-copy]').forEach(b => { const word = b.lastElementChild; let back; b.addEventListener('click', async () => {
