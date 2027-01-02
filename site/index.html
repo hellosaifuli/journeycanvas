@@ -166,14 +166,14 @@
 <section class="pricing" id="pricing">
   <div class="wrap">
     <h2>Free inside your Storybook. <br class="lb">$9.99 once for client projects.</h2>
-    <p class="sub">Everything you can install today is free. The Team plan is coming soon, and your clients will never pay.</p>
+    <p class="sub">The addon and one client link are free. The Team plan is coming soon, and your clients will never pay.</p>
     <table class="plans">
       <caption class="sr">What you get in Free and in Team</caption>
       <thead>
         <tr><td></td><th scope="col"><b>Free</b><span class="amt">$0</span><span class="for more">For you and your team</span></th><th scope="col"><b>Team</b><span class="amt">$9.99</span><span class="for">Once per team<span class="more">, not a subscription</span></span></th></tr>
       </thead>
       <tbody>
-        <tr class="group"><th scope="rowgroup">In your Storybook <span class="when">Ready today</span></th><td></td><td></td></tr>
+        <tr class="group"><th scope="rowgroup">In your Storybook</th><td></td><td></td></tr>
         <tr><th scope="row">Canvas, play and real size</th><td><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tick"/></svg><span class="sr">Included</span></td><td><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tick"/></svg><span class="sr">Included</span></td></tr>
         <tr><th scope="row">Finds missing screens and states</th><td><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tick"/></svg><span class="sr">Included</span></td><td><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tick"/></svg><span class="sr">Included</span></td></tr>
         <tr><th scope="row">Comments and approval for your team</th><td><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tick"/></svg><span class="sr">Included</span></td><td><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tick"/></svg><span class="sr">Included</span></td></tr>
@@ -182,11 +182,12 @@
         <tr><th scope="row">Links into your online Storybook</th><td><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tick"/></svg><span class="sr">Included</span></td><td><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tick"/></svg><span class="sr">Included</span></td></tr>
       </tbody>
       <tbody>
-        <tr class="group"><th scope="rowgroup">With your clients <span class="when later">Planned</span></th><td></td><td></td></tr>
+        <tr class="group"><th scope="rowgroup">With your clients</th><td></td><td></td></tr>
         <tr><th scope="row">Links for clients to comment and approve</th><td>1 at a time, for 30 days</td><td>10 projects, for a year</td></tr>
         <tr><th scope="row">A password on each link</th><td><i class="none" aria-hidden="true"></i><span class="sr">Not included</span></td><td><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tick"/></svg><span class="sr">Included</span></td></tr>
         <tr><th scope="row">Version history<small>Compare two versions, and see who approved which</small></th><td><i class="none" aria-hidden="true"></i><span class="sr">Not included</span></td><td><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tick"/></svg><span class="sr">Included</span></td></tr>
-        <tr><th scope="row">Your AI agents work through client comments</th><td><i class="none" aria-hidden="true"></i><span class="sr">Not included</span></td><td><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tick"/></svg><span class="sr">Included</span></td></tr>
+        <tr><th scope="row">Client comments in your Storybook<small>You and your AI agents can work through them there</small></th><td><i class="none" aria-hidden="true"></i><span class="sr">Not included</span></td><td><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tick"/></svg><span class="sr">Included</span></td></tr>
+        <tr><th scope="row">Teammates<small>They can make links and answer clients too</small></th><td><i class="none" aria-hidden="true"></i><span class="sr">Not included</span></td><td><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tick"/></svg><span class="sr">Included</span></td></tr>
       </tbody>
       <tfoot>
         <tr><td></td><td><a class="btn" href="https://www.npmjs.com/package/storybook-addon-journey-canvas" aria-label="Get it on npm">Get it<span>&nbsp;on npm</span></a></td><td><button type="button" class="btn soon" disabled>Coming soon</button></td></tr>
@@ -199,13 +200,13 @@
   <div class="wrap">
     <h2>Questions</h2>
     <div class="qs">
-      <details open><summary>Can I use it today?</summary><p>Yes, and it’s free. Run this in your project, start Storybook and press Journeys in the toolbar. Review links for clients come later.</p><button type="button" class="cmd" data-copy><code>npx storybook add <span>storybook-addon-journey-canvas</span></code><span aria-live="polite">Copy</span></button></details>
+      <details open><summary>Can I use it today?</summary><p>Yes, and it’s free. Run this in your project, start Storybook and press Journeys in the toolbar. You only sign in to send a link to a client.</p><button type="button" class="cmd" data-copy><code>npx storybook add <span>storybook-addon-journey-canvas</span></code><span aria-live="polite">Copy</span></button></details>
       <details><summary>What do I need to have in place?</summary><p>A React project on Storybook 10.6 or newer, and Node 22.12 or newer (Storybook 10.6 also runs on 20.19). It’s tested with Vite, Next.js and webpack. On an older Storybook, upgrade first with npx storybook@latest upgrade. Whole screens work best, so if you only have buttons and inputs in there, add a story for each page first.</p></details>
       <details><summary>Do I still need Figma?</summary><p>Yes, for a new look, or for parts your design system doesn’t have yet. Once the parts exist, you can prototype with those.</p></details>
       <details><summary>We use Chromatic. Do we need both?</summary><p>They overlap a little. Chromatic checks how your stories look when the code changes, and reviewers can comment and approve there. Journey Canvas is about the path between screens: how they join up, what’s missing, and approval for the whole journey.</p></details>
       <details><summary>Is $9.99 really one payment?</summary><p>Yes, and nothing renews by itself. It will keep client links for 10 projects online for a year. After that the links go offline, but everything in the free addon keeps working, and your journeys stay in your repo as files.</p></details>
       <details><summary>Couldn’t we build this with AI?</summary><p>You could build the canvas, and that part is free anyway. The $9.99 will pay for what you’d have to look after yourself: private links for people outside your team, storage, and a record you can point to when someone says they never agreed.</p></details>
-      <details><summary>Does my code leave my computer?</summary><p>The free addon runs on your computer and saves each journey as a file in your repo. Review links, when they come, will store the built screens you choose to publish, and in Team you’ll be able to put a password on a link. If you connect an AI agent, that agent’s own terms apply.</p></details>
+      <details><summary>Does my code leave my computer?</summary><p>The free addon runs on your computer and saves each journey as a file in your repo. When you make a link for a client, copies of the screens in that journey go online, with their HTML and styles but without any scripts. Anyone who has a free link can open it. In Team you’ll be able to put a password on it. If you connect an AI agent, that agent’s own terms apply.</p></details>
     </div>
   </div>
 </section>

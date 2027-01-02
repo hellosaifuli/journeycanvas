@@ -166,7 +166,6 @@ main>.hero{position:relative;isolation:isolate;padding-top:0;overflow:clip}
 .for{display:block;margin-top:8px;font-size:15.500px;line-height:1.350;color:var(--soft);text-wrap:balance}
 .plans tbody th{padding-right:24px;font-size:17px;line-height:1.400}.plans tbody td{font-size:16px;line-height:1.350;text-wrap:balance}.plans small{display:block;margin-top:2px;font-size:15px;color:var(--soft)}
 .plans .group th{padding-top:30px;font:600 19px/1.2 var(--display);letter-spacing:-.02em}
-.when{margin-left:8px;font:400 15.500px/1.200 var(--body);letter-spacing:0;color:var(--soft);white-space:nowrap}
 .tick{display:block;width:24px;height:24px;margin-inline:auto}.none{display:block;width:12px;height:2px;margin-inline:auto;border-radius:1px;background:var(--soft);opacity:.7}
 /* The Team button can’t be pressed yet, so it lies flat */
 .btn.soon,.btn.soon:hover{background:var(--mist2);color:var(--soft);cursor:default;translate:none;box-shadow:none}
@@ -230,7 +229,7 @@ footer{background:var(--dark);color:var(--white);padding:clamp(48px,5vw,76px) 0 
   .plans :is(th,td):nth-child(n+2){width:96px;padding-inline:10px}.plans tr>:nth-child(2){border-right-width:6px}
   .plans thead :is(th,td){padding-top:18px}.plans thead b{font-size:17px}.amt{font-size:26px}.for{margin-top:4px;font-size:14px}.plans .more{display:none}
   .plans thead th:nth-child(2){border-radius:14px 20px 0 0/14px 14px 0 0}.plans thead th:nth-child(3){border-radius:14px 14px 0 0}.plans tfoot td:nth-child(2){border-radius:0 0 20px 14px/0 0 14px 14px}.plans tfoot td:nth-child(3){border-radius:0 0 14px 14px}
-  .plans tbody th{padding-right:12px;font-size:16px}.plans tbody td{font-size:14px;line-height:1.3}.plans .group th{padding-top:24px;font-size:18px}.when{display:block;margin:4px 0 0}
+  .plans tbody th{padding-right:12px;font-size:16px}.plans tbody td{font-size:14px;line-height:1.3}.plans .group th{padding-top:24px;font-size:18px}
   .plans tfoot td:nth-child(n+2){padding-inline:6px}.plans .btn{min-height:44px;padding:0;width:100%;border-radius:11px;font-size:15px}.plans .btn span{display:none}.plans .soon{font-size:14px;line-height:1.15;white-space:normal}
   .qs{margin-inline:-6px}details{padding-inline:18px}summary{font-size:17.500px;padding:16px 0}details p{padding-right:0}
   .foot{grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 24px}.me{grid-column:1/-1;display:grid;gap:22px}
