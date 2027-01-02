@@ -65,7 +65,7 @@ main>section :is(h2,.sub),.use :is(h2,.sub){margin-inline:auto;text-align:center
 .nav{position:sticky;top:0;z-index:6;background:var(--paper);transition:box-shadow .2s}
 .nav.stuck{box-shadow:0 1px 0 var(--hair)}
 .logo path{stroke-dasharray:60}.logo:hover path{animation:logo .7s var(--out) backwards}.logo path+path{animation-delay:.08s!important}.logo path+path+path{animation-delay:.16s!important}@keyframes logo{from{stroke-dashoffset:60}to{stroke-dashoffset:0}}
-.nav-in{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:24px;height:68px;max-width:1480px;margin:auto;padding-inline:max(18px,3.4vw)}
+.nav-in{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:clamp(24px,2.800vw,40px);height:68px;max-width:1480px;margin:auto;padding-inline:max(18px,3.4vw)}
 .logo{display:flex;align-items:center;gap:10px;justify-self:start;font:600 20px/1 var(--display);letter-spacing:-.035em;text-decoration:none;min-height:44px;white-space:nowrap}.nav .btn{justify-self:end}
 .nav nav{display:flex;gap:clamp(20px,2.400vw,36px);font-weight:500;font-size:16px}
 .nav nav a{text-decoration:none;padding:10px 0}.nav nav a:hover{text-decoration:underline;text-decoration-thickness:2px}

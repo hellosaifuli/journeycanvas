@@ -125,10 +125,12 @@ const view = (of = q('.jc-world').style.transform) => new DOMMatrix(of);
 /* Goes to some screens. The first ones matter most: the others only come along while everything stays at least as big as `least` */
 async function see(ids, { most = 1.14, least = .84, ms = 750 } = {}) {
   const el = q('.jc-canvas'), w = el.clientWidth, h = el.clientHeight, found = ids.map(id => typeof id === 'string' ? j().screens.find(s => s.id === id) : id).filter(Boolean).map(s => { const [cw, ch] = s.w ? [s.w, s.h] : CARD[s.size ?? j().size]; return { l: s.x, t: s.y - 28, r: s.x + cw, b: s.y + ch }; });
-  let to; for (let n = found.length; n; n--) {
+  const fit = n => {
     const some = found.slice(0, n), l = Math.min(...some.map(b => b.l)), t = Math.min(...some.map(b => b.t)), r = Math.max(...some.map(b => b.r)), b = Math.max(...some.map(b => b.b)), k = Math.min(most, (w - 40) / (r - l), (h - 76) / (b - t));
-    to = { k, x: (w - (r - l) * k) / 2 - l * k, y: 6 + (h - 70 - (b - t) * k) / 2 - t * k }; if (k >= least) break;
-  }
+    return { k, x: (w - (r - l) * k) / 2 - l * k, y: 6 + (h - 70 - (b - t) * k) / 2 - t * k };
+  };
+  /* In a low frame even the first one alone doesn't get that big. Then the others may come along as long as they don't make it smaller */
+  let n = found.length, to = fit(n); for (const want = Math.min(least, fit(1).k * .96); to.k < want && n > 1;) to = fit(--n);
   const v = view(getComputedStyle(q('.jc-world')).transform), r = el.getBoundingClientRect(), wheel = o => el.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: r.left, clientY: r.top, ...o }));
   /* One step towards a place. The addon takes at most a quarter of a zoom at a time */
   const step = ({ k, x, y }) => { const at = view(), by = clamp(Math.log(k / at.a) / -.009, -24, 24), now = Math.abs(by) > .01 ? Math.exp(-by * .009) : 1; if (now !== 1) wheel({ deltaY: by, ctrlKey: true }); wheel({ deltaX: at.e * now - x, deltaY: at.f * now - y }); };
@@ -167,7 +169,7 @@ const planned = () => j().screens.find(s => !s.story).id, newest = () => j().scr
 const CASES = {
   versions: {
     screens: { search: [590, -530], event: [350, 0], big: [590, 0], first: [830, 0], tickets: [1160, 0] }, lines: ['search event', 'search big', 'search first'],
-    stories: { 'Screens/Event': ['Default', 'Big picture', 'Tickets first'] }, view: [part(590, -60, 200, 493), part(350, -60, 680, 493)],
+    stories: { 'Screens/Event': ['Default', 'Big picture', 'Tickets first'] }, view: [part(590, -60, 200, 493), part(350, -60, 680, 493), part(350, -60, 1010, 493)],
     first: 'An agent made three versions of the Event screen.', last: 'Now you: press Play, or move a screen.',
     async tell() {
       agents({ claude: 'first' }); await pass(700);
@@ -212,7 +214,7 @@ const CASES = {
     async tell() {
       await pass(800); await say('Press Play and walk the path like a user.'); await press(button(/^Play$/, '.jc-top'));
       const tap = async (id, words) => press(() => { const d = q(`.jc-device[data-play="${id}"]:not([data-wait]) iframe[data-shown]`)?.contentDocument; return d && [...d.querySelectorAll('button')].find(b => b.textContent === words); });
-      await pass(700); await say('Every button on the screen is real. Press Search.'); await tap('explore', 'Search'); await pass(600);
+      await pass(700); await say('The screens are live. Press Search.'); await tap('explore', 'Search'); await pass(600);
       await say('Press the event you want to go to.'); await tap('search', 'Jazz Night'); await pass(500); peak(); await pass(300);
       await say('Purchase Ticket leads on, as in the real app.'); await tap('event', 'Purchase Ticket'); await pass(1200);
     }
