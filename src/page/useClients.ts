@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Journey, Patch } from '../journey';
-import { isOpen, linkOf } from '../share/api';
+import { linkOf } from '../share/api';
 import type { Feedback } from '../share/api';
 import * as client from '../share/client';
 import { approvedBy, merge, unsent } from '../share/clients';
@@ -20,7 +20,7 @@ export function useClients({ slug, journey, project, readOnly, edit }: Given): {
   const [approvals, setApprovals] = useState<Approved[]>([]);
   const now = useRef(journey), tell = useRef<() => void>(undefined);
   now.current = journey;
-  const on = isOpen() && !readOnly && !!journey;
+  const on = !readOnly && !!journey;
 
   useEffect(() => {
     // Without an id the project never had a link, so there is nobody to ask about.
@@ -89,7 +89,6 @@ export function useClients({ slug, journey, project, readOnly, edit }: Given): {
 
   /** Call this with what a person is about to change. Opening a comment again can't be seen in the file: on an older git branch it's open too. */
   const edited = useCallback((patch: Patch) => {
-    if (!isOpen()) return;
     for (const [id, next] of Object.entries(patch.comments ?? {})) if (next?.link) {
       if (next.done) opened.delete(id); else if (now.current?.comments.find((c) => c.id === id)?.done) opened.add(id);
     }

@@ -88,6 +88,12 @@ if (want('link')) for (const [size, options] of Object.entries({ 1440: {}, 390: 
   check('the keyboard is in the box', await page.evaluate(() => document.activeElement.id === 'password'));
   check('nothing scrolls sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await picture(page, `s-password-${size}`);
+  if (size === '1440') {
+    await page.setViewportSize({ width: 792, height: 1024 });
+    check('on a tablet held upright the whole form shows', await page.evaluate(() => document.querySelector('.gate').getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth));
+    await picture(page, 's-password-792');
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
   await type(page, 'nope nope');
   await expect('says that a password is wrong', async () => /isn’t the password/.test(await page.textContent('#note')));
   check('and goes on in the box', await page.evaluate(() => document.activeElement.id === 'password'));
@@ -376,7 +382,7 @@ if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 39
   await real.sql('update public.teams set paid_at = null'); await real.sql('delete from public.shares');
   await page.reload();
   await expect('shows an account without links', () => page.getByRole('heading', { name: 'Make your first journey' }).isVisible());
-  check('with three steps to start', (await page.locator('.start li').count()) === 3 && await page.locator('.start').getByText('Coming soon').isVisible());
+  check('with three steps to start', (await page.locator('.start li').count()) === 3 && !/soon/i.test(await page.textContent('.start')));
   check('that doesn’t scroll sideways', await narrow(page));
   await page.locator('.cmd').click();
   await expect('copies the command, or selects it', async () => /Copied|Selected/.test(await page.locator('.cmd span').textContent()));
@@ -413,7 +419,7 @@ if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 39
   await page.getByText('Free plan').waitFor();
   await picture(page, `account-empty-${size}`);
   await page.getByRole('link', { name: 'Links' }).click();
-  await expect('says there are no links, and that they are coming', async () => await page.getByRole('heading', { name: 'No links yet' }).isVisible() && /coming soon.*30 days, without a password/.test(await page.textContent('.none')));
+  await expect('says there are no links, and what the free plan has', async () => await page.getByRole('heading', { name: 'No links yet' }).isVisible() && /one link at a time, for 30 days, without a password/.test(await page.textContent('.none')));
   await picture(page, `account-none-${size}`);
   await page.getByRole('link', { name: 'See how to start' }).click();
   await expect('and leads back to the steps', async () => (await page.locator('.start li').count()) === 3);

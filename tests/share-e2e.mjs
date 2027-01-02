@@ -511,9 +511,8 @@ const together = async () => {
   const secret = [token, PASSWORD, id, old.id, free.id], quiet = (list) => !list.some((t) => secret.some((s) => t.includes(s)));
   check('no token, password or link on the channel, in the console or in a file', quiet(frames) && quiet(said) && quiet([readFileSync(journeyFile, 'utf8'), readFileSync(settings, 'utf8'), page.url()]));
 
-  console.log('While it isn’t released');
+  console.log('Without an account');
   const shut = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shots ? 2 : 1 }), calm = await shut.newPage(), asks = [];
-  await shut.addInitScript((t) => { try { localStorage.setItem('journey-canvas/token', t); } catch { /* a frame without storage */ } }, token);
   calm.on('request', (r) => { if (r.frame() === calm.mainFrame() && /^https?:/.test(r.url()) && !r.url().startsWith(base)) asks.push(r.url()); });
   await calm.goto(`${base}/?path=/journeys/order-a-snack`);
   await soon(() => calm.locator('[data-screen]').count().then((n) => n === 9), 30_000);
@@ -521,9 +520,9 @@ const together = async () => {
   await calm.waitForTimeout(1500);
   await back(calm);
   await calm.waitForTimeout(500);
-  check('the box only says it is coming', await calm.getByText('Client link with a password Coming soon').count() && !await calm.locator('.jc-hosted').count());
+  check('the box offers to sign in', await calm.locator('.jc-hosted').getByRole('button', { name: 'Sign in' }).isVisible() && !await calm.getByText(/coming soon/i).count());
   check('and nobody is asked anything', !asks.length);
-  await shot('34-closed', calm);
+  await shot('34-signed-out', calm);
   await shut.close();
 };
 

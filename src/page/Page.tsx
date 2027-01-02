@@ -386,7 +386,6 @@ export function Page({ versions }: { versions?: { panel: ReactNode; open?: boole
               <button type="button" data-row className="jc-row jc-flip" disabled={!data.canRedo(slug!)} onClick={() => travel('redo')}><UndoIcon size={13} /> Redo <kbd>{keyText('mod shift Z')}</kbd></button>
               {!playing && <button type="button" data-row className="jc-row" disabled={journey.screens.length < 2} onClick={() => { setMenu(null); edit(arrange(journey)); setTimeout(() => canvas.current?.fit(), 40); }}><GridIcon size={13} /> Tidy up the canvas</button>}
               <button type="button" data-row className="jc-row" onClick={() => { setMenu(null); open('agents'); }}><LightningIcon size={13} /> AI agents</button>
-              <p className="jc-soon"><TimeIcon size={13} /> Version history <span>Coming soon</span></p>
               <button type="button" data-row className="jc-row jc-row-danger" onClick={remove}><TrashIcon size={13} /> Delete this journey</button>
             </div>
           </Popover>
