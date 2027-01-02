@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { BookmarkHollowIcon, CheckIcon, ChevronSmallDownIcon, ChevronSmallRightIcon, ComponentIcon, FolderIcon, SearchIcon } from './icons';
 import type { Journey, Stories, Story } from '../journey';
-import { Button, many } from './bits';
+import { Button, keyboard, many } from './bits';
 import { rowsOf, storyTree } from './tree';
 import type { Branch } from './tree';
 
@@ -22,7 +22,7 @@ export function AddScreens({ stories, journey, replacing, onAdd, onDrag, onMissi
 
   /** Left and right close and open, as in Storybook's sidebar. */
   const keys = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || !keyboard.used) return;
     const el = e.target as HTMLElement, open = el.getAttribute('aria-expanded');
     if (!el.matches('[data-row]')) return;
     e.preventDefault();
@@ -51,7 +51,7 @@ export function AddScreens({ stories, journey, replacing, onAdd, onDrag, onMissi
             }
             const added = used.has(story.id), alone = branch && story.name !== branch.name && !/^(default|primary|basic)$/i.test(story.name);
             return (
-              <li key={story.id}><button {...look} className="jc-leaf" data-kind={branch ? 'component' : 'story'} data-leaf aria-label={`${branch?.name ?? story.title.split('/').pop()}, ${story.name}${added ? ', added' : ''}`} title={replacing ? undefined : added ? 'Already in this journey. Press to add it again.' : 'Press to add it, or drag it onto the canvas'} onClick={() => onAdd(story.id)} onPointerDown={(e) => { if (!replacing) onDrag(story, e); }}>
+              <li key={story.id}><button {...look} className="jc-leaf" data-kind={branch ? 'component' : 'story'} data-leaf aria-label={`${branch?.name ?? story.title.split('/').pop()}, ${story.name}${added ? `, added${replacing ? '' : ', show it on the canvas'}` : ''}`} title={replacing ? undefined : added ? 'Press to show it on the canvas, or drag it there to add it again' : 'Press to add it, or drag it onto the canvas'} onClick={() => onAdd(story.id)} onPointerDown={(e) => { if (!replacing) onDrag(story, e); }}>
                 {branch ? <ComponentIcon size={14} className="jc-kind" /> : <BookmarkHollowIcon size={14} className="jc-kind" />}<span>{branch?.name ?? story.name}{alone && <small>{story.name}</small>}</span>
                 {added && <em><CheckIcon size={11} /></em>}
               </button></li>

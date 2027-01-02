@@ -16,26 +16,39 @@ export function Button({ kind = 'plain', icon, count, on, className = '', childr
 
 export const typing = (e: { target: EventTarget | null }) => !!(e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
 
+/** A finger instead of a mouse: no keys to press, and a keyboard that covers half the page. */
+export const touch = () => matchMedia('(pointer: coarse)').matches;
+
 /**
  * Single keys that work wherever you last clicked in the addon, and while the mouse is over it. `act` returns true when it used the key.
  * Storybook listens on the document for some of them, such as 1, 2 and 3, so this listens one step earlier.
  */
-export function useKeys(act: (key: string) => boolean) {
+export function useKeys(act: (key: string, e: globalThis.KeyboardEvent) => boolean) {
   const latest = useRef(act);
   latest.current = act;
   useEffect(() => {
     const press = (e: globalThis.KeyboardEvent) => {
       const t = e.target as Element | null;
       if (typing(e) || e.metaKey || e.ctrlKey || e.altKey || !(t?.closest?.('.jc') || (t === document.body && document.querySelector('.jc:hover'))) || t?.closest?.('[role=dialog]') || stillTyping(e)) return;
-      if (latest.current(e.key)) { e.preventDefault(); e.stopPropagation(); }
+      if (latest.current(e.key, e)) { e.preventDefault(); e.stopPropagation(); }
     };
     window.addEventListener('keydown', press, true);
     return () => window.removeEventListener('keydown', press, true);
   }, []);
 }
 
+/** A key as React tells it, or as the browser does. */
+export type Press = KeyboardEvent | globalThis.KeyboardEvent;
+/** Whether a key is for something that is open: a menu, a list, or the box of a line. */
+export const covered = (e: Press) => { const t = e.target as Element; return !!t.closest('[role=dialog]') || (!t.closest('.jc-canvas') && !!document.querySelector('.jc-pop')); };
 /**
- * `used`: somebody got to where they are with the Tab key. Then a key is for the button it is on, and it may show where it is.
+ * After Enter in a field, or a pick from a list, the keys go on with the canvas, as in Figma.
+ * Somebody who came there with the keyboard lands on the chosen screen, which says what it is.
+ */
+export const toCanvas = () => ((keyboard.used && document.querySelector<HTMLElement>('.jc-card[data-on]')) || document.querySelector<HTMLElement>('.jc-canvas'))?.focus({ preventScroll: true });
+
+/**
+ * `used`: somebody got to where they are with the Tab key, or with the arrows in a list. Then a key is for the button it is on, and it may show where it is.
  * `last`: the last thing they used was a key, and not the mouse.
  * `lost`: when the box they were typing in went away under their hands.
  */
@@ -51,13 +64,13 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', () => { keyboard.used = keyboard.last = false; }, true);
 }
 
-/** Calls back on Escape and on a press outside. The button that opened it closes it by itself. */
-export function useDismiss(close: () => void) {
+/** Calls back on Escape and on a press outside. The button that opened it closes it by itself, and a press on what it is about (`its`) keeps it open. */
+export function useDismiss(close: () => void, its?: string) {
   const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(close);
   latest.current = close;
   useEffect(() => {
-    const press = (e: PointerEvent) => { const t = e.target as Element; if (!ref.current?.contains(t) && !t.closest?.('[aria-haspopup][aria-expanded=true]')) latest.current(); };
+    const press = (e: PointerEvent) => { const t = e.target as Element; if (!ref.current?.contains(t) && !t.closest?.(`[aria-haspopup][aria-expanded=true]${its ? `,${its}` : ''}`)) latest.current(); };
     const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); latest.current(); } };
     document.addEventListener('pointerdown', press, true);
     document.addEventListener('keydown', key, true);
@@ -66,25 +79,40 @@ export function useDismiss(close: () => void) {
   return ref;
 }
 
+/** How a key is written on the computer in front of you: ⌘ on a Mac, Ctrl elsewhere. */
+const MAC = /Mac|iP(hone|ad|od)/.test(globalThis.navigator?.platform ?? '');
+const SIGNS: Record<string, string> = { scroll: 'Scroll', space: 'Space', arrows: 'Arrows', ...(MAC ? { mod: '⌘', shift: '⇧', alt: '⌥', delete: '⌫' } : { mod: 'Ctrl', shift: 'Shift', alt: 'Alt', delete: 'Del' }) };
+export const keyText = (keys: string) => keys.split(' ').map((k) => SIGNS[k] ?? k).join(MAC && !/drag|scroll/.test(keys) ? '' : ' ');
+
 /** Up and down keys move between the buttons of a list. */
 export const arrows = (e: KeyboardEvent<HTMLElement>) => {
   // In a dropdown these keys choose from it.
   if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || (e.target as Element).matches('select')) return;
+  // In a panel, somebody who pressed a row with the mouse moves the screen with them.
+  if (!keyboard.used && !typing(e) && !e.currentTarget.closest('.jc-pop')) return;
   const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-row]:not(:disabled)')];
   if (!all.length) return;
+  keyboard.used = true;
   e.preventDefault();
   e.stopPropagation();
   const at = all.indexOf(document.activeElement as HTMLElement);
   all[(at + (e.key === 'ArrowDown' ? 1 : at < 0 ? 0 : -1) + all.length) % all.length].focus();
 };
 
-/** A floating box that stays inside its parent. */
-export function Popover({ x, y, label, className = '', focus = true, onClose, children }: { x: number; y: number; label: string; className?: string; focus?: boolean; onClose: () => void; children: ReactNode }) {
-  const ref = useDismiss(onClose);
+/** A floating box that stays inside its parent, also when it grows. */
+export function Popover({ x, y, above, over, foot = 8, its, label, className = '', focus = true, onClose, children }: { x: number; y: number; /** `y` is where it ends, not where it begins. */ above?: boolean; /** Where it ends when there is no room below `y`. */ over?: number; /** What stays free at the bottom. */ foot?: number; its?: string; label: string; className?: string; focus?: boolean; onClose: () => void; children: ReactNode }) {
+  const ref = useDismiss(onClose, its);
   const [at, setAt] = useState({ x, y });
   useLayoutEffect(() => {
     const el = ref.current!, room = el.offsetParent as HTMLElement;
-    setAt({ x: Math.max(8, Math.min(x, room.clientWidth - el.offsetWidth - 8)), y: Math.max(8, Math.min(y, room.clientHeight - el.offsetHeight - 8)) });
+    const place = () => {
+      const high = el.offsetHeight, low = room.clientHeight - high - foot, top = above ? y - high : over !== undefined && y > low && over - high >= 8 ? over - high : y;
+      setAt({ x: Math.max(8, Math.min(x, room.clientWidth - el.offsetWidth - 8)), y: Math.max(8, Math.min(top, low)) });
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    return () => watch.disconnect();
   }, [x, y]);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
@@ -96,7 +124,7 @@ export function Popover({ x, y, label, className = '', focus = true, onClose, ch
   /** Tab past either end closes it, and the keys are back on what opened it. */
   const keys = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Tab') return arrows(e);
-    const all = [...ref.current!.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled, [type=radio]:not(:checked)), select, textarea')];
+    const all = [...ref.current!.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled, [type=radio]:not(:checked)), select, textarea')];
     if (e.target === (e.shiftKey ? all[0] : all.at(-1)) || (e.shiftKey && e.target === ref.current)) { e.preventDefault(); onClose(); }
   };
   return (

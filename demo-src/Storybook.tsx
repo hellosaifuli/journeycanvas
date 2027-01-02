@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { BookmarkHollowIcon, CloseIcon, CogIcon, ComponentIcon, EditorIcon, EllipsisIcon, ExpandIcon, FilterIcon, GridIcon, GrowIcon, MenuIcon, OutlineIcon, PhotoIcon, PopOutIcon, RulerIcon, SearchIcon, ShareAltIcon, SyncIcon } from '@storybook/icons';
 import { Page } from 'addon/page/Page';
-import { rememberStory, toolStyle } from 'addon/page/entry';
+import { toolStyle, turn } from 'addon/page/entry';
 import { storyUrl } from 'addon/page/Live';
 import { PAGE_URL } from 'addon/protocol';
 import { useStorybookApi, useStorybookState } from './manager-api';
@@ -12,10 +12,20 @@ import type { Entry } from './manager-api';
 const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-'), componentOf = (id: string) => id.split('--')[0];
 
 export function Storybook({ round }: { round: number }) {
-  const { path } = useStorybookState(), [sheet, setSheet] = useState(false);
+  const { path } = useStorybookState(), [sheet, setSheet] = useState(false), api = useStorybookApi();
   const root = useRef<HTMLDivElement>(null), menu = useRef<HTMLButtonElement>(null), was = useRef(false);
   const story = path.startsWith('/story/') ? path.slice(7) : '';
   useEffect(() => { setSheet(false); }, [path]);
+  // J opens and closes the addon, as it does in Storybook. The website goes on around this window, so only when the keyboard or the mouse is in it.
+  useEffect(() => {
+    const press = (e: globalThis.KeyboardEvent) => {
+      const at = e.target as HTMLElement, box = root.current!;
+      if (e.key.toLowerCase() !== 'j' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName) || at.isContentEditable) return;
+      if (box.contains(at) || (at === document.body && box.matches(':hover'))) turn(api);
+    };
+    addEventListener('keydown', press);
+    return () => removeEventListener('keydown', press);
+  }, []);
   // On a phone the sidebar is a sheet: the keyboard goes into it and back out again.
   useEffect(() => { if (sheet) root.current?.querySelector<HTMLElement>('.sb-close')?.focus({ preventScroll: true }); else if (was.current) menu.current?.focus({ preventScroll: true }); was.current = sheet; }, [sheet]);
   return (
@@ -144,7 +154,7 @@ function Preview({ story }: { story: string }) {
     <div className="sb-preview">
       <div className="sb-tools">
         {left.map((Icon, i) => <i key={i} aria-hidden="true"><Icon size={14} /></i>)}
-        <button type="button" style={toolStyle} title="Open your journeys (J)" onClick={() => { rememberStory(api); api.navigate(PAGE_URL); }}><ShareAltIcon /> Journeys</button>
+        <button type="button" style={toolStyle} title="Open your journeys (J)" onClick={() => turn(api)}><ShareAltIcon /> Journeys</button>
         <span /><i aria-hidden="true"><PopOutIcon size={14} /></i><b className="sb-zoom" aria-hidden="true">{100}%</b>{right.map((Icon, i) => <i key={i} aria-hidden="true"><Icon size={14} /></i>)}
       </div>
       {entry ? <iframe key={story} title={`${entry.title.split('/').pop()}, ${entry.name}`} src={storyUrl(story)} /> : <p>This story isn’t there.</p>}

@@ -1,7 +1,8 @@
 /** Everything the page knows about journeys, and the only way it changes them. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { SetStateAction } from 'react';
 import { addons, useStorybookState } from 'storybook/manager-api';
-import { applyPatch, isEmptyPatch, newId, replay, stepOf, unreadable } from '../journey';
+import { applyPatch, isEmptyPatch, joined, newId, replay, stepOf, unreadable } from '../journey';
 import type { Journey, Patch, Prints, Size, Step, Stories } from '../journey';
 import { EVENT, STATIC_FILE } from '../protocol';
 import type { JourneyMessage, Snapshot } from '../protocol';
@@ -28,7 +29,9 @@ let past: Record<string, Past> = {};
 export const forgetSteps = () => { past = {}; };
 
 export function useJourneys(onError: (message: string) => void) {
-  const [snap, setSnap] = useState(() => (unsaved().open ? undefined : last));
+  const [snap, draw] = useState(() => (unsaved().open ? undefined : last)), newest = useRef(snap);
+  // What came from the server and what still waits belong together. A key pressed in between would otherwise draw only one of them.
+  const setSnap = useCallback((to: SetStateAction<Snapshot | undefined>) => draw((newest.current = typeof to === 'function' ? to(newest.current) : to)), []);
   useEffect(() => { last = snap ?? last; }, [snap]);
   const [problem, setProblem] = useState<string>();
   const [name, setName] = useState(() => { try { return (!LOCAL && localStorage.getItem(NAME)) || ''; } catch { return ''; } });
@@ -47,7 +50,7 @@ export function useJourneys(onError: (message: string) => void) {
         .then(setSnap, () => setProblem('This Storybook was built without its journeys. Build it again with the Journey Canvas addon switched on.'));
       return;
     }
-    const channel = addons.getChannel(), unwatch = watch(setWaiting, (message) => say.current(message));
+    const channel = addons.getChannel(), unwatch = watch((mine) => { setWaiting(mine); draw(newest.current); }, (message) => say.current(message));
     const settle = (ask?: string) => {
       if (!ask) return undefined;
       const who = asked.current.get(ask);
@@ -137,19 +140,24 @@ export function useJourneys(onError: (message: string) => void) {
   const latest = useRef(journeys);
   latest.current = journeys;
 
+  const nudged = useRef<{ at: number; step?: Step }>({ at: 0 });
   /** Changes a journey now, tells the server, and remembers how to undo it. */
-  const edit = useCallback((slug: string, patch: Patch, { undoable = true } = {}) => {
+  const edit = useCallback((slug: string, patch: Patch, { undoable = true, join = false } = {}) => {
     const before = latest.current[slug];
     if (BUILT || !before) return;
     const step = stepOf(before, patch);
     if (isEmptyPatch(step.was)) return;
     latest.current = { ...latest.current, [slug]: applyPatch(before, patch) };
     save(slug, step, patch);
-    if (undoable) remember(slug, { back: [...(past[slug]?.back ?? []).slice(-99), step], forward: [] });
+    // Pressing an arrow key ten times is one step back, not ten.
+    const back = past[slug]?.back ?? [], last = join && Date.now() - nudged.current.at < 1000 && nudged.current.step === back.at(-1) ? back.at(-1) : undefined;
+    const one = last ? joined(last, step) : step;
+    if (join) nudged.current = { at: Date.now(), step: one };
+    if (undoable) remember(slug, { back: [...(last ? back.slice(0, -1) : back.slice(-99)), one], forward: [] });
   }, []);
 
-  /** Goes one step back or forward, past the steps that have nothing left to change. Says which screens stay, or that nothing could be done. */
-  const travel = useCallback((slug: string, way: 'back' | 'forward'): { kept: string[]; stuck: boolean } | undefined => {
+  /** Goes one step back or forward, past the steps that have nothing left to change. Says which screens came back or changed, which ones stay, or that nothing could be done. */
+  const travel = useCallback((slug: string, way: 'back' | 'forward'): { screens: string[]; kept: string[]; stuck: boolean } | undefined => {
     const before = latest.current[slug];
     for (let mine = past[slug], step; !BUILT && before && (step = mine?.[way].at(-1)); mine = past[slug]) {
       const { patch, kept, lost } = way === 'back' ? replay(before, step.is, step.was) : replay(before, step.was, step.is), rest = mine[way].slice(0, -1);
@@ -157,7 +165,7 @@ export function useJourneys(onError: (message: string) => void) {
       const stuck = isEmptyPatch(patch);
       if (stuck && !lost && !kept.length) continue;
       if (!stuck) { latest.current = { ...latest.current, [slug]: applyPatch(before, patch) }; save(slug, stepOf(before, patch), patch); }
-      return { kept, stuck };
+      return { screens: Object.entries(patch.screens ?? {}).flatMap(([id, s]) => (s ? [id] : [])), kept, stuck };
     }
   }, []);
 

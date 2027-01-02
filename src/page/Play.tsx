@@ -2,8 +2,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { useStorybookApi } from 'storybook/manager-api';
-import { ArrowLeftIcon, CloseIcon, CommentIcon } from './icons';
-import { SIZES, exitsOf, screenName, sizeOf, startOf } from '../journey';
+import { ArrowLeftIcon, CommentIcon } from './icons';
+import { SIZES, exitsOf, screenName, sizeOf, startOf, stateOf } from '../journey';
 import type { Journey, Link, Stories } from '../journey';
 import { Button, Popover, typing, useKeys } from './bits';
 import { calm } from './calm';
@@ -90,17 +90,24 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
     return true;
   };
 
-  /* Pressing a real button moves on when its text is on one of the lines. */
+  /** Why nothing happened. A line can still wait for its button, but not one to a state: nobody presses something to get to "Cart, loading". */
+  const advice = (says: string) => {
+    const ways = readOnly ? [] : exits.filter((l) => l.label || !stateOf({ name: name(l.to) })), open = ways.filter((l) => !l.label);
+    if (!open.length) return `${says} isn’t connected`;
+    if (open.length < ways.length) return `${says} isn’t on an arrow yet`;
+    return `On the canvas, pick ${open.length > 1 ? 'which button leads where' : `the button that leads to ${name(open[0].to)}`}`;
+  };
+  /* Pressing a real button moves on when it is the one on a line. */
   const pin = (x: number, y: number) => onPin({ screen: screen!.id, x, y, scroll: scrollAt(frame.current?.contentDocument, x, y) });
   const inside: Player & { commenting: boolean; pin: typeof pin } = {
-    exits, commenting, pin, onKey: act, onLeave: () => root.current?.focus({ preventScroll: true }),
+    exits, nameOf: (l) => name(l.to), commenting, pin, onKey: act, onLeave: () => root.current?.focus({ preventScroll: true }),
     onPress: (links, says, el) => {
       if (new Set(links.map((l) => l.to)).size === 1) return go(links[0].to);
       const f = frame.current!.getBoundingClientRect(), r = root.current!.getBoundingClientRect(), b = el.getBoundingClientRect();
       setSaid(undefined);
       setChoice({ says, links, x: f.left - r.left + b.left * scale, y: f.top - r.top + b.bottom * scale + 6 });
     },
-    onNothing: (says) => setSaid({ text: `${says || 'This'} isn’t connected`, n: (said?.n ?? 0) + 1 }),
+    onNothing: (says) => setSaid({ text: advice(says || 'This'), n: (said?.n ?? 0) + 1 }),
   };
   const latest = useRef(inside);
   latest.current = inside;
@@ -132,7 +139,7 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
     }, 25);
     return () => clearInterval(look);
   }, [screen?.id, bare]);
-  useEffect(() => { if (said) { const t = setTimeout(() => setSaid(undefined), 2600); return () => clearTimeout(t); } }, [said]);
+  useEffect(() => { if (said) { const t = setTimeout(() => setSaid(undefined), Math.max(2600, said.text.length * 70)); return () => clearTimeout(t); } }, [said]);
 
   const globals = globalsOf(useStorybookApi());
   // A screen that focuses itself when it opens doesn't take the keys away. Somebody who presses in it does get the keyboard there.
@@ -168,7 +175,6 @@ export function Play({ journey: j, stories, at, readOnly, commenting, activeComm
         </ol>
         <div>
           {!readOnly && <Button icon={<CommentIcon size={13} />} on={commenting} title="Comment on this screen (C)" onClick={() => onCommenting(!commenting)}>Comment</Button>}
-          <Button icon={<CloseIcon size={12} />} aria-label="Stop playing" title="Stop playing (Esc)" onClick={onClose} />
         </div>
       </div>
       <div className="jc-stage" ref={stage}>

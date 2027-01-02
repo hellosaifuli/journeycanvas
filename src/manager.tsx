@@ -5,10 +5,7 @@ import { addons, types, useStorybookApi } from 'storybook/manager-api';
 import { Route } from 'storybook/internal/router';
 import { ADDON, PAGE_URL } from './protocol';
 import { Page } from './page/Page';
-import { along, rememberStory, toolStyle } from './page/entry';
-
-// From inside a journey the key does nothing, instead of leading to the first one.
-const open = (api: any) => { if (String(api.getUrlState().path ?? '').startsWith(PAGE_URL)) return; rememberStory(api); api.navigate(along(api, PAGE_URL)); };
+import { toolStyle, turn } from './page/entry';
 
 /** The keys work as soon as the page opens, without a click on it first. */
 function Journeys() {
@@ -19,7 +16,7 @@ function Journeys() {
 function Tool() {
   const api = useStorybookApi();
   return (
-    <button type="button" style={toolStyle} title="Open your journeys (J)" onClick={() => open(api)}>
+    <button type="button" style={toolStyle} title="Open your journeys (J)" onClick={() => turn(api)}>
       <ShareAltIcon /> Journeys
     </button>
   );
@@ -41,5 +38,5 @@ addons.register(ADDON, (api) => {
   });
 
   // Also puts "Journeys" in Storybook's main menu, where people can change the key.
-  void api.setAddonShortcut(ADDON, { label: 'Journeys', defaultShortcut: ['J'], actionName: 'open', showInMenu: true, action: () => open(api) });
+  void api.setAddonShortcut(ADDON, { label: 'Journeys', defaultShortcut: ['J'], actionName: 'open', showInMenu: true, action: () => turn(api) });
 });

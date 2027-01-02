@@ -5,6 +5,8 @@ import { openOver, pressed } from './press';
 
 export interface Player {
   exits: Link[];
+  /** The name of the screen that a connection leads to. */
+  nameOf: (link: Link) => string;
   /** They pressed something with the name of one or more connections. */
   onPress: (links: Link[], name: string, el: Element) => void;
   /** They pressed something, and nothing happened. */
@@ -24,7 +26,7 @@ export function listen(doc: Document, now: () => Player) {
   doc.addEventListener('click', (e) => {
     const target = e.target as Element;
     if (!target.closest) return;
-    const hit = pressed(target, now().exits);
+    const hit = pressed(target, now().exits, now().nameOf);
     if (hit?.links.length) { e.preventDefault(); e.stopPropagation(); now().onPress(hit.links, hit.name, hit.el); return; }
     if (target.closest('a[href]')) e.preventDefault();
     if (!hit) return;

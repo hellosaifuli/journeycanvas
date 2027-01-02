@@ -12,10 +12,12 @@ const STORIES = [['Screens/Explore', ['Default', 'Loading']], ['Screens/Search',
 const BUILT = [...STORIES.slice(0, 3), ['Screens/Sold out', ['Default']], ...STORIES.slice(3)];
 const STORY = { explore: 'screens-explore--default', search: 'screens-search--default', event: 'screens-event--default', tickets: 'screens-tickets--default', soldout: 'screens-sold-out--default', loading: 'screens-explore--loading', empty: 'screens-tickets--empty' };
 const FOUR = ['explore', 'search', 'event', 'tickets'];
-const AT = () => phone() ? { explore: [0, 0], search: [320, 0], event: [320, 523], tickets: [0, 523], soldout: [640, 523] } : { explore: [0, 0], search: [350, 0], event: [700, 0], tickets: [1050, 0], soldout: [700, 523], loading: [0, 523], empty: [1050, 523] };
+const AT = () => phone() ? { explore: [0, 0], search: [320, 0], event: [320, 553], tickets: [0, 553], soldout: [640, 553] } : { explore: [0, 0], search: [350, 0], event: [700, 0], tickets: [1050, 0], soldout: [700, 523], loading: [0, 523], empty: [1050, 523] };
 const LINES = { hs: ['explore', 'search', 'Search'], sn: ['search', 'event', 'Jazz Night'], nc: ['event', 'tickets', 'Purchase Ticket'], nx: ['event', 'soldout'], hl: ['explore', 'loading'], te: ['tickets', 'empty'] };
 const now = () => new Date().toISOString();
 
+/* This page is the guide here, so the addon's own list, Get started, begins closed. It's in the ? for who wants it */
+try { localStorage.getItem('journey-canvas/start') ?? localStorage.setItem('journey-canvas/start', '{"did":[],"shut":true}'); } catch { /* private window */ }
 const demo = JCAddon.mount(host, () => ({ path: PAGE, stories: STORIES, journeys: { [SLUG]: { version: 1, name: 'Buy a ticket', size: 'phone', screens: [], links: [], comments: [], approvals: [] } } }));
 const j = () => demo.journey(SLUG), patch = p => j() && demo.patch(SLUG, p);
 /* The screen on the canvas for one of the names above. People can add and remove screens themselves, so it goes by the story. */
@@ -74,8 +76,11 @@ async function openPanel(name) {
   if (!tab(name)) { review().click(); await painted(() => tab(name)); if (me !== s.run) return; }
   if (!onTab(name)) { tab(name)?.click(); await painted(() => onTab(name)); }
 }
-const closePanel = () => q('.jc-panel > header .jc-btn')?.click();
-const commenting = is => { const c = q('.jc-canvas'), b = all('.jc-tools .jc-btn').find(x => x.textContent.startsWith('Comment')); if (b && c && !!c.dataset.commenting !== is) b.click(); };
+/* In a narrow window the panel for what is chosen can lie over the canvas too, and it comes back when the other one closes */
+const closePanel = async () => { q('.jc-panel > header .jc-btn')?.click(); await wait(0); q('.jc-inspect-close')?.click(); };
+const commenting = () => q('.jc-canvas')?.dataset.tool === 'comment';
+/* Takes one of the tools at the bottom, by its name */
+const take = name => { if (q('.jc-canvas')?.dataset.tool !== name.toLowerCase()) q(`.jc-tool[aria-label=${name}]`)?.click(); };
 const fit = () => q('.jc-canvas')?.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true }));
 const view = () => { const m = new DOMMatrix(getComputedStyle(q('.jc-world')).transform); return { x: m.e, y: m.f, k: m.a }; };
 
@@ -91,7 +96,7 @@ async function look(keys, most = 1, ms = still ? 0 : 550) {
   for (;;) {
     const p = ms ? Math.min(1, (performance.now() - start) / ms) : 1, e = 1 - (1 - p) ** 3; if (me !== flight || !el.isConnected) return;
     const aim = { k: v.k + (to.k - v.k) * e }, f = turn ? (aim.k - v.k) / (to.k - v.k) : e; aim.x = v.x + (to.x - v.x) * f; aim.y = v.y + (to.y - v.y) * f;
-    for (let i = 0; i < 6; i++) { const is = view().k, by = Math.log(aim.k / is) / -.009; if (Math.abs(by) < .05) break; wheel({ deltaY: Math.max(-60, Math.min(60, by)), ctrlKey: true }); await new Promise(requestAnimationFrame); }
+    for (let i = 0; i < 16; i++) { const is = view().k, by = Math.log(aim.k / is) / -.009; if (Math.abs(by) < .05) break; wheel({ deltaY: Math.max(-60, Math.min(60, by)), ctrlKey: true }); await new Promise(requestAnimationFrame); }
     const is = view(); wheel({ deltaX: is.x - aim.x, deltaY: is.y - aim.y }); if (p === 1) return; await new Promise(requestAnimationFrame);
   }
 }
@@ -152,14 +157,14 @@ function stepWords() {
   if (j().approvals.length && !old) return ['Signed off. Everyone can see what was agreed.', 'Start again', reset];
   if (j().approvals.length) return ['It changed after you approved it.', ...(open ? ['Approve it again', approve] : ['Look at the approval', () => openPanel('approval')])];
   if (open) return ['You’re the reviewer now. Happy with the journey?', 'Approve it for me', approve];
-  return [!s.set || q('.jc-canvas[data-commenting]') ? 'You’re the reviewer now. Press a screen to comment on it.' : j().comments.some(c => c.by === 'You' && !c.done) ? 'Your comment is on the screen.' : 'You’re the reviewer now. Comment on a screen, or approve it.', 'Review and approve', () => { commenting(false); return openPanel('approval'); }];
+  return [!s.set || commenting() ? 'You’re the reviewer now. Press a screen to comment on it.' : j().comments.some(c => c.by === 'You' && !c.done) ? 'Your comment is on the screen.' : 'You’re the reviewer now. Comment on a screen, or approve it.', 'Review and approve', () => { take('Move'); return openPanel('approval'); }];
 }
 
 /* ---------- Step 1: connect ---------- */
 const middle = r => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
 /* Makes the same drag a person would: from the dot on Event to the middle of Tickets */
 async function connect() {
-  const me = s.run; closePanel(); commenting(false);
+  const me = s.run; closePanel(); take('Move'); await until(() => q('.jc-port'), 500); if (me !== s.run) return;
   const port = q(`[data-port="${card('event').id}"]`), to = q(`[data-screen="${card('tickets').id}"]`), canvas = q('.jc-canvas');
   if (!still && port && to && matchMedia('(pointer: fine)').matches && !phone()) {
     s.busy = 'A line starts at the dot on a screen.'; guide();
@@ -207,8 +212,8 @@ async function stand(n, joined = n > 0) {
   if (n > 0) { if (!built()) putScreens(['soldout']); putLines(['nx']); if (n > 1 || still) ask(); } else point();
   if (n > 1) { finish(); complete(); const c = comment(); if (c && !c.done) answer({ replies: c.replies ?? [say('Built it from Banner and Button. It’s in Screens/Sold out.', 'Claude Code', { agent: true })], done: { by: 'Tom', at: now() } }); }
   guide(); await shown(n ? [...FOUR, 'soldout'] : FOUR); await wait(60); if (me !== s.run) return false;
-  if (n === 1 && wide()) await openPanel('fix'); else closePanel();
-  if (me !== s.run) return false; commenting(n === 2); await wait(80); if (me !== s.run) return false;
+  if (n === 1 && wide()) await openPanel('fix'); else await closePanel();
+  if (me !== s.run) return false; take(n === 2 ? 'Comment' : 'Move'); await wait(80); if (me !== s.run) return false;
   if (n === 1 && phone()) look(['event', 'soldout'], .7); else fit();
   if (n === 2) agent();
   s.set = true; guide(); return true;
@@ -217,7 +222,7 @@ const step = async (n, joined) => { const ok = await stand(n, joined); if (ok &&
 async function tomComes(n) {
   const me = s.run; await wait(500); if (me !== s.run) return;
   if (n === 1 && !comment()) { await visit('event', .72, .82); if (me !== s.run) return; ask(); await wait(500); if (me !== s.run) return; }
-  if (phone()) visit('soldout', .4, 1.08); else visit('soldout', 1.12, .8);
+  if (phone()) visit('soldout', 0, 1.08); else visit('soldout', 1.12, .8);
 }
 function name1() { const l = line('nc'); if (!l.label) patch({ links: { [l.id]: { ...l, label: LINES.nc[2] } } }); }
 const clean = () => { s.run++; flight++; s.busy = ''; demo.reset(); };
@@ -241,7 +246,7 @@ const SHOW = {
   real: { step: 0, press: () => q(`[data-screen="${card('event')?.id}"]`)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })), say: 'This is Event at its real size. Its buttons are real too.', on: () => q('.jc-tools output')?.textContent === '100%' },
   missing: { step: 1, press: () => openPanel('fix') },
   comments: { step: 1, press: () => { ask(); openPanel('comments'); }, say: 'Tom asks something, right on the spot he means.', on: () => onTab('comments') && !comment()?.done },
-  approval: { step: 2, press: () => { commenting(false); openPanel('approval'); } },
+  approval: { step: 2, press: () => { take('Move'); openPanel('approval'); } },
   together: { step: 0, press: together, say: 'Tom and an AI agent are here too. You see where they point.', on: () => q('.jc-pointer') },
   share: { step: 0, press: () => tool(/^Share/)?.click(), say: 'This link opens the journey in your online Storybook.', on: () => q('.jc-share') },
   agents: { step: 1, press: build }
@@ -263,7 +268,7 @@ document.addEventListener('click', e => { const a = e.target.closest?.('[data-sh
 let due = false;
 const soon = () => { if (due) return; due = true; requestAnimationFrame(() => { due = false; const v = spread(); host.toggleAttribute('data-close', !!v && (v.b - v.t > v.h + 40 || v.r - v.l > v.w + 40)); guide(); }); };
 demo.follow(soon);
-new MutationObserver(soon).observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-selected', 'data-status', 'data-commenting', 'style'] });
+new MutationObserver(soon).observe(host, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-selected', 'data-status', 'data-tool', 'style'] });
 /* A phone turned on its side, or a window made smaller: the four screens take the other layout if nobody moved them */
 let form = phone();
 new ResizeObserver(() => { if (form === phone()) return; form = phone(); const was = form ? [350, 0] : [320, 0], x = card('search'); if (!x || x.x !== was[0] || x.y !== was[1]) return; const at = AT(); patch({ screens: Object.fromEntries(j().screens.filter(c => at[c.id]).map(c => [c.id, { ...c, x: at[c.id][0], y: at[c.id][1] }])) }); setTimeout(fit, 60); }).observe(host);

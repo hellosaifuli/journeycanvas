@@ -8,11 +8,11 @@ A Storybook addon that connects your coded screens into user journeys. See the w
 
 | | |
 | --- | --- |
-| **Canvas** | Your real, working stories on one canvas, joined by lines. Phone, tablet and desktop screens together. |
+| **Canvas** | Your real, working stories on one canvas, joined by lines. Phone, tablet and desktop screens together. It has the tools and shortcuts you know from Figma and Framer. |
 | **Real size** | Press a screen twice to see it at its real size, and again to go back. |
 | **Play** | Walk through the journey. Pressing the real button on a screen moves you on. |
 | **What's missing** | Screens nobody built, screens that aren't connected, and loading, empty and error states that were left out. |
-| **Comments** | Pin a comment to a spot on a screen, reply, and mark it done. |
+| **Comments** | Press a spot on a screen and write there. Reply, and mark it done. |
 | **Approval** | It covers the code as it is now. When the code or the size of a screen changes, the approval is out of date and names the screen. |
 | **Together** | See the named pointers of teammates who have the same Storybook open. |
 | **Share** | Copy a link that opens the journey in your online Storybook, to look at and play. |
@@ -40,30 +40,33 @@ export default defineMain({
 });
 ```
 
-Start Storybook and press **Journeys** in the toolbar, or the J key.
+Start Storybook and press **Journeys** in the toolbar, or the J key. J also closes it again, and brings you back to the journey you had open.
 
 ## Make your first journey
 
-1. Give it a name and say if the screens are for desktop, tablet or phone.
-2. Drag stories from the sidebar onto the canvas, or press **Add screens**.
-3. Drag the dot on the right edge of a screen to the next screen. Pick the button that leads there, and play mode will react to that button.
-4. Drag the dot to an empty spot to plan a screen that isn't built yet.
-5. Press **Play** to walk through it. A page that is taller than its card scrolls there.
-6. Press **Review** to see what's missing, answer comments and approve it.
+1. Give it a name and say if the screens are for phone, tablet or desktop. The screens in your Storybook are ticked already, so untick what you don't need.
+2. Drag the blue dot on a screen to the next screen. Pick the button that leads there, and play mode will react to that button.
+3. Drag the dot to an empty spot to plan a screen that isn't built yet.
+4. Press **Play** to walk through it. A page that is taller than its card scrolls there.
+5. Press **Review** to see what's missing, answer comments and approve it.
+
+A short list, **Get started**, ticks itself while you go. Add more screens from the sidebar, or with **Add screens**.
 
 | Key | What it does |
 | --- | --- |
-| J | Opens your journeys |
-| C | Comment on a screen |
-| P | Play |
-| 1, or press a screen twice | See it at its real size, and go back |
-| 0 | Show every screen |
-| Hold Space | Move the canvas from anywhere |
-| Arrow keys | Move the chosen screen, or the canvas |
+| J | Open and close your journeys |
+| V, H, X, C | Move, hand, connect, comment |
+| F, P | Add screens, play |
+| Hold Space and drag, or scroll | Move the canvas |
+| Ctrl and scroll, + and - | Zoom |
+| Shift 1, Shift 2, Shift 0 | Show every screen, the chosen ones, or the real size |
+| Drag on the background, or Shift and press | Choose several screens |
+| Alt and drag, Ctrl D | Copy a screen |
+| Arrow keys, with Shift for bigger steps | Move what is chosen |
 | Delete | Remove what is chosen |
-| Ctrl Z, Ctrl Shift Z | Undo, redo (Cmd on a Mac) |
-| + and - | Zoom in, zoom out |
-| Esc | Stop playing or commenting |
+| Ctrl Z, Ctrl Shift Z | Undo, redo |
+
+On a Mac, Ctrl is Cmd. The **?** on the canvas has the whole list.
 
 ## Where it keeps things
 

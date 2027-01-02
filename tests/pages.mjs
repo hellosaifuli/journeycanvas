@@ -243,7 +243,7 @@ if (!process.argv.includes('--no-storybook')) {
   // Storybook is off from here on, so whatever shows comes out of the file.
   if (real) for (const [size, options] of Object.entries({ 1440: {}, 390: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } })) {
     world.packed = gzipSync(JSON.stringify(real));
-    const { page, seen } = await tab(options), journey = bundle.journey, press = (label) => page.frameLocator('.jc-device iframe').locator('#storybook-root').getByRole('button', { name: label, exact: true }).or(page.frameLocator('.jc-device iframe').locator('#storybook-root').getByRole('link', { name: label, exact: true })).first();
+    const { page, seen } = await tab(options), journey = bundle.journey, /* A person can only press a screen that shows. */ press = (label) => page.frameLocator('.jc-device iframe[data-shown]').locator('#storybook-root').getByRole('button', { name: label, exact: true }).or(page.frameLocator('.jc-device iframe[data-shown]').locator('#storybook-root').getByRole('link', { name: label, exact: true })).first();
     await page.goto(`${base}/s/abc123`);
     await type(page, 'donuts for all');
     const cards = journey.screens.filter((s) => s.story).length;

@@ -14,6 +14,8 @@ export interface Screen {
   story?: string;
   /** Set instead of `story` when the screen still has to be built. Holds its name, such as "Sold out". */
   missing?: string;
+  /** What people call this screen, when that isn't the story's own name. */
+  name?: string;
   /** What the missing screen should do. */
   note?: string;
   /** Overrides the journey's screen size for this card. */
@@ -149,7 +151,7 @@ const readScreen = (v: any): Screen => {
   const missing = story ? undefined : text(v.missing, 200);
   if (!story && !missing) throw new Error(`Screen "${v.id}" needs a "story", or a "missing" name if it isn't built yet.`);
   const skip = Array.isArray(v.skip) ? v.skip.filter((s: unknown): s is State => typeof s === 'string' && Object.hasOwn(STATES, s)) : [];
-  return tidy({ id: v.id, x: Math.round(num(v.x)), y: Math.round(num(v.y)), story, missing, note: text(v.note) || undefined, size: isSize(v.size) ? v.size : undefined, skip: skip.length ? skip : undefined });
+  return tidy({ id: v.id, x: Math.round(num(v.x)), y: Math.round(num(v.y)), story, missing, name: (story && text(v.name, 200)?.trim()) || undefined, note: text(v.note) || undefined, size: isSize(v.size) ? v.size : undefined, skip: skip.length ? skip : undefined });
 };
 const readLink = (v: any): Link => {
   if (!obj(v) || typeof v.from !== 'string' || typeof v.to !== 'string') throw new Error('Every link needs a "from" and a "to" screen id.');
@@ -291,6 +293,9 @@ export function stepOf(before: Journey, patch: Patch): Step {
   return { was, is: undoPatch(applyPatch(before, patch), was) };
 }
 
+/** Two edits as one, for a screen that was moved a few times in a row. */
+export const joined = (a: Step, b: Step): Step => ({ was: { screens: { ...b.was.screens, ...a.was.screens } }, is: { screens: { ...a.is.screens, ...b.is.screens } } });
+
 const same = (a: any, b: any): boolean => a === b || (typeof a === 'object' && typeof b === 'object' && !!a && !!b && !differing(a, b).length);
 const differing = (a: any, b: any) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !same(a[k], b[k]));
 /** Fields that only make sense together: a place, and what a card shows. */
@@ -351,11 +356,17 @@ export const cardOf = (j: Journey, s: Screen) => SIZES[sizeOf(j, s)].card;
 
 /** "Cart", or "Cart, empty" when the story is a state of the screen. */
 export function screenName(s: Screen, stories: Stories): string {
-  if (s.missing) return s.missing;
+  if (s.missing || s.name) return s.missing ?? s.name!;
   const story = s.story ? stories[s.story] : undefined;
   if (!story) return s.story ?? 'Screen';
   const part = story.title.split('/').pop()!.trim();
   return /^(default|primary|basic|playground|index)$/i.test(story.name) || story.name.toLowerCase() === part.toLowerCase() ? part : `${part}, ${story.name.toLowerCase()}`;
+}
+
+/** Rows of screens that aren't connected yet, about as wide as a window. */
+export function inRows(stories: string[], size: Size): Screen[] {
+  const { width, height } = SIZES[size].card, across = Math.max(1, Math.min(stories.length, Math.ceil(Math.sqrt((stories.length * (height + GAP_Y) * 1.7) / (width + GAP_X)))));
+  return stories.map((story, i) => ({ id: newId(), story, x: (i % across) * (width + GAP_X), y: Math.floor(i / across) * (height + GAP_Y) }));
 }
 
 /** Where playing starts: the first screen that nothing leads to. */
@@ -549,6 +560,35 @@ export function arrange(j: Journey): Patch {
   x = 0;
   for (const s of j.screens) if (!depth.has(s.id)) { screens[s.id] = { ...s, x, y: bottom }; x += cardOf(j, s).width + GAP_X / 2; }
   return { screens };
+}
+
+/** How far two cards are from each other sideways and up and down. Less than 0 is how far one goes into the other, and on each other they are when both are. */
+const apart = (a: Screen, b: Screen, size: (s: Screen) => Size) => {
+  const p = SIZES[size(a)].card, q = SIZES[size(b)].card;
+  return { x: Math.max(b.x - a.x - p.width, a.x - b.x - q.width), y: Math.max(b.y - a.y - p.height, a.y - b.y - q.height) };
+};
+
+/**
+ * Another size for the journey, or for one of its screens. With the size of the journey the places grow or shrink along, seen from the top left,
+ * so tidy rows stay tidy rows, and going back gives the same places. Where cards would still end up on each other, what is right of the first one or
+ * below it moves on, as far as it was from it before.
+ */
+export function resize(j: Journey, size: Size, only?: string): Patch {
+  const own = size === j.size ? undefined : size, to: Journey = only ? { ...j, screens: j.screens.map((s) => (s.id === only ? tidy({ ...s, size: own }) : s)) } : { ...j, size };
+  const a = SIZES[j.size].card, b = SIZES[to.size].card, left = Math.min(...j.screens.map((s) => s.x)), top = Math.min(...j.screens.map((s) => s.y));
+  // Screens that all have a size of their own stay as they are, and so do their places.
+  const along = j.screens.some((s) => !s.size), by = (along && (b.width + GAP_X) / (a.width + GAP_X)) || 1, down = (along && (b.height + GAP_Y) / (a.height + GAP_Y)) || 1;
+  const next = to.screens.map((s) => ({ ...s, x: Math.round(left + (s.x - left) * by), y: Math.round(top + (s.y - top) * down) }));
+  j.screens.forEach((s, i) => j.screens.slice(0, i).forEach((o, n) => {
+    const was = apart(o, s, (c) => sizeOf(j, c)), now = apart(next[n], next[i], (c) => sizeOf(to, c));
+    // Two cards that were on each other already may stay that way. The others keep a little room, and room for a name.
+    if ((was.x < 0 && was.y < 0) || now.x >= Math.min(20, Math.max(0, was.x)) || now.y >= Math.min(30, Math.max(0, was.y))) return;
+    const side = was.y < 0 || (was.x >= 0 && now.x - was.x > now.y - was.y) ? 'x' : 'y', far = Math.min(was[side], side === 'x' ? GAP_X : GAP_Y) - now[side];
+    const from = Math.max(next[i][side], next[n][side]);
+    // Everything that starts there or later moves along, so columns and rows stay in line, and nothing new gets in the way.
+    for (const c of next) if (c[side] >= from) c[side] += far;
+  }));
+  return tidy({ size: only ? undefined : size, screens: Object.fromEntries(next.filter((s, i) => !same(s, j.screens[i])).map((s) => [s.id, s])) });
 }
 
 /** A free spot for a new card: right of the last screen, or below everything if `after` is given. */

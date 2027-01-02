@@ -1,7 +1,7 @@
 /** The boxes on the right: what's missing, comments, approval and AI agents. Adding screens has its own file. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { AlertIcon, BookmarkHollowIcon, BranchIcon, CheckIcon, ChevronSmallDownIcon, ChevronSmallRightIcon, CloseIcon, CopyIcon } from './icons';
+import { AlertIcon, ArrowUpIcon, BookmarkHollowIcon, BranchIcon, CheckIcon, ChevronSmallDownIcon, ChevronSmallRightIcon, CloseIcon, CopyIcon } from './icons';
 import { AGENTS, STARTERS } from '../agents';
 import { STATES, approvalStatus, freeSpot, holderOf, newId, orList, screenName } from '../journey';
 import type { ApprovalStatus, Comment, Gap, Journey, Patch, Prints, Reply, Screen, State, Stories } from '../journey';
@@ -52,6 +52,9 @@ export function Panel({ name, counts, onOpen, onClose, children }: { name: Panel
 
 /* ---------- Missing ---------- */
 
+/** A state is only an idea, also when it has a story. The rest does keep people from getting through the journey. */
+export const isCertain = (g: Gap) => g.kind === 'missing' || g.kind === 'gone' || g.kind === 'alone';
+
 type Why = 'missing' | 'alone' | 'state';
 const ICONS = { missing: AlertIcon, alone: BranchIcon, state: BookmarkHollowIcon };
 
@@ -78,25 +81,34 @@ export function Fix({ unread, gaps, journey: j, stories, readOnly, onEdit, onSho
 
   // A state that no story covers is only an idea, so those stay folded away.
   const ideas = gaps.filter((g) => g.kind === 'states'), skipped = j.screens.filter((s) => s.skip?.length);
-  const sure = gaps.filter((g) => g.kind !== 'states');
+  const sure = gaps.filter(isCertain), others = gaps.filter((g) => g.kind === 'unused');
 
   return (
     <>
       <Unchecked files={unread} />
-      {!sure.length && !unread && <p className="jc-ok"><CheckIcon size={12} /> Nothing is missing</p>}
+      {!sure.length && !unread && j.screens.length > 1 && !j.links.length && <p className="jc-hint">Connect your screens, and this shows which ones are missing.</p>}
+      {!sure.length && !unread && !(j.screens.length > 1 && !j.links.length) && <p className="jc-ok"><CheckIcon size={12} /> Nothing is missing</p>}
       {sure.map((g) => {
         const show = <Button kind="line" aria-label={`Show ${g.name}`} onClick={() => onShow(g.screen)}>Show</Button>;
         if (g.kind === 'missing') return <Item key={g.screen} kind="missing" name={g.name} why="Not built yet">{show}</Item>;
         if (g.kind === 'alone') return <Item key={`${g.screen} alone`} kind="alone" name={g.name} why="Not connected">{show}</Item>;
         if (g.kind === 'gone') return <Item key={g.screen} kind="missing" name={g.name} why="Its story is gone">{readOnly ? show : <Button kind="line" aria-label={`Replace ${g.name}`} onClick={() => onPickStory(g.screen)}>Replace</Button>}</Item>;
-        if (g.kind !== 'unused') return null;
-        const name = `${g.name}, ${g.state}`;
-        return (
-          <Item key={`${g.screen} ${g.state}`} kind="state" name={name} why="Not in this journey" title={`Adds the story “${stories[g.story].name}”, from ${stories[g.story].title}`}>
-            {!readOnly && <><Skip name={name} onClick={() => skip(at(g.screen), [g.state])} /><Button kind="line" aria-label={`Add ${name}`} onClick={() => beside(at(g.screen), { story: g.story })}>Add</Button></>}
-          </Item>
-        );
+        return null;
       })}
+      {others.length > 0 && (
+        <section className="jc-others">
+          <h3>States you could add</h3>
+          {others.map((g) => {
+            if (g.kind !== 'unused') return null;
+            const name = `${g.name}, ${g.state}`;
+            return (
+              <Item key={`${g.screen} ${g.state}`} kind="state" name={g.name} why={STATES[g.state].label} title={`Adds the story “${stories[g.story].name}”, from ${stories[g.story].title}`}>
+                {!readOnly && <><Skip name={name} onClick={() => skip(at(g.screen), [g.state])} /><Button kind="line" aria-label={`Add ${name}`} onClick={() => beside(at(g.screen), { story: g.story })}>Add</Button></>}
+              </Item>
+            );
+          })}
+        </section>
+      )}
       {!readOnly && ideas.length + skipped.length > 0 && (
         <section className="jc-ideas">
           <Button className="jc-fold" icon={more ? <ChevronSmallDownIcon size={8} /> : <ChevronSmallRightIcon size={8} />} aria-expanded={more} onClick={() => setMore(!more)}>States without a story</Button>
@@ -118,19 +130,19 @@ export function Fix({ unread, gaps, journey: j, stories, readOnly, onEdit, onSho
 
 const Who = ({ by, agent, at, on }: { by: string; agent?: boolean; at: string; on?: string }) => <p className="jc-who"><b>{by}</b>{agent && <i className="jc-ai">AI</i>}{on && <span>{on}</span>}<time dateTime={at}>{when(at)}</time></p>;
 
-function Write({ draft, placeholder, send, onSend, onCancel, onClear, focus }: { draft: string; placeholder: string; send: string; onSend: (text: string) => void; onCancel?: () => void; onClear?: () => void; focus?: boolean }) {
+function Write({ draft, placeholder, send, onSend, onCancel, onClear, focus, small }: { draft: string; placeholder: string; send: string; onSend: (text: string) => void; onCancel?: () => void; onClear?: () => void; focus?: boolean; /** One line that grows, with a round button beside it. */ small?: boolean }) {
   const [text, setText] = useDraft(draft);
   useEffect(() => { if (!text) onClear?.(); }, [!text]);
   const go = () => { if (text.trim()) { onSend(text.trim()); setText(''); } };
   return (
     <form className="jc-write" onSubmit={(e) => { e.preventDefault(); go(); }}>
-      <textarea ref={useCallback((el: HTMLTextAreaElement | null) => el?.setSelectionRange(el.value.length, el.value.length), [])} autoFocus={focus} rows={focus ? 3 : 1} value={text} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
+      <textarea ref={useCallback((el: HTMLTextAreaElement | null) => el?.setSelectionRange(el.value.length, el.value.length), [])} autoFocus={focus} data-first={small || undefined} rows={small ? text.split('\n').reduce((n, l) => n + Math.ceil((l.length || 1) / 28), 0) : focus ? 3 : 1} value={text} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go(); }
         // The first Escape only leaves the box, so that a half written answer is still there.
         if (e.key === 'Escape' && text.trim()) { e.stopPropagation(); e.currentTarget.closest<HTMLElement>('.jc-panel')?.focus({ preventScroll: true }); }
         else if (e.key === 'Escape' && onCancel) { e.stopPropagation(); onCancel(); }
       }} />
-      {(text || focus) && <div className="jc-acts"><Button kind="solid" type="submit" disabled={!text.trim()}>{send}</Button>{onCancel && <Button onClick={() => { setText(''); onCancel(); }}>Cancel</Button>}</div>}
+      {small ? <Button kind="solid" type="submit" className="jc-send" icon={<ArrowUpIcon size={12} />} aria-label={send} title={send} disabled={!text.trim()} /> : (text || focus) && <div className="jc-acts"><Button kind="solid" type="submit" disabled={!text.trim()}>{send}</Button>{onCancel && <Button onClick={() => { setText(''); onCancel(); }}>Cancel</Button>}</div>}
     </form>
   );
 }
@@ -139,7 +151,23 @@ function Write({ draft, placeholder, send, onSend, onCancel, onClear, focus }: {
 function YourName({ onName }: { onName: (name: string) => void }) {
   const [text, setText] = useState('');
   const save = () => { if (text.trim()) onName(text); };
-  return <label className="jc-field"><span>Your name</span><input value={text} autoComplete="name" onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} /></label>;
+  return <label className="jc-field"><span>Your name</span><input value={text} autoComplete="name" onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} /></label>;
+}
+
+/** Writes a comment for the pin that was just put on a screen, in a small box beside it. */
+export function NewComment({ slug, pin, user, onName, onEdit, onPosted }: { slug: string; pin: Pin; user: string; onName: (name: string) => void; onEdit: (p: Patch) => void; onPosted: (id: string) => void }) {
+  // The field for the name goes away once there is one, and the next thing is the comment.
+  useEffect(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>('.jc-note textarea')?.focus(); }, [user]);
+  return (
+    <>
+      {!user && <YourName onName={onName} />}
+      <Write draft={`${slug}/new:${pin.screen}`} small placeholder="What should change here?" send="Comment" onSend={(text) => {
+        const id = newId();
+        onEdit({ comments: { [id]: { id, ...pin, text, by: user || 'Someone', at: new Date().toISOString() } } });
+        onPosted(id);
+      }} />
+    </>
+  );
 }
 
 export function Comments({ slug, journey: j, stories, user, onName, readOnly, active, draftPin, onActive, onEdit, onDelete, onPosted, onCancel, onStart, onShow }: {
@@ -213,7 +241,7 @@ export function Approval({ unread, journey: j, stories, prints, gaps, user, onNa
   const mine = list.find((a) => a.by === user);
   const open = j.comments.filter((c) => !c.done).length;
   // The same number as on the Missing tab.
-  const missing = gaps.filter((g) => g.kind !== 'states').length;
+  const missing = gaps.filter(isCertain).length;
   const left = [missing && `${many(missing, 'thing')} ${missing === 1 ? 'is' : 'are'} missing`, open && `${many(open, 'comment')} ${open === 1 ? 'is' : 'are'} open`].filter(Boolean);
   const name = (id: string) => { const s = j.screens.find((o) => o.id === id); return s ? screenName(s, stories) : ''; };
 
@@ -234,7 +262,7 @@ export function Approval({ unread, journey: j, stories, prints, gaps, user, onNa
           </p>
         </div>
       )))}
-      {!list.length && !unread && (left.length || readOnly ? null : <p className="jc-hint">{j.screens.length ? 'Nothing is missing.' : 'Add a few screens first.'}</p>)}
+      {!list.length && !unread && !left.length && !readOnly && (j.links.length ? <p className="jc-hint">Nothing is missing.</p> : !j.screens.length && <p className="jc-hint">Add a few screens first.</p>)}
       {left.length > 0 && <p className={list.length ? 'jc-hint' : 'jc-warn'}>{left.join(' and ')}.</p>}
       {!readOnly && !mine?.current && !mine?.unsure && (
         <>

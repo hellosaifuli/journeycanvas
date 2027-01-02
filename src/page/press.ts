@@ -58,42 +58,77 @@ function isSeen(el: Element) {
   return false;
 }
 
+/** Everything on the page that can be pressed, and whether it is a real control. */
+function things(doc: Document): [el: Element, control: boolean][] {
+  const boxes = [...doc.body.querySelectorAll('*')].slice(0, 6000).filter((el) => !el.closest(`${CONTROLS}, ${FIELDS}, svg`) && isBox(el));
+  return [...[...doc.body.querySelectorAll(CONTROLS)].map((el): [Element, boolean] => [el, true]), ...boxes.map((el): [Element, boolean] => [el, false])].filter(([el]) => !el.closest(STORYBOOK) && isSeen(el));
+}
+
 /** The names of what can be pressed: in what lies open over the page first, then in the page, and the bars around it at the end. */
 export function pressable(doc: Document): string[] {
   const root = doc.getElementById('storybook-root'), dialogs = [...doc.querySelectorAll(DIALOGS)];
   const found: { name: string; at: number }[] = [];
-  const add = (el: Element, control: boolean) => {
-    if (el.closest(STORYBOOK) || !isSeen(el)) return;
+  for (const [el, control] of things(doc)) {
     const name = namesOf(el, control)[0];
-    if (!name || name.length > LONG) return;
+    if (!name || name.length > LONG) continue;
     const dialog = dialogs.findLastIndex((d) => d.contains(el));
     // Of two dialogs the last one is on top. What hangs in the body without being one is a menu, or a drawer that doesn't say so.
     const place = dialog >= 0 ? dialogs.length - 1 - dialog : dialogs.length + (root && !root.contains(el) ? 0 : el.closest(TOP) ? 2 : 1);
     found.push({ name, at: place * 2 + (control ? 0 : 1) });
-  };
-  for (const el of doc.body.querySelectorAll(CONTROLS)) add(el, true);
-  for (const el of [...doc.body.querySelectorAll('*')].slice(0, 6000)) if (!el.closest(`${CONTROLS}, ${FIELDS}, svg`) && isBox(el)) add(el, false);
+  }
   return [...new Set(found.sort((a, b) => a.at - b.at).map((f) => f.name))].slice(0, MOST);
 }
 
+/** The words in a name, without its capitals and punctuation. */
+const words = (t: string) => t.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+/** "Cart" is the name of the screen "Cart", and of "Cart, empty". */
+const isCalled = (name: string, screen: string) => { const n = words(name).join(''); return !!n && [screen, screen.replace(/,[^,]*$/, '')].some((s) => words(s).join('') === n); };
+/** All words of the one are in the other, in the same order. Small words alone don't say enough. */
+function alike(a: string, b: string) {
+  const [short, long] = [words(a), words(b)].sort((x, y) => x.length - y.length);
+  let at = 0;
+  for (const w of long) if (w === short[at]) at++;
+  return at === short.length && short.some((w) => /\p{L}{3}/u.test(w));
+}
+
+const withText = <L extends { label?: string }>(names: string[], links: L[]) => { const all = new Set(names.map(plain)); return links.filter((l) => l.label && all.has(plain(l.label))); };
+
 /**
- * What somebody pressed: the names it goes by, and the connections with one of those names. A control inside a row counts for itself, and not for the row.
+ * The connections that something with these names leads along: the ones with exactly its text, or else the ones without a text to a screen that is called the same.
+ * People also type a name as they remember it, "Harbour Jazz Night" for "Jazz Night". That counts when there is only one connection it can be.
+ */
+export function follows<L extends { label?: string }>(names: string[], links: L[], screenOf: (l: L) => string): L[] {
+  const exact = withText(names, links);
+  if (exact.length) return exact;
+  const there = links.filter((l) => !l.label && names.some((n) => isCalled(n, screenOf(l))));
+  if (there.length) return there;
+  const near = links.filter((l) => l.label && names.some((n) => alike(n, l.label!)));
+  return near.length === 1 ? near : [];
+}
+
+/**
+ * What somebody pressed: the names it goes by, and the connections it leads along. A control inside a row counts for itself, and not for the row.
  * Nothing when it isn't something to press.
  */
-export function pressed<L extends { label?: string }>(target: Element, links: L[]): { el: Element; name: string; links: L[] } | undefined {
-  const fits = (names: string[]) => { const all = new Set(names.map(plain)); return links.filter((l) => l.label && all.has(plain(l.label))); };
+export function pressed<L extends { label?: string }>(target: Element, links: L[], screenOf: (l: L) => string): { el: Element; name: string; links: L[] } | undefined {
+  const hit = (el: Element, names: string[]) => {
+    const found = follows(names, links, screenOf);
+    // "Cart" isn't the button for "Add to cart" when that one is on the screen too.
+    const taken = !!found[0]?.label && !withText(names, found).length && things(el.ownerDocument).some(([o, control]) => withText(namesOf(o, control), found).length);
+    return { el, name: names[0] ?? '', links: taken ? [] : found };
+  };
   const control = target.closest(CONTROLS);
-  if (control) { const names = namesOf(control, true); return { el: control, name: names[0] ?? '', links: fits(names) }; }
+  if (control) return hit(control, namesOf(control, true));
   if (target.closest(FIELDS)) return;
-  let first: { el: Element; name: string; links: L[] } | undefined;
+  let first: { el: Element; names: string[] } | undefined;
   for (let el: Element | null = target; el && el !== el.ownerDocument.body; el = el.parentElement) {
     const box = isBox(el);
     if (!box && !el.matches(ROWS)) continue;
-    const names = namesOf(el, false), found = fits(names);
+    const names = namesOf(el, false), found = withText(names, links);
     if (found.length) return { el, name: names[0], links: found };
-    if (box && points(el)) first ??= { el, name: names[0] ?? '', links: [] };
+    if (box && points(el)) first ??= { el, names };
   }
-  return first;
+  return first && hit(first.el, first.names);
 }
 
 /** The dialog or menu that lies open over the page, if there is one. */

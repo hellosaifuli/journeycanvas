@@ -22,6 +22,8 @@
 *{box-sizing:border-box}
 :where(:not(.host *)){min-width:0}
 html{scroll-behavior:smooth;scroll-padding-top:68px}
+/* The keyboard goes through the demo window: what it reaches isn't left behind the bar with the steps. */
+.host :focus{scroll-margin-top:84px}
 body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 var(--body);overflow-x:clip}
 h1,h2,h3,h4,p,ul,ol{margin:0}
 :is(h1,h2):where(:not(.host *)){font-family:var(--display);font-weight:700;letter-spacing:-.035em;text-wrap:balance}
