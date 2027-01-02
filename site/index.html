@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="Prototype with your design system’s own components. Connect the screens, play the path, spot what’s missing and approve the journey. A free Storybook addon.">
 <meta property="og:site_name" content="Journey Canvas">
-<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://journeycanvas.hellosaiful.com/#website", "name": "Journey Canvas", "alternateName": "Journey Canvas for Storybook", "url": "https://journeycanvas.hellosaiful.com/"}, {"@type": "SoftwareApplication", "@id": "https://journeycanvas.hellosaiful.com/#app", "name": "Journey Canvas for Storybook", "url": "https://journeycanvas.hellosaiful.com/", "description": "A free Storybook addon that connects your coded screens into user journeys, so you can play the path, spot what’s missing and approve the journey.", "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS, Windows, Linux", "softwareRequirements": "React, Storybook 10.6 or 11, Node 22.12 or later (Storybook 10.6 also runs on 20.19)", "license": "https://opensource.org/license/mit", "image": "https://journeycanvas.hellosaiful.com/share.png", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "sameAs": ["https://www.npmjs.com/package/storybook-addon-journey-canvas", "https://github.com/hellosaifuli/journeycanvas"], "author": {"@type": "Person", "name": "Saiful Islam", "url": "https://www.hellosaiful.com/"}}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "WebSite", "@id": "https://journeycanvas.hellosaiful.com/#website", "name": "Journey Canvas", "alternateName": "Journey Canvas for Storybook", "url": "https://journeycanvas.hellosaiful.com/"}, {"@type": "SoftwareApplication", "@id": "https://journeycanvas.hellosaiful.com/#app", "name": "Journey Canvas for Storybook", "url": "https://journeycanvas.hellosaiful.com/", "description": "A free Storybook addon that connects your coded screens into user journeys, so you can play the path, spot what’s missing and approve the journey.", "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS, Windows, Linux", "softwareRequirements": "React, Storybook 10.6 or 11, Node 22.12 or later (Storybook 10.6 also runs on 20.19)", "license": "https://opensource.org/license/mit", "image": "https://journeycanvas.hellosaiful.com/share.png", "offers": [{"@type": "Offer", "name": "Free", "price": "0", "priceCurrency": "USD"}, {"@type": "Offer", "name": "Team", "priceSpecification": {"@type": "UnitPriceSpecification", "price": "12", "priceCurrency": "USD", "unitCode": "MON", "unitText": "month"}}], "sameAs": ["https://www.npmjs.com/package/storybook-addon-journey-canvas", "https://github.com/hellosaifuli/journeycanvas"], "author": {"@type": "Person", "name": "Saiful Islam", "url": "https://www.hellosaiful.com/"}}]}</script>
 <meta name="google-site-verification" content="BnokHS2w49NxG0Xv9B3dXZHeLOnG9YedebGO1MqUr40">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#ffffff">
@@ -145,8 +145,8 @@
   <section class="use" id="client">
     <div class="wrap">
       <h2>Send it to your client, and get a clear yes</h2>
-      <p class="sub">One link is free, for 30 days. Your client doesn’t need an account.</p>
-      <div class="pills two" role="tablist" aria-label="Send it to your client"><button type="button" role="tab" id="tab-send" data-case="send" aria-selected="true" aria-controls="stage-client">Send a link</button><button type="button" role="tab" id="tab-yes" data-case="yes" data-page="link" aria-selected="false" aria-controls="stage-client" tabindex="-1">Get a clear yes</button></div>
+      <p class="sub">One link is free. Team adds passwords, older versions, and your client’s comments in your Storybook.</p>
+      <div class="pills two" role="tablist" aria-label="Send it to your client"><button type="button" role="tab" id="tab-send" data-case="send" aria-selected="true" aria-controls="stage-client">Send a link</button><button type="button" role="tab" id="tab-yes" data-case="yes" data-page="link" aria-selected="false" aria-controls="stage-client" tabindex="-1">Get a clear yes</button><button type="button" role="tab" id="tab-answer" data-case="answer" aria-selected="false" aria-controls="stage-client" tabindex="-1">Answer comments</button><button type="button" role="tab" id="tab-history" data-case="history" data-page="link" aria-selected="false" aria-controls="stage-client" tabindex="-1">Compare versions</button></div>
     </div>
     <div class="stage" role="tabpanel" id="stage-client" aria-labelledby="tab-send">
       <canvas class="strands" aria-hidden="true"></canvas>
@@ -178,7 +178,7 @@
 <section class="pricing" id="pricing">
   <div class="wrap">
     <h2>Free inside your Storybook. <br class="lb">$12 a month for client projects.</h2>
-    <p class="sub">The addon and one client link are free, and your clients will never pay. Team is coming soon for $12, a launch price. Later it’s $15 for new teams.</p>
+    <p class="sub">The addon and one client link are free. $12 is a launch price, later it’s $15 for new teams. Get your first payment back within 14 days, no questions asked.</p>
     <table class="plans">
       <caption class="sr">What you get in Free and in Team</caption>
       <thead>
@@ -202,7 +202,7 @@
         <tr><th scope="row">Teammates<small>They can make links and answer clients too</small></th><td><i class="none" aria-hidden="true"></i><span class="sr">Not included</span></td><td><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-tick"/></svg><span class="sr">Included</span></td></tr>
       </tbody>
       <tfoot>
-        <tr><td></td><td><a class="btn" href="https://www.npmjs.com/package/storybook-addon-journey-canvas" aria-label="Get it on npm">Get it<span>&nbsp;on npm</span></a></td><td><button type="button" class="btn soon" disabled>Coming soon</button></td></tr>
+        <tr><td></td><td><a class="btn" href="https://www.npmjs.com/package/storybook-addon-journey-canvas" aria-label="Get it on npm">Get it<span>&nbsp;on npm</span></a></td><td><a class="btn" href="/account">Get Team</a></td></tr>
       </tfoot>
     </table>
   </div>
@@ -216,9 +216,9 @@
       <details><summary>What do I need to have in place?</summary><p>A React project on Storybook 10.6 or newer, and Node 22.12 or newer (Storybook 10.6 also runs on 20.19). It’s tested with Vite, Next.js and webpack. On an older Storybook, upgrade first with npx storybook@latest upgrade. Whole screens work best, so if you only have buttons and inputs in there, add a story for each page first.</p></details>
       <details><summary>Do I still need Figma?</summary><p>Yes, for a new look, or for parts your design system doesn’t have yet. Once the parts exist, you can prototype with those.</p></details>
       <details><summary>We use Chromatic. Do we need both?</summary><p>They overlap a little. Chromatic checks how your stories look when the code changes, and reviewers can comment and approve there. Journey Canvas is about the path between screens: how they join up, what’s missing, and approval for the whole journey.</p></details>
-      <details><summary>Can I stop Team at any time?</summary><p>Yes. You’ll pay by the month, and your client links will stay online until the month you’ve paid for ends. Everything in the free addon keeps working, and your journeys stay in your repo as files.</p></details>
-      <details><summary>Couldn’t we build this with AI?</summary><p>You could build the canvas, and that part is free anyway. Team will pay for what you’d have to look after yourself: private links for people outside your team, storage, and a record you can point to when someone says they never agreed.</p></details>
-      <details><summary>Does my code leave my computer?</summary><p>The free addon runs on your computer and saves each journey as a file in your repo. When you make a link for a client, copies of the screens in that journey go online, with their HTML and styles but without any scripts. Anyone who has a free link can open it. In Team you’ll be able to put a password on it. If you connect an AI agent, that agent’s own terms apply.</p></details>
+      <details><summary>Can I stop Team at any time?</summary><p>Yes. You pay by the month, and your client links stay online until the month you’ve paid for ends. Everything in the free addon keeps working, and your journeys stay in your repo as files.</p></details>
+      <details><summary>Couldn’t we build this with AI?</summary><p>You could build the canvas, and that part is free anyway. Team pays for what you’d have to look after yourself: private links for people outside your team, storage, and a record you can point to when someone says they never agreed.</p></details>
+      <details><summary>Does my code leave my computer?</summary><p>The free addon runs on your computer and saves each journey as a file in your repo. When you make a link for a client, copies of the screens in that journey go online, with their HTML and styles but without any scripts. Anyone who has a free link can open it. In Team you can put a password on it. If you connect an AI agent, that agent’s own terms apply.</p></details>
     </div>
   </div>
 </section>
