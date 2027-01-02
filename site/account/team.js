@@ -70,7 +70,7 @@ export function teamView(known, soon, draw, load) {
     }) }, 'Cancel')));
 
   // A plan that ended isn't new, so nothing is coming.
-  const coming = soon && !team.until, plan = coming ? 'The Team plan will add teammates, passwords and versions, with 10 projects online for a year.' : 'Inviting teammates is part of the Team plan, with passwords, versions and 10 projects online for a year.';
+  const coming = soon && !team.until, plan = coming ? 'The Team plan will add teammates, passwords and versions, and client links for 10 projects.' : 'Inviting teammates is part of the Team plan, with passwords, versions and client links for 10 projects.';
   return [
     el('div', { class: 'top' }, el('h1', { tabindex: '-1' }, team.name), owner && el('button', { type: 'button', class: 'text rename', onclick: rename }, 'Rename'), owner && team.paid && !alone && button()),
     alone ? el('div', { class: 'none' }, PEOPLE.cloneNode(true), el('h2', {}, 'It’s just you here'),

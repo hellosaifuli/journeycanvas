@@ -10,7 +10,7 @@ import type { BillingDb, Shop } from './billing.ts';
 
 /* ---------- What it stands on ---------- */
 
-export interface Person { user: string; name: string; team: string; teamName: string; role: 'owner' | 'member'; paid: boolean; until: string | null }
+export interface Person { user: string; name: string; team: string; teamName: string; role: 'owner' | 'member'; paid: boolean; until: string | null; /** The subscription that runs. */ plan: { next: string; renews: boolean; late: boolean } | null }
 export interface ShareRow { id: string; project: string; name: string; slug: string; screens: number; bytes: number; views: number; createdAt: string; updatedAt: string; password: boolean; online: boolean; until: string | null; version: number; comments: number; approvals: { name: string; team: boolean; version: number; at: string }[] }
 export interface Opened { name: string; file: string; passwordHash: string | null; passKey: string; version: number; paid: boolean }
 export interface NewShare { id: string; team: string; user: string; project: string; name: string; slug: string; passwordHash: string | null; passKey: string; screens: number; bytes: number; file: string }
@@ -180,7 +180,7 @@ const answer = (status: number, body: unknown) => new Response(JSON.stringify(bo
 
 const gone = () => new Refusal(404, 'gone', "This link doesn't exist, or it is no longer online.");
 const codeGone = () => new Refusal(404, 'code_gone', 'This code has expired or was already used. Start again from Storybook.');
-const notPaid = (until?: string | null) => new Refusal(402, 'not_paid', until ? 'Your year of the Team plan is over. Pay again to go on.' : "This is part of the Team plan, and this team doesn't have it yet.");
+const notPaid = (until?: string | null) => new Refusal(402, 'not_paid', until ? "Your team's plan has ended. Get it again to go on." : "This is part of the Team plan, and this team doesn't have it yet.");
 const freeOver = () => new Refusal(402, 'not_paid', "This link's 30 days are over. Remove it, then make a new one.");
 const notOwner = () => new Refusal(403, 'not_owner', 'Only the owner of the team can do this.');
 const inviteGone = () => new Refusal(404, 'invite_gone', 'This invitation has expired or was already used. Ask for a new one.');
@@ -405,7 +405,7 @@ export function createServer({ db, files, auth, site, shop, later, log, now = Da
 
     async 'GET /me'(request) {
       const me = await byEither(request);
-      return { user: { name: me.name }, team: { id: me.team, name: me.teamName, role: me.role, paid: me.paid, until: untilOf(me), buy: billing.open(me.team) } };
+      return { user: { name: me.name }, team: { id: me.team, name: me.teamName, role: me.role, paid: me.paid, until: untilOf(me), ...billing.about(me) } };
     },
 
     async 'POST /signout'(request) {

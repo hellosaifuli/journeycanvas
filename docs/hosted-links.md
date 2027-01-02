@@ -47,8 +47,8 @@ JSON in and out. An error is `{ "error": "<code>", "message": "<a sentence for t
 | `POST /connect/info` | user | `{ code }` | `{ code, startedAt }` or 404 `code_gone` |
 | `POST /connect/approve` | user | `{ code }` | `{ ok: true }` |
 | `POST /connect/poll` | anyone | `{ device }` | `{ status: "waiting" }`, or once `{ status: "done", token, user: { name }, team: { name, paid, until } }`, or 404 `code_gone` |
-| `GET /me` | token or user | | `{ user: { name }, team: { id, name, role, paid, until, buy } }`. `role` is `owner` or `member`, `buy` is true when the team can buy now |
-| `POST /checkout` | user | | `{ url }`, the checkout at Polar. 503 `not_open`, 403 `not_owner`, 409 `paid_ahead` |
+| `GET /me` | token or user | | `{ user: { name }, team: { id, name, role, paid, until, buy, offer, plan } }`. `role` is `owner` or `member`, `buy` is true when the Team plan is for sale to this team, `offer` is when the launch price ends, or null. `plan` is the subscription that runs, or null: `{ next, renews, late, manage? }`, where `next` is when the paid month ends, `late` says that the last payment failed, and `manage` is the owner's way to Polar |
+| `POST /checkout` | user | | `{ url }`, the checkout at Polar. 503 `not_open`, 403 `not_owner`, 409 `has_plan` |
 | `POST /polar` | Polar | an event, signed | `{ ok: true }`. 403 `not_polar` |
 | `POST /signout` | token | | `{ ok: true }` |
 | `POST /disconnect` | user | | `{ ok: true }`. Signs out every Storybook of this person |
@@ -104,31 +104,37 @@ The upload is a `PUT` of the packed file to `upload.url` with `Content-Type: app
 - Wrong passwords are counted before the check, in one database step: 10 in 15 minutes for one address on one link, 100 in an hour for one link.
 - `GET`s and errors never give away a link's name. An unfinished link and one that isn't there answer the same.
 - Every table has row level security with no policies, and no rights for `anon` or `authenticated`. Only the function reaches them.
-- One payment keeps a team's links online for a year, for 10 projects. `teams.paid_at` is when they paid, and only the server sets it. `paid` is true during that year, and `until` is when it ends, or null for a team that never paid.
+- The Team plan keeps a team's links online, for 10 projects. `teams.paid_at` is until when they have it (the name is from before it was monthly), and only the server sets it. `paid` is true until then, and `until` is that moment, or null for a team that never paid.
 - Without the Team plan, a team has one link at a time. It has no password, and goes offline after 30 days. New copies don't make that longer. One whose first upload ends after the team paid belongs to the plan. Clients can comment and approve there too, but the comments don't come back into Storybook, and there is no version history.
 - Every upload that is done is a new version. In the Team plan, older copies are kept: the newest 20 of a link, and 500 MB for a team. After that only the record stays: when, by whom, and who approved it. The copies that are online count in those 500 MB, and always stay. An approval belongs to the version that was on screen, and each person has one line for each version: approving again after taking it back replaces that line. A free link keeps no older copies.
 - A client is whoever typed a name on the link. Nobody checks that name, so the pages never show it as if somebody did. What they write is text, and is never read as anything else. For the team's AI agents it is a request from outside, not an instruction.
 - At most 1000 comments, 2000 answers and 500 names for a link, and 100 answers for a comment (409 `full`). One person can write 60 times in 10 minutes, and all clients of a link together 600 times in an hour. The team is counted by itself, so a flood from outside can't keep it from answering.
 - A team has one owner, who pays, invites and removes people. Everybody in it can make and remove links. Somebody can be in several teams, and works in one at a time. When the owner deletes their account, whoever is in the team longest becomes the owner.
-- After the year, `/view` answers `gone` for all of the team's links. Nothing is deleted for another 30 days, so paying again brings them back.
+- After the plan ends, `/view` answers `gone` for all of the team's links. Nothing is deleted for another 30 days, so getting the plan again brings them back.
 - A project is one Storybook. Its id is random, made when its first link is made, and kept in `.storybook/journeys/settings.json` so that teammates share it. It opens nothing. A project counts while it has a link.
 - The addon keeps its token in the browser's storage, never in a file in the project. It stops working after 90 days without use.
 
 ## Paying
 
-Polar takes the payment, and is the seller on paper: it handles tax and receipts. The account page asks for a checkout, the person pays at Polar, and Polar tells `POST /polar`. Only that signed message gives a team its year, never the browser.
+$15 a month for a team, and $12 until the launch offer ends, which is one day for everybody. Polar takes the payments, and is the seller on paper: it handles tax and receipts. The account page asks for a checkout, the person pays at Polar, and Polar tells `POST /polar`. Only that signed message gives a team the plan, never the browser. Cancelling, changing the card and receipts are in Polar's customer portal, where people sign in with the email they paid with.
 
 | What happens | What the team gets |
 | --- | --- |
-| A first payment, or one after the year is over | A year from the payment |
-| A payment while a year is running | A year after the one that is running. Two years ahead is the most |
-| All of the money back | That year is taken out. With no time left the links go offline at once, and are deleted 30 days later. Paying again before that brings them back |
-| A part of the money back | No change |
+| A payment | The plan until the end of the month it pays for, and 7 days more, because Polar takes the next payment a little later |
+| A payment fails | The links stay online for those 7 days. Polar tries the card again for 21 days, and the links come back when it works |
+| They cancel | The plan until the month they paid for ends |
+| The plan ends | The links go offline, and are deleted 30 days later. Getting the plan again before that brings them back |
+| All of the last payment back | The links go offline at once, and are deleted 30 days later |
+| A part of the money back, or an older payment back | No change |
 | A card dispute | No change while it is open or when it is won. Lost counts as all of the money back |
 
-Buyers get their money back for 14 days, no questions asked. Refunds are made by hand in Polar, under Sales. Polar can also refund somebody by itself, to prevent a dispute.
+Buyers get their money back within 14 days of getting the plan, no questions asked. Refunds are made by hand in Polar, under Sales. **A refund doesn't end the subscription there**, so also end it at once ("revoke"), or Polar charges the card again next month. Also do that before deleting the account of an owner. Polar can also refund somebody by itself, to prevent a dispute.
 
-`teams.paid_at` is when the last paid year starts, so it lies in the future for a team that paid early. It is worked out from `payments` each time.
+`subscriptions` keeps how each one stands, `payments` keeps each order with the end of its month, and `count_time` works out the rest from both. Messages can come twice, late and in any order.
+
+### The launch offer
+
+Polar's discounts last a number of months, but the offer ends on one day. So there are three discounts of $3, for 1, 2 and 3 months, and the checkout takes the one that fits the payments before that day. Who starts after it pays $15. To move the end, change `POLAR_OFFER_UNTIL`; that only changes it for new buyers. An offer of more than three months needs more discounts, or the last payments before its end would be $15. The prices on the page are in `site/account/plan.js`.
 
 ### Switching it on
 
@@ -137,9 +143,11 @@ Nobody can buy until the function `api` has these secrets, set in Supabase and n
 | Secret | What it is |
 | --- | --- |
 | `POLAR_TOKEN` | An organization access token with only `checkouts:write` |
-| `POLAR_PRODUCT` | The id of the product Journey Canvas Team |
+| `POLAR_PRODUCT` | The id of the monthly product Journey Canvas Team, $15. Not the one-time product for $9.99 from before |
+| `POLAR_OFFER_UNTIL` | The first day without the launch price, such as `2027-04-10` (from midnight UTC). Without it there is no offer |
+| `POLAR_DISCOUNTS` | The ids of the discounts for 1, 2 and 3 months, in that order, with commas |
 | `POLAR_WEBHOOK_SECRET` | From the webhook in Polar |
 | `POLAR_API` | Only for a trial: `https://sandbox-api.polar.sh`. Polar's sandbox has its own account, product, token and webhook |
 | `POLAR_ONLY_TEAM` | Only for a trial: the id of the one team that can buy. Always set it with the sandbox, because its test cards are free for everybody |
 
-The webhook goes to `https://wobuklmwuoxwewnruevo.supabase.co/functions/v1/api/polar`, with the events `order.paid`, `order.refunded`, `dispute.created` and `dispute.updated`, and the newest API version.
+The webhook goes to `https://wobuklmwuoxwewnruevo.supabase.co/functions/v1/api/polar`, with the events `order.paid`, `order.refunded`, `subscription.updated`, `subscription.revoked`, `dispute.created` and `dispute.updated`, and the newest API version.

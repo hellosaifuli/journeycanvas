@@ -31,7 +31,7 @@ export async function startReview(port) {
   /** A token has no spaces, and a name does. */
   const person = (name) => { const token = `signed-in-${real.people.size}`; real.people.set(token, real.people.get(real.person(name))); return token; };
   const robin = person('Robin Doe'), { team } = await ask('GET', '/me', { as: robin }), storybook = await real.addon(robin), mia = person('Mia Lund');
-  await real.pay(team.id, 3);
+  await real.pay(team.id, 27);
   const { url } = await ask('POST', '/team/invite', { as: robin });
   await ask('POST', '/invite/join', { as: mia, body: { invite: url.split('#join=')[1] } });
   const packed = history().map(pack);

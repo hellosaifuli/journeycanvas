@@ -102,7 +102,7 @@ button{cursor:pointer}
 .side nav svg{flex:none;width:20px;height:20px}
 .plan{display:grid;justify-items:start;gap:2px;padding:14px;border-radius:16px;background:#fff;overflow-wrap:anywhere}
 .plan b{font-weight:600}.plan>span:not(.tag){text-wrap:balance;font-size:15px;color:var(--soft)}
-.tag{padding:4px 11px;border-radius:99px;background:var(--mint);font-size:14px;font-weight:600}.plan .tag,.plan .small{margin-top:8px}.plan .note:empty{display:none}
+.tag{padding:4px 11px;border-radius:99px;background:var(--mint);font-size:14px;font-weight:600}.plan .tag,.plan .small{margin-top:8px}.plan .note:empty{display:none}.more-plan{display:inline-flex;align-items:center;min-height:44px;font-size:15px;font-weight:600;text-decoration-thickness:2px;text-decoration-color:var(--pink);text-underline-offset:4px}
 .more{position:relative}
 .me{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 10px;border:0;border-radius:14px;background:none;text-align:left}
 .me:hover,.me[aria-expanded=true]{background:#dff0e8}

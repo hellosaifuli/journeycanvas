@@ -1,6 +1,6 @@
 /**
  * Paying for the Team plan, through Polar. See "Paying" in docs/hosted-links.md.
- * Polar takes the money and tells the webhook about it. Nobody gets a year because of what a browser says.
+ * Polar takes the money and tells the webhook about it. Nobody gets the plan because of what a browser says.
  */
 import { Buffer } from 'node:buffer';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -8,14 +8,20 @@ import type { Cap, Person } from './server.ts';
 
 /** What billing needs from the database. Each is one SQL function in supabase/migrations. */
 export interface BillingDb {
-  /** True when new, false when known, null when the team is gone. */
-  markPaid(team: string, order: string, paidAt: string): Promise<boolean | null>;
+  /** True when new, false when known, null when the team is gone. Without a team, the subscription says whose it is. `until` is the end of the month it pays. */
+  markPaid(team: string | null, order: string, subscription: string, paidAt: string, until: string): Promise<boolean | null>;
+  /** True when it counted, false when something newer is known, null when the team is gone. */
+  saveSubscription(team: string | null, id: string, state: { renews: boolean; late: boolean; endedAt: string | null; changedAt: string }): Promise<boolean | null>;
   /** True when new, false when known, null when the order isn't here. */
   refundOrder(order: string, refundedAt: string): Promise<boolean | null>;
 }
 export interface Shop {
-  /** Starts a checkout at Polar and gives its address. */
+  /** Starts a checkout at Polar and gives its address. While there is an offer, the discount is in it. */
   start(team: string, back: string): Promise<string>;
+  /** When the launch price ends for everybody, or null without one. */
+  offer(): string | null;
+  /** Where people change their card, cancel, and find receipts. */
+  portal: string;
   product: string;
   /** Signs what the webhook gets. */
   secret: string;
@@ -23,19 +29,37 @@ export interface Shop {
   only?: string;
 }
 
+/** How many monthly payments fall before a moment, for who starts now. */
+export function paymentsBefore(end: number, now: number): number {
+  const start = new Date(now);
+  let n = 0;
+  for (; n < 36; n++) {
+    // The 31st becomes the last day in a shorter month.
+    const day = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + n + 1, 0)).getUTCDate();
+    if (!(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + n, Math.min(start.getUTCDate(), day)) + now % 86_400_000 < end)) break;
+  }
+  return n;
+}
+
 /** Undefined while a key is missing. Then nobody can buy, and everything else works. */
-export function openShop(env: (name: string) => string | undefined, fetcher: typeof fetch = fetch): Shop | undefined {
+export function openShop(env: (name: string) => string | undefined, fetcher: typeof fetch = fetch, now: () => number = Date.now): Shop | undefined {
   const token = env('POLAR_TOKEN'), product = env('POLAR_PRODUCT'), secret = env('POLAR_WEBHOOK_SECRET');
+  // Polar's discounts last a number of months, and the offer ends on one day. So there is one discount for each number of payments before that day.
+  const over = Date.parse(env('POLAR_OFFER_UNTIL') ?? ''), discounts = (env('POLAR_DISCOUNTS') ?? '').split(',').map((d) => d.trim()).filter(Boolean);
+  const discount = () => { const n = paymentsBefore(over, now()); return n ? discounts[Math.min(n, discounts.length) - 1] : undefined; };
   if (!token || !product || !secret) return undefined;
   const base = (env('POLAR_API') || 'https://api.polar.sh').replace(/\/+$/, '');
   return {
     product, secret, only: env('POLAR_ONLY_TEAM') || undefined,
+    offer: () => (discount() ? new Date(over).toISOString() : null),
+    portal: `${base === 'https://api.polar.sh' ? 'https://polar.sh' : 'https://sandbox.polar.sh'}/hellosaiful/portal`,
     async start(team, back) {
+      const off = discount();
       const response = await fetcher(`${base}/v1/checkouts/`, {
         method: 'POST', signal: AbortSignal.timeout(10_000),
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Polar-Version': '2027-01' },
-        // Polar copies the metadata to the order, which is how the webhook knows the team.
-        body: JSON.stringify({ products: [product], metadata: { team }, success_url: `${back}?paid=1`, return_url: back }),
+        // Polar copies the metadata to the order and the subscription, which is how the webhook knows the team.
+        body: JSON.stringify({ products: [product], metadata: { team }, ...(off && { discount_id: off }), success_url: `${back}?paid=1`, return_url: back }),
       }).catch((e: unknown) => { throw new Error(`Polar can't be reached: ${e instanceof Error ? e.name : 'unknown error'}`); });
       if (!response.ok) throw new Error(`Polar answered ${response.status} to a new checkout`);
       const { url } = await response.json() as { url?: unknown };
@@ -45,9 +69,11 @@ export function openShop(env: (name: string) => string | undefined, fetcher: typ
   };
 }
 
-const MAX_EVENT = 512 * 1024, TOLERANCE = 5 * 60, AHEAD = 365 * 86_400_000;
+const MAX_EVENT = 512 * 1024, TOLERANCE = 5 * 60, DAY = 86_400_000;
 const CHECKOUT_CAP: Cap = { max: 20, minutes: 60 };
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+const time = (v: unknown) => (typeof v === 'string' ? Date.parse(v) : NaN);
 
 /** Standard Webhooks: an HMAC over the id, the time and the exact body. */
 export function signedByPolar(headers: Headers, body: string, secret: string, now: number): boolean {
@@ -87,14 +113,18 @@ interface Needs {
 export function createBilling({ db, shop, site, byUser, countTry, refuse, log, now }: Needs) {
   /** Whether this team can buy now. The account page shows its button by it. */
   const open = (team: string) => !!shop && (!shop.only || shop.only === team);
+  /** What the account page shows. Only the owner gets the way to Polar. */
+  const about = (me: Person) => ({
+    buy: open(me.team), offer: open(me.team) ? shop!.offer() : null,
+    plan: me.plan && { ...me.plan, next: new Date(me.plan.next).toISOString(), ...(shop && me.role === 'owner' && { manage: shop.portal }) },
+  });
 
   const calls: Record<string, (request: Request) => Promise<unknown>> = {
     async 'POST /checkout'(request) {
       const me = await byUser(request);
       if (!shop || !open(me.team)) throw refuse(503, 'not_open', "The Team plan isn't for sale yet.");
       if (me.role && me.role !== 'owner') throw refuse(403, 'not_owner', 'Only the owner of the team can pay for it.');
-      // One year ahead is enough. More is a mistake, or a second press.
-      if (me.until && Date.parse(me.until) > now() + AHEAD + 86_400_000) throw refuse(409, 'paid_ahead', 'Your team has already paid for the next year.');
+      if (me.plan) throw refuse(409, 'has_plan', 'Your team has the Team plan already. Load this page again to see it.');
       if ((await countTry('checkout', me.team, CHECKOUT_CAP)) === null) throw refuse(429, 'too_many', 'That is a lot of checkouts. Wait an hour, then try again.');
       return { url: await shop.start(me.team, `${site}/account`) };
     },
@@ -120,18 +150,33 @@ export function createBilling({ db, shop, site, byUser, countTry, refuse, log, n
         if (data.status === 'lost' && typeof data.order_id === 'string' && (await db.refundOrder(data.order_id, at)) === null) log(`polar: lost a dispute about order ${data.order_id}, which isn't here`);
         return { ok: true };
       }
+      const named = data.metadata?.team ?? data.subscription?.metadata?.team, team = typeof named === 'string' && UUID.test(named) ? named : null;
+
+      if (typeof type === 'string' && type.startsWith('subscription.')) {
+        if (data.product_id !== shop.product && !team) return { ok: true };
+        if (typeof data.id !== 'string') return { ok: true };
+        const changedAt = Number.isNaN(time(data.modified_at)) ? at : new Date(time(data.modified_at)).toISOString(), runs = ['active', 'trialing', 'past_due'].includes(data.status);
+        const endedAt = runs ? null : Number.isNaN(time(data.ended_at)) ? changedAt : new Date(time(data.ended_at)).toISOString();
+        // Before the first payment there is nothing to keep about it.
+        if (data.status === 'incomplete') return { ok: true };
+        if ((await db.saveSubscription(team, data.id, { renews: runs && data.cancel_at_period_end !== true, late: data.status === 'past_due', endedAt, changedAt })) === null) log(`polar: the team of subscription ${data.id} is gone`);
+        return { ok: true };
+      }
+
       if (type !== 'order.paid' && type !== 'order.refunded') return { ok: true };
-      const order = data.id, team = data.metadata?.team;
+      const order = data.id, subscription = data.subscription_id ?? data.subscription?.id;
       if (data.product_id !== shop.product || typeof order !== 'string') return { ok: true };
-      // A part of the money back, for example as an apology, doesn't end the year.
+      // A part of the money back, for example as an apology, doesn't end the month.
       if (type === 'order.paid' ? data.paid !== true : data.status !== 'refunded') return { ok: true };
-      if (typeof team !== 'string' || !UUID.test(team)) { log(`polar: order ${order} has no team`); return { ok: true }; }
+      if (typeof subscription !== 'string') { log(`polar: order ${order} has no subscription`); return { ok: true }; }
       // Also for a refund, because it can arrive before the payment. Then the payment that comes later is known already.
-      const paidAt = type === 'order.paid' || Number.isNaN(Date.parse(data.created_at)) ? at : new Date(data.created_at).toISOString();
-      if ((await db.markPaid(team, order, paidAt)) === null) { log(`polar: the team of order ${order} is gone`); return { ok: true }; }
+      const made = Number.isNaN(time(data.created_at)) ? Date.parse(at) : time(data.created_at), end = time(data.subscription?.current_period_end);
+      // A month that is paid late can arrive when the next one runs already. It pays for its own month only.
+      const until = end > made && end < made + 32 * DAY ? end : made + 31 * DAY;
+      if ((await db.markPaid(team, order, subscription, type === 'order.paid' ? at : new Date(made).toISOString(), new Date(until).toISOString())) === null) { log(`polar: the team of order ${order} is gone`); return { ok: true }; }
       if (type === 'order.refunded') await db.refundOrder(order, at);
       return { ok: true };
     },
   };
-  return { calls, open };
+  return { calls, about };
 }

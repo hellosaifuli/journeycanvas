@@ -32,7 +32,7 @@ const expect = async (name, test, ms) => check(name, await soon(test, ms));
 
 const bundle = makeBundle(), { world, close } = await startServer(port, bundle), browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 const { packed } = world;
-const fresh = () => { Object.assign(world, { password: 'donuts for all', trouble: {}, tries: 0, approved: false, calls: [], buy: false, packed: packed, code: 'KMPT-4827', real: null }); };
+const fresh = () => { Object.assign(world, { password: 'donuts for all', trouble: {}, tries: 0, approved: false, calls: [], buy: false, offer: null, packed: packed, code: 'KMPT-4827', real: null }); };
 
 /** A new tab in a new browser window, for who has the token `as`. `auth` collects what it sends to Supabase, `out` whatever tried to go anywhere else, and `asked` every address. */
 async function tab({ as = 'good', ...options } = {}) {
@@ -364,9 +364,9 @@ if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 39
   // An hour later the sign-in has run out, and a new one is asked for quietly.
   await page.evaluate(() => { const k = 'journey-canvas/session', s = JSON.parse(sessionStorage.getItem(k)); sessionStorage.setItem(k, JSON.stringify({ ...s, access: 'old', until: 0 })); });
   seen.auth.length = 0;
-  await real.pay(real.team, 370);
+  await real.pay(real.team, -5);
   await page.reload();
-  await expect('renews the sign-in, and says when the year is over', async () => /Team plan ended \d/.test(await page.textContent('.plan .has')) && await page.getByText('Your links are offline.').isVisible());
+  await expect('renews the sign-in, and says when the plan is over', async () => /Team plan ended \d/.test(await page.textContent('.plan .has')) && await page.getByText('Your links are offline.').isVisible());
   check('with one new sign-in for all calls', seen.auth.filter(([, p]) => p.includes('refresh_token')).length === 1);
   check('each link says that it’s offline, and has nothing to open or copy', (await page.locator('.meta').getByText('Offline').count()) === 4 && !(await page.getByRole('button', { name: /^Copy link/ }).count()) && !(await page.locator('a.name').count()));
   await page.getByRole('button', { name: 'More for Refund a ticket' }).click();
@@ -381,15 +381,19 @@ if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 39
   await page.locator('.cmd').click();
   await expect('copies the command, or selects it', async () => /Copied|Selected/.test(await page.locator('.cmd span').textContent()));
   check('that never paid', await page.getByText('Free plan').isVisible());
-  check('and can’t buy yet', !(await page.getByRole('button', { name: /\$9\.99/ }).count()));
+  check('and can’t buy yet', !(await page.getByRole('button', { name: 'Get Team' }).count()));
 
   // Buying. Polar itself is played by an empty page.
   await page.route('https://polar.sh/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Polar</title>' }));
   world.buy = true;
   await page.reload();
-  const buy = page.getByRole('button', { name: 'Get Team, $9.99' });
-  await expect('offers the Team plan once it is for sale', () => buy.isVisible());
-  check('with the button as wide as it needs', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const buy = page.getByRole('button', { name: 'Get Team' }), plan = () => page.textContent('.plan');
+  await expect('offers the Team plan once it is for sale', async () => (await buy.isVisible()) && /\$15 a month\. Cancel any time\. Money back for 14 days\./.test(await plan()));
+  check('without an offer there is one price', !(await plan()).includes('$12'));
+  world.offer = new Date(Date.now() + 80 * 864e5).toISOString();
+  await page.reload();
+  await expect('says what the launch price becomes, and when', async () => (await buy.isVisible()) && (await plan()).includes(`$12 a month until ${date(80, true)}, then $15.`));
+  check('with the button inside its box', await buy.evaluate((b) => b.getBoundingClientRect().right <= b.closest('.plan').getBoundingClientRect().right - 8 && document.documentElement.scrollWidth <= innerWidth));
   await picture(page, `account-buy-${size}`);
   world.trouble['POST /checkout'] = [500, { error: 'server', message: 'Something went wrong on the server.' }];
   await buy.click();
@@ -400,13 +404,26 @@ if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 39
   await page.goto(`${base}/account?paid=1`);
   await expect('checks the payment', () => page.getByText('Checking your payment.').isVisible());
   check('a slow payment changes nothing yet', await page.getByText('Free plan').isVisible());
-  await real.pay(real.team);
-  await expect('thanks when the payment is in', () => page.getByText(/^Thank you\. Your Team plan runs until \d+ \w+ \d{4}\.$/).isVisible());
-  check('with a clean address, and no button', page.url() === `${base}/account` && !(await page.getByRole('button', { name: /\$9\.99/ }).count()));
-  await real.pay(real.team, 335);
+  await real.subscribe(real.team);
+  await expect('thanks when the payment is in', () => page.getByText('Thank you. Your team has the Team plan now.').isVisible());
+  check('with a clean address, and no button to buy', page.url() === `${base}/account` && !(await buy.count()));
+  check('and says when it renews', (await page.textContent('.plan .has')) === `Team plan, renews ${date(30, true)}`);
+  const manage = page.locator('.plan a');
+  check('with the way to cancel', (await manage.textContent()) === 'Manage plan' && (await manage.getAttribute('href')) === 'https://polar.sh/hellosaiful/portal');
+  check('on as little room', await narrow(page));
+  await picture(page, `account-plan-${size}`);
+  await real.subscribe(real.team, { left: 12, renews: false });
   await page.reload();
-  await expect('offers another year near the end', () => page.getByRole('button', { name: 'Add a year, $9.99' }).isVisible());
-  await picture(page, `account-renew-${size}`);
+  await expect('a cancelled plan says when it ends', async () => (await page.textContent('.plan .has')) === `Team plan until ${date(12, true)}`);
+  await real.subscribe(real.team, { left: -2, late: true });
+  await page.reload();
+  await expect('a failed payment says what to do, and by when', async () => (await plan()).includes(`Your last payment failed`) && (await plan()).includes(`Change your card by ${date(5, true)} to keep your links online.`) && (await manage.textContent()) === 'Change card');
+  await picture(page, `account-late-${size}`);
+  await real.subscribe(real.team, { left: -9, late: true });
+  await page.reload();
+  await expect('and after that, how to bring the links back', async () => (await plan()).includes('Change your card to bring your links back.') && !(await buy.count()));
+  await real.sql('delete from public.subscriptions');
+  delete world.offer;
   world.buy = false;
   await real.sql('update public.teams set paid_at = null');
   await page.reload();
@@ -547,9 +564,9 @@ if (want('account')) for (const [size, options] of Object.entries({ 1440: { perm
   await expect('without the plan: inviting is coming soon, and the people stay', async () => /will add teammates.*Coming soon/.test(await page.textContent('.hint')) && (await names()).startsWith('Robin Doe,'));
   check('no Invite button then', !(await page.getByRole('button', { name: 'Invite', exact: true }).count()));
   await picture(page, `team-unpaid-${size}`);
-  await real.pay(real.team, 370);
+  await real.pay(real.team, -5);
   await page.reload();
-  await expect('after the year nothing is coming, it is part of the plan', async () => /is part of the Team plan/.test(await page.textContent('.hint')) && !/soon/i.test(await page.textContent('main')));
+  await expect('after the plan nothing is coming, it is part of the plan', async () => /is part of the Team plan/.test(await page.textContent('.hint')) && !/soon/i.test(await page.textContent('main')));
   check('no errors in the page', !seen.errors.length, seen.errors.join('\n'));
   await context.close();
 }
@@ -570,10 +587,10 @@ if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 39
   world.buy = true;
   await real.sql('update public.teams set paid_at = null where id = $1', [real.team]);
   await page.reload();
-  await expect('for sale, a member still sees only the plan', async () => (await page.textContent('.plan .has')) === 'Free plan' && !(await page.getByRole('button', { name: /\$/ }).count()));
+  await expect('for sale, a member still sees only the plan', async () => (await page.textContent('.plan .has')) === 'Free plan' && !(await page.getByRole('button', { name: 'Get Team' }).count()));
   check('though the team could be bought, by its owner', (await real.ask('GET', '/me', { as: 'good-mia' })).team.buy === true && (await real.ask('POST', '/checkout', { as: 'good-mia' })).error === 'not_owner');
   world.buy = false;
-  await real.pay(real.team, 3);
+  await real.pay(real.team, 27);
   await page.reload();
   await expect('and the plan is back', async () => /Team plan until/.test(await page.textContent('.plan .has')));
   const pick = page.locator('.pick');

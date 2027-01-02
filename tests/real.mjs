@@ -44,7 +44,7 @@ export async function database() {
 
 /**
  * `handle` takes a Request and gives a Response. `fileUrl(file, 'PUT' | 'GET')` says where the pages reach a stored file; keep what arrives in `files`, by file name.
- * `person('Ana')` gives a sign-in token, `addon(token)` connects a Storybook and gives its token, `pay(teamId, daysAgo)` is a payment.
+ * `person('Ana')` gives a sign-in token, `addon(token)` connects a Storybook and gives its token, `pay(teamId, left)` gives the plan for so many days, and `subscribe(teamId)` is a subscription at Polar.
  * `shop` is for who wants to buy (see Shop in billing.ts). Without it nothing is for sale.
  */
 export async function start({ site = 'https://journeycanvas.hellosaiful.com', fileUrl = (f, how) => `https://files.test/${how}/${f}`, log = () => {}, shop } = {}) {
@@ -73,7 +73,14 @@ export async function start({ site = 'https://journeycanvas.hellosaiful.com', fi
       await ask('POST', '/connect/approve', { as: user, body: { code: s.code } });
       return (await ask('POST', '/connect/poll', { body: { device: s.device } })).token;
     },
-    pay: (team, daysAgo = 0) => base.sql('update public.teams set paid_at = now() - make_interval(days => $2) where id = $1', [team, daysAgo]),
+    pay: (team, left = 30) => base.sql('update public.teams set paid_at = now() + make_interval(days => $2) where id = $1', [team, left]),
+    /** `left` days of the paid month are left. Less than 0 is a month that should have been renewed. */
+    async subscribe(team, { left = 30, renews = true, late = false, id = `sub_${team}` } = {}) {
+      const at = (days) => new Date(Date.now() + days * 864e5).toISOString();
+      await base.sql('delete from public.subscriptions where id = $1', [id]);
+      await base.db.markPaid(team, `order_${id}`, id, at(left - 30), at(left));
+      await base.db.saveSubscription(team, id, { renews, late, endedAt: null, changedAt: at(0) });
+    },
     /** Puts a packed bundle (a Buffer) online. Without an id it is a new link; without a password a free one. */
     async publish(addon, packed, { id, name = 'Order a snack', slug = 'order-a-snack', project = 'project-aaaaaaaaaaaa', password, screens = 3 } = {}) {
       const about = { name, screens, bytes: packed.length };

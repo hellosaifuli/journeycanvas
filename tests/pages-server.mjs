@@ -59,13 +59,13 @@ export function startServer(port, bundle) {
    * `id('Refund a ticket')` is a link's id, `team` the team's, `storybook` the token of Robin's Storybook, and `join('Mia')` puts somebody in the team.
    */
   // Polar, once `world.buy` is on. Before that nobody can buy.
-  const shop = { product: 'team', secret: 'whsec_test', get only() { return world.buy ? undefined : 'nobody'; }, start: async () => 'https://polar.sh/checkout/polar_c_test' };
+  const shop = { product: 'team', secret: 'whsec_test', get only() { return world.buy ? undefined : 'nobody'; }, start: async () => 'https://polar.sh/checkout/polar_c_test', offer: () => world.offer ?? null, portal: 'https://polar.sh/hellosaiful/portal' };
   world.account = async () => {
     const real = await startReal({ site: `http://localhost:${port}`, shop }), { sql, ask } = real, robin = real.person('Robin Doe');
     real.people.set('good', real.people.get(robin));
     const { team: { id: team } } = await ask('GET', '/me', { as: 'good' }), storybook = await real.addon('good'), ids = {};
     await ask('POST', '/team/name', { as: 'good', body: { name: 'Snack Shop' } });
-    await real.pay(team, 3);
+    await real.pay(team, 27);
     for (const [name, slug, screens, views, made, updated] of [
       ['Order a snack', 'order-a-snack', 9, 14, 20, 1], ['Sign up and choose a plan', 'sign-up', 12, 3, 30, 9], ['Book a table for a large group on a holiday', 'book-a-table', 1, 1, 60, 48],
       ['Refund a ticket', 'refund', 6, 0, 80, 70], ['Invite the team', 'invite', 4, 27, 500, 400],
