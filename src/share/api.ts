@@ -1,6 +1,6 @@
 /** The answers of the server that keeps links with a password. See docs/hosted-links.md. */
 export const SERVICE = 'https://journeycanvas.hellosaiful.com';
-/** Links with a password aren't released yet, so the Share box only says they are coming. Make this true to release them. The tests name their own server, which shows them too. */
+/** Links with a password aren't released yet, so the Share box only says they are coming. Make this true to release them, together with SOON in site/account/account.js. The tests name their own server, which shows them too. */
 export const RELEASED = false;
 export const isOpen = () => RELEASED || !!(globalThis as any).JOURNEY_CANVAS_SERVICE;
 
