@@ -12,7 +12,7 @@
 - Screens can have their own name, and names stay readable when you zoom out.
 - When the size of a journey changes, its screens move along instead of lying on each other. A story made for phones gets a phone's size in a desktop journey too.
 - States you could add, such as loading and empty, are ideas now. They no longer count as missing.
-- An arrow key moves a screen by 1, and with Shift by 10. Real size is Shift 0 now, and every screen is Shift 1.
+- An arrow key moves a screen by 1, and with Shift by 10. The keys 0 and 1 still show every screen and the real size.
 
 ## 0.3.2
 
