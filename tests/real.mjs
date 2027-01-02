@@ -45,11 +45,12 @@ export async function database() {
 /**
  * `handle` takes a Request and gives a Response. `fileUrl(file, 'PUT' | 'GET')` says where the pages reach a stored file; keep what arrives in `files`, by file name.
  * `person('Ana')` gives a sign-in token, `addon(token)` connects a Storybook and gives its token, `pay(teamId, daysAgo)` is a payment.
+ * `shop` is for who wants to buy (see Shop in billing.ts). Without it nothing is for sale.
  */
-export async function start({ site = 'https://journeycanvas.hellosaiful.com', fileUrl = (f, how) => `https://files.test/${how}/${f}`, log = () => {} } = {}) {
+export async function start({ site = 'https://journeycanvas.hellosaiful.com', fileUrl = (f, how) => `https://files.test/${how}/${f}`, log = () => {}, shop } = {}) {
   const base = await database(), files = new Map(), people = new Map(), work = new Set();
   const server = createServer({
-    db: base.db, site, log,
+    db: base.db, site, log, shop,
     later: (w) => { work.add(w); void w.finally(() => work.delete(w)); },
     auth: { user: async (t) => people.get(t) ?? null },
     files: {

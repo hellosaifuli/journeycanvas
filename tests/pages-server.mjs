@@ -50,7 +50,7 @@ export function startServer(port, bundle) {
   const { rewrites, headers } = JSON.parse(read('vercel.json'));
   /** What a test can look at and change. `trouble` holds an answer for the next call to a path. */
   const world = {
-    password: 'donuts for all', packed: gzipSync(JSON.stringify(bundle)), code: 'KMPT-4827', approved: false, calls: [], trouble: {}, tries: 0,
+    password: 'donuts for all', packed: gzipSync(JSON.stringify(bundle)), code: 'KMPT-4827', approved: false, calls: [], buy: false, trouble: {}, tries: 0,
     /** The real server of tests/real.mjs, once `world.account()` started one. It answers for the account, and for the links that are on it. */
     real: null,
   };
@@ -58,8 +58,10 @@ export function startServer(port, bundle) {
    * A new database with Robin in it, who signs in with the token `good`, and with a team that paid and has five links.
    * `id('Refund a ticket')` is a link's id, `team` the team's, `storybook` the token of Robin's Storybook, and `join('Mia')` puts somebody in the team.
    */
+  // Polar, once `world.buy` is on. Before that nobody can buy.
+  const shop = { product: 'team', secret: 'whsec_test', get only() { return world.buy ? undefined : 'nobody'; }, start: async () => 'https://polar.sh/checkout/polar_c_test' };
   world.account = async () => {
-    const real = await startReal({ site: `http://localhost:${port}` }), { sql, ask } = real, robin = real.person('Robin Doe');
+    const real = await startReal({ site: `http://localhost:${port}`, shop }), { sql, ask } = real, robin = real.person('Robin Doe');
     real.people.set('good', real.people.get(robin));
     const { team: { id: team } } = await ask('GET', '/me', { as: 'good' }), storybook = await real.addon('good'), ids = {};
     await ask('POST', '/team/name', { as: 'good', body: { name: 'Snack Shop' } });
@@ -75,6 +77,9 @@ export function startServer(port, bundle) {
       // The token that `person` makes has the name in it, and not every name fits in a header.
       const as = token ?? `member-${real.people.size}`;
       real.people.set(as, real.people.get(real.person(name)));
+      // Their own team comes first in the list. Here both can be made in the same millisecond, so it gets a day.
+      await ask('GET', '/me', { as });
+      await sql("update public.members set created_at = now() - interval '1 day' where user_id = $1", [real.people.get(as).id]);
       const { url } = await ask('POST', '/team/invite', { as: 'good' });
       await ask('POST', '/invite/join', { as, body: { invite: url.split('#join=')[1] } });
       return as;
@@ -99,7 +104,11 @@ export function startServer(port, bundle) {
     const user = token === 'good';
     if (what === 'view') {
       if (id !== 'abc123') return no(404, 'gone', 'This link doesn’t work any more.');
-      if (body.pass ? body.pass === `pass-${world.password}` : body.password === world.password) return [200, { name: 'Order a snack', file: `https://wobuklmwuoxwewnruevo.supabase.co/storage/v1/object/sign/bundles/abc123?token=x`, pass: `pass-${world.password}` }];
+      const right = body.pass ? body.pass === `pass-${world.password}` : body.password === world.password, feedback = { version: 1, updatedAt: '2027-01-01T12:00:00.000Z', comments: [], removed: [], approvals: [] };
+      if (path.endsWith('/feedback')) return right ? [200, { ...feedback, me: null }] : no(401, 'wrong_password', 'The password has changed.');
+      if (right) return [200, { version: 1, feedback, me: null, history: false, name: 'Order a snack', file: `https://wobuklmwuoxwewnruevo.supabase.co/storage/v1/object/sign/bundles/abc123?token=x`, pass: `pass-${world.password}` }];
+      // The page first asks without a password, in case the link has none. That is not a try.
+      if (!body.pass && body.password === undefined) return no(401, 'wrong_password', 'This link has a password.');
       return ++world.tries > 10 ? no(429, 'too_many', 'Too many tries.') : no(401, 'wrong_password', 'That isn’t the password.');
     }
     if (!user) return no(401, 'signed_out', 'Sign in again.');

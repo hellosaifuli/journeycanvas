@@ -33,7 +33,6 @@ a.name:hover{text-decoration:underline;text-decoration-thickness:3px;text-decora
 .pick svg{flex:none;width:20px;height:20px}
 .plan .menu button{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .plan .menu svg{flex:none;width:18px;height:18px}
-.tier{display:grid;justify-items:start;gap:2px}.tier>span:not(.tag){font-size:15px;color:var(--soft);text-wrap:balance}
 
 /* Joining. The empty note takes no room, and no gap. */
 .gate h1{overflow-wrap:anywhere}
@@ -51,6 +50,5 @@ dialog .cmd{margin-top:20px}dialog .cmd code{overflow-wrap:anywhere}
   .strand .more{align-self:start;grid-area:1/2}
   .plan .more{margin:0 0 0 -8px}.pick{width:auto}.pick b{max-width:60vw}
   .side .plan .menu{left:0;right:auto}
-  .tier{display:flex}
   .menu button{min-height:48px}
 }

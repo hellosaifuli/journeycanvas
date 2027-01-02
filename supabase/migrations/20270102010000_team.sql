@@ -291,6 +291,8 @@ begin
   if v_old is null and not v_paid and exists (select from public.shares where team_id = p_team and id <> p_id and free_until > now() and file is not null) then return -1; end if;
   insert into public.versions (share_id, n, file, name, screens, bytes, by_name) select id, v_n, next_file, next_name, next_screens, next_bytes, p_by from public.shares where id = p_id;
   update public.shares set file = next_file, name = next_name, screens = next_screens, bytes = next_bytes, updated_at = now(), version = v_n,
+    -- Begun on the free plan and done after paying: it belongs to the plan. Or else a refund would leave more than one free link.
+    free_until = case when v_old is null and v_paid then null else free_until end,
     next_file = null, next_name = null, next_screens = null, next_bytes = null, next_at = null
   where id = p_id;
   with kept as (

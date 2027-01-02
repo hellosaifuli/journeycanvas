@@ -250,6 +250,7 @@ a.jc-row{color:inherit;text-decoration:none}
 .jc-note .jc-write{display:flex;align-items:flex-end;gap:4px}
 .jc-note .jc-write textarea{flex:1;min-width:0;min-height:32px;max-height:180px;padding:6px 8px;background:none}
 .jc-note .jc-write textarea:focus-visible{box-shadow:none}
+.jc-write .jc-field{margin-top:10px}
 .jc-note .jc-field{margin:4px 4px 6px}
 .jc-note .jc-write:has(.jc-field){flex-wrap:wrap}
 .jc-note .jc-write .jc-send{order:1}
@@ -425,7 +426,8 @@ a.jc-row{color:inherit;text-decoration:none}
 .jc-who b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jc-who span{flex:0 9 auto;color:var(--soft);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jc-who time{margin-left:auto;color:var(--soft);font-size:12px;flex:none}
-.jc-ai{padding:0 5px;border-radius:4px;background:var(--tint2);font-size:10.5px;font-style:normal;font-weight:600;line-height:16px}
+.jc-about{color:var(--soft);font-size:12px}
+.jc-ai{flex:none;white-space:nowrap;padding:0 5px;border-radius:4px;background:var(--tint2);font-size:10.5px;font-style:normal;font-weight:600;line-height:16px}
 .jc-busy{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600}
 .jc-busy::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--canary);box-shadow:0 0 0 1.5px var(--black)}
 .jc-write textarea{display:block;width:100%;padding:7px 10px;border:0;border-radius:7px;background:var(--tint);resize:none;field-sizing:content;max-height:200px}

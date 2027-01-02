@@ -1,14 +1,17 @@
 /** The server for client links, on a real Postgres that runs inside Node (see real.mjs) with the migrations in it. */
 import { readFileSync } from 'node:fs';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as limits from '../src/share/bundle';
 import { MAX_PACKED, MAX_SCREENS, MIN_PASSWORD, checkPass, checkPassword, cleanName, createServer, hashPassword, makePass } from '../supabase/functions/api/server';
+import { openShop, signedByPolar } from '../supabase/functions/api/billing';
+import type { Shop } from '../supabase/functions/api/billing';
 import { connect, secretKey } from '../supabase/functions/api/supabase';
 import { database } from './real.mjs';
 
 const MINUTE = 60_000, DAY = 24 * 60 * MINUTE, PROJECT = 'project-aaaaaaaaaaaa', SITE = 'https://links.test', BASE = 'https://db.test', PASSWORD = 'snacks for all';
 type Say = Record<string, any>;
+const PRODUCT = randomUUID(), SECRET = `whsec_${randomBytes(24).toString('base64')}`;
 // Passwords are slow to check on purpose.
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -34,18 +37,149 @@ const world = {
 };
 
 describe('the server', () => {
-  let server: ReturnType<typeof createServer>, stored: Map<string, number>, log: string[], work: Promise<unknown>[], clock: number, users: Map<string, { id: string; name: string }>, down: boolean;
+  let server: ReturnType<typeof createServer>, stored: Map<string, number>, log: string[], work: Promise<unknown>[], clock: number, users: Map<string, { id: string; name: string }>, down: boolean, shop: Shop;
   beforeEach(async () => {
     await empty();
     stored = new Map(); log = []; work = []; clock = 0; users = new Map(); down = false;
+    shop = { product: PRODUCT, secret: SECRET, start: async (team, back) => `https://polar.sh/checkout/${team}?back=${back}` };
     server = createServer({
-      db: world.db, site: SITE, log: (l) => log.push(l), later: (w) => work.push(w), now: () => Date.now() + clock,
+      shop, db: world.db, site: SITE, log: (l) => log.push(l), later: (w) => work.push(w), now: () => Date.now() + clock,
       auth: { user: async (t) => users.get(t) ?? null },
       files: {
         uploadUrl: async (f) => `up:${f}`, downloadUrl: async (f, s) => `down:${f}:${s}`, size: async (f) => { if (down) throw new Error('storage is down'); return stored.get(f) ?? null; },
         remove: async (list) => { for (const f of list) stored.delete(f); },
       },
     });
+  });
+
+  /* ---------- Paying ---------- */
+
+  const signed = (body: string, { secret = SECRET, at = Date.now() }: { secret?: string; at?: number } = {}) => {
+    const t = String(Math.floor(at / 1000));
+    return { 'webhook-id': 'msg_1', 'webhook-timestamp': t, 'webhook-signature': `v1,${createHmac('sha256', Buffer.from(secret.slice(6), 'base64')).update(`msg_1.${t}.${body}`).digest('base64')}` };
+  };
+  async function polar(event: Say, headers?: Record<string, string>) {
+    const body = JSON.stringify(event), r = await server.handle(new Request('https://x.test/api/polar', { method: 'POST', headers: headers ?? signed(body), body }));
+    return { status: r.status, ...(await r.json() as Say) } as Say;
+  }
+  const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+  const order = (type: string, team: string | undefined, id: string, days = 0, more: Say = {}) => ({
+    type, timestamp: ago(days), data: { id, paid: true, status: type === 'order.refunded' ? 'refunded' : 'paid', product_id: PRODUCT, created_at: ago(days), metadata: team ? { team } : {}, customer: { email: 'ana@example.com' }, ...more },
+  });
+  /** Days left, rounded. 0 when it is over, null for a team that never paid. */
+  const left = async (as: string) => { const { team } = await ask('GET', '/me', { as }); return team.until === null ? null : team.paid ? Math.round((Date.parse(team.until) - Date.now()) / DAY) : 0; };
+  const years = (n: number, from = 0) => { const d = new Date(Date.now() - from * DAY); return Math.round((d.setUTCFullYear(d.getUTCFullYear() + n) - Date.now()) / DAY); };
+
+  it('starts a checkout for the team of who asks', async () => {
+    const me = await addon('Ana', false);
+    expect(await ask('POST', '/checkout', { as: me.user })).toEqual({ status: 200, url: `https://polar.sh/checkout/${me.team}?back=${SITE}/account` });
+    expect((await ask('GET', '/me', { as: me.user })).team.buy).toBe(true);
+    // The addon's token can't spend money, and nobody else can either.
+    for (const as of [me.token, undefined]) expect((await ask('POST', '/checkout', { as })).error).toBe('signed_out');
+    expect(await left(me.user)).toBeNull();
+    for (let i = 0; i < 19; i++) await ask('POST', '/checkout', { as: me.user });
+    expect((await ask('POST', '/checkout', { as: me.user })).error).toBe('too_many');
+  });
+  it('sells nothing until it is open, or only to one team', async () => {
+    const me = await addon('Ana', false), other = person('Ben');
+    shop.only = me.team;
+    expect((await ask('POST', '/checkout', { as: me.user })).status).toBe(200);
+    expect((await ask('POST', '/checkout', { as: other })).error).toBe('not_open');
+    expect((await ask('GET', '/me', { as: other })).team.buy).toBe(false);
+  });
+  it('gives a year when Polar says an order is paid, once', async () => {
+    const me = await addon('Ana', false), event = order('order.paid', me.team, 'o1');
+    for (let i = 0; i < 3; i++) expect(await polar(event)).toEqual({ status: 200, ok: true });
+    expect(await left(me.user)).toBe(years(1));
+    expect(JSON.stringify(log)).not.toContain('ana@');
+  });
+  it('believes only Polar', async () => {
+    const me = await addon('Ana', false), event = order('order.paid', me.team, 'o1'), body = JSON.stringify(event);
+    const bad: Record<string, string>[] = [{}, signed(body, { secret: `whsec_${randomBytes(24).toString('base64')}` }), signed(body, { at: Date.now() - 6 * MINUTE }), signed(body, { at: Date.now() + 6 * MINUTE }), signed(`${body} `), { ...signed(body), 'webhook-id': 'msg_2' }, { ...signed(body), 'webhook-signature': 'v1,' }];
+    for (const headers of bad) expect((await polar(event, headers)).status).toBe(403);
+    expect(await left(me.user)).toBeNull();
+  });
+  it('adds a year for who pays early, and starts a new one for who pays late', async () => {
+    const early = await addon('Ana', false), late = await addon('Ben', false);
+    await polar(order('order.paid', early.team, 'e1', 340));
+    await polar(order('order.paid', early.team, 'e2'));
+    expect(await left(early.user)).toBe(years(2, 340));
+    await polar(order('order.paid', late.team, 'l1', 500));
+    expect(await left(late.user)).toBe(0);
+    await polar(order('order.paid', late.team, 'l2'));
+    expect(await left(late.user)).toBe(years(1));
+  });
+  it('does not sell a third year', async () => {
+    const me = await addon('Ana', false);
+    await polar(order('order.paid', me.team, 'o1'));
+    expect((await ask('POST', '/checkout', { as: me.user })).status).toBe(200);
+    await polar(order('order.paid', me.team, 'o2'));
+    expect((await ask('POST', '/checkout', { as: me.user })).error).toBe('paid_ahead');
+  });
+  it('takes the links offline after a refund, and brings them back for who pays again', async () => {
+    const me = await addon('Ana', false);
+    await polar(order('order.paid', me.team, 'o1', 3));
+    const { id, file } = await link(me.token);
+    expect((await view(id, { password: PASSWORD })).status).toBe(200);
+    expect((await polar(order('order.refunded', me.team, 'o1', 0, { status: 'partially_refunded' }))).status).toBe(200);
+    expect(await left(me.user)).toBe(years(1, 3));
+    for (let i = 0; i < 2; i++) expect((await polar(order('order.refunded', me.team, 'o1'))).status).toBe(200);
+    expect(await left(me.user)).toBe(0);
+    expect((await view(id, { password: PASSWORD })).error).toBe('gone');
+    expect((await ask('POST', '/shares', { as: me.token, body: wanted() })).error).toBe('not_paid');
+    // Polar tells about the payment once more, late.
+    await polar(order('order.paid', me.team, 'o1', 3));
+    expect(await left(me.user)).toBe(0);
+    await server.sweep();
+    expect(stored.has(file)).toBe(true);
+    await polar(order('order.paid', me.team, 'o2'));
+    expect((await view(id, { password: PASSWORD })).status).toBe(200);
+  });
+  it('removes the links 30 days after a refund', async () => {
+    const me = await addon('Ana', false);
+    await polar(order('order.paid', me.team, 'o1', 60));
+    const { id } = await link(me.token);
+    await polar(order('order.refunded', me.team, 'o1', 31));
+    await server.sweep();
+    await polar(order('order.paid', me.team, 'o2'));
+    expect((await view(id, { password: PASSWORD })).error).toBe('gone');
+  });
+  it('takes only the refunded year away', async () => {
+    const me = await addon('Ana', false);
+    await polar(order('order.paid', me.team, 'o1', 340));
+    await polar(order('order.paid', me.team, 'o2', 5));
+    await polar(order('order.refunded', me.team, 'o2'));
+    expect(await left(me.user)).toBe(years(1, 340));
+  });
+  it('understands a refund that arrives before its payment', async () => {
+    const me = await addon('Ana', false);
+    await polar(order('order.refunded', me.team, 'o1'));
+    await polar(order('order.paid', me.team, 'o1'));
+    expect(await left(me.user)).toBe(0);
+  });
+  it('treats a lost dispute as a refund, and not one that is open or won', async () => {
+    const me = await addon('Ana', false);
+    await polar(order('order.paid', me.team, 'o1', 3));
+    const dispute = (status: string) => polar({ type: 'dispute.updated', timestamp: ago(0), data: { id: 'd1', status, order_id: 'o1' } });
+    for (const status of ['needs_response', 'under_review', 'won']) expect((await dispute(status)).status).toBe(200);
+    expect(await left(me.user)).toBe(years(1, 3));
+    await dispute('lost');
+    expect(await left(me.user)).toBe(0);
+  });
+  it('says ok to what it has no use for, so that Polar does not switch it off', async () => {
+    const me = await addon('Ana', false);
+    for (const event of [
+      { type: 'customer.created', data: {} }, { type: 'order.paid' }, order('order.paid', me.team, 'x1', 0, { product_id: randomUUID() }), order('order.paid', me.team, 'x2', 0, { paid: false }),
+      order('order.paid', undefined, 'x3'), order('order.paid', 'nonsense', 'x4'), order('order.paid', randomUUID(), 'x5'), { type: 'dispute.updated', data: { status: 'lost', order_id: 'nobody' } },
+    ]) expect(await polar(event)).toEqual({ status: 200, ok: true });
+    expect(await left(me.user)).toBeNull();
+    expect(log).toEqual(['polar: order x3 has no team', 'polar: order x4 has no team', 'polar: the team of order x5 is gone', "polar: lost a dispute about order nobody, which isn't here"]);
+  });
+  it('reads events that are too big for other calls, up to a limit', async () => {
+    const me = await addon('Ana', false);
+    expect((await polar(order('order.paid', me.team, 'o1', 0, { notes: 'x'.repeat(100_000) }))).status).toBe(200);
+    expect(await left(me.user)).toBe(years(1));
+    expect((await polar({ type: 'x', data: { notes: 'x'.repeat(600_000) } })).status).toBe(413);
   });
 
   // What goes on after an answer would get in the way of the next test.
@@ -867,6 +1001,109 @@ describe('the server', () => {
     const seen = await view(id, { password: PASSWORD });
     expect(seen.feedback).toMatchObject({ comments: [{ by: 'Ana', team: true }], approvals: [{ name: 'Ana', team: true }] });
   });
+
+  /* ---------- Paying, together with links, versions and teams ---------- */
+
+  it('lets only the owner buy', async () => {
+    const ana = await addon('Ana'), bo = await addon('Bo', false);
+    await join(bo.user, await invite(ana.user));
+    expect(await ask('POST', '/checkout', { as: bo.user })).toMatchObject({ status: 403, error: 'not_owner' });
+    // In the own team Bo is the owner.
+    await ask('POST', '/teams/pick', { as: bo.user, body: { team: bo.team } });
+    expect((await ask('POST', '/checkout', { as: bo.user })).url).toContain(bo.team);
+  });
+
+  it('takes links and their history offline with a refund, and leaves room for a free link', async () => {
+    const ana = await addon('Ana', false), bo = await addon('Bo', false);
+    await polar(order('order.paid', ana.team, 'o1', 3));
+    await join(bo.user, await invite(ana.user));
+    const { id } = await link(ana.token), key = await mate(bo.user, id), cleo = await client(id), comment = await say(id, cleo);
+    await update(ana.token, id);
+    expect((await on(id, 'versions', key)).versions).toHaveLength(2);
+    await polar(order('order.refunded', ana.team, 'o1'));
+    expect((await view(id, key)).error).toBe('gone');
+    for (const [what, more] of [['versions', {}], ['version', { n: 1 }], ['feedback', {}], ['turn', { comment, done: true }]] as const) for (const who of [key, cleo]) expect((await on(id, what, { ...who, ...more })).error, what).toBe('gone');
+    expect((await ask('POST', `/shares/${id}/sync`, { as: bo.token, body: { comments: [] } })).error).toBe('not_paid');
+    expect((await ask('POST', `/shares/${id}/update`, { as: ana.token, body: wanted() })).error).toBe('not_paid');
+    expect((await ask('POST', '/team/invite', { as: ana.user })).error).toBe('not_paid');
+    expect((await ask('GET', '/shares', { as: ana.token })).shares).toMatchObject([{ id, online: false }]);
+    const open = await link(ana.token, { password: undefined });
+    expect(await view(open.id, await mate(bo.user, open.id))).toMatchObject({ status: 200, history: false });
+    await sweepAll();
+    // Everything is there again for who pays again.
+    await polar(order('order.paid', ana.team, 'o2'));
+    const again = await on(id, 'versions', key);
+    expect(again.versions.map((v: Say) => v.kept)).toEqual([true, true]);
+    expect((await on(id, 'feedback', cleo)).comments[0].id).toBe(comment);
+    for (const v of [1, 2]) expect(stored.has((await on(id, 'version', { ...key, n: v })).file.split(':')[1])).toBe(true);
+  });
+
+  it('knows a team that paid early as paid', async () => {
+    const ana = await addon('Ana', false), bo = await addon('Bo', false);
+    await polar(order('order.paid', ana.team, 'o1', 3));
+    const { id } = await link(ana.token);
+    await polar(order('order.paid', ana.team, 'o2'));
+    expect(await value('select paid_at > now() from public.teams where id = $1', [ana.team])).toBe(true);
+    expect((await ask('GET', '/teams', { as: ana.user })).teams[0].paid).toBe(true);
+    await join(bo.user, await invite(ana.user));
+    await update(ana.token, id);
+    const key = await mate(bo.user, id), until = (await ask('GET', '/me', { as: ana.user })).team.until;
+    expect((await on(id, 'versions', key)).versions.map((v: Say) => v.kept)).toEqual([true, true]);
+    expect((await view(id, { password: PASSWORD })).status).toBe(200);
+    expect((await ask('GET', '/shares', { as: bo.token })).shares).toMatchObject([{ id, online: true, until }]);
+    expect((await ask('POST', `/shares/${id}/sync`, { as: bo.token, body: { comments: [] } })).status).toBe(200);
+    await sweepAll();
+    expect(stored.size).toBe(2);
+    // The later year goes back, and the one that runs stays.
+    await polar(order('order.refunded', ana.team, 'o2'));
+    expect(await left(ana.user)).toBe(years(1, 3));
+    expect((await on(id, 'versions', key)).status).toBe(200);
+  });
+
+  it('takes a payment while a free link is on its way', async () => {
+    const ana = await addon('Ana', false), made = await Promise.all([1, 2].map(() => ask('POST', '/shares', { as: ana.token, body: free() })));
+    for (const m of made) stored.set(fileOf(m), 1000);
+    const done = (m: Say) => ask('POST', `/shares/${m.id}/done`, { as: ana.token });
+    const [first, paid, second] = await Promise.all([done(made[0]!), polar(order('order.paid', ana.team, 'o1')), done(made[1]!)]);
+    expect([first.status, paid.status]).toEqual([200, 200]);
+    // Before the payment there was one place, after it there is room.
+    if (second.status !== 200) { expect(second.error).toBe('one_free'); expect((await done(made[1]!)).status).toBe(200); }
+    for (const m of made) expect((await view(m.id, {})).status).toBe(200);
+    // They end with the year now, and get older copies and a password like the others.
+    for (const s of (await ask('GET', '/shares', { as: ana.token })).shares) expect(Math.round((Date.parse(s.until) - Date.now()) / DAY)).toBe(years(1));
+    await world.age('free', 40 * 24 * 60);
+    const { id } = made[0]!;
+    await update(ana.token, id); await sweepAll();
+    expect(stored.size).toBe(3);
+    expect((await ask('POST', `/shares/${id}/password`, { as: ana.token, body: { password: PASSWORD } })).ok).toBe(true);
+    expect((await view(id, {})).error).toBe('wrong_password');
+  });
+
+  it('leaves no second free link when uploads from before a payment end after it, and it is refunded', async () => {
+    const ana = await addon('Ana', false), made = await Promise.all([1, 2].map(() => ask('POST', '/shares', { as: ana.token, body: free() })));
+    await polar(order('order.paid', ana.team, 'o1'));
+    for (const m of made) { stored.set(fileOf(m), 1000); expect((await ask('POST', `/shares/${m.id}/done`, { as: ana.token })).status).toBe(200); }
+    for (const m of made) expect((await view(m.id, {})).status).toBe(200);
+    await polar(order('order.refunded', ana.team, 'o1'));
+    for (const m of made) expect((await view(m.id, {})).error).toBe('gone');
+    await link(ana.token, { password: undefined });
+  });
+
+  it('clears up 30 days after a refund, and not before', async () => {
+    const soon = await addon('Ana', false), late = await addon('Ben', false);
+    for (const [who, days] of [[soon, 29], [late, 31]] as const) {
+      await polar(order('order.paid', who.team, `o-${days}`, 60));
+      const { id } = await link(who.token); await update(who.token, id);
+      await polar(order('order.refunded', who.team, `o-${days}`, days));
+      // A free link made since then is not part of it.
+      await link(who.token, { password: undefined });
+    }
+    expect(stored.size).toBe(6);
+    await sweepAll();
+    expect((await ask('GET', '/shares', { as: soon.token })).shares.map((s: Say) => s.online).sort()).toEqual([false, true]);
+    expect((await ask('GET', '/shares', { as: late.token })).shares.map((s: Say) => s.online)).toEqual([true]);
+    expect(stored.size).toBe(4);
+  });
 });
 
 describe('the database itself', () => {
@@ -902,23 +1139,24 @@ describe('the database itself', () => {
     expect(await as('service_role', "select public.open_share('x') is null")).toBe(true);
     expect((await base.sql("select public, file_size_limit::int, allowed_mime_types from storage.buckets where id = 'shares'"))[0]).toEqual({ public: false, file_size_limit: 20971520, allowed_mime_types: ['application/gzip'] });
   });
-  it('takes each order once, and never shortens the time', async () => {
+  it('takes each order once, and adds the years up', async () => {
     const [a, b] = [randomUUID(), randomUUID()];
     await base.sql("insert into public.teams (id, name) values ($1, 'a'), ($2, 'b')", [a, b]);
     const pay = (team: string, order: string, ago: string) => as('service_role', `select public.mark_paid('${team}', '${order}', now() - interval '${ago}')`);
-    const days = async () => Number(await value('select extract(day from now() - paid_at) from public.teams where id = $1', [a]));
+    const until = () => value('select public.paid_until(paid_at)::date - now()::date from public.teams where id = $1', [a]), days = (text: string) => value(`select (${text})::date - now()::date`);
     expect((await Promise.all(Array.from({ length: 5 }, () => pay(a, 'one', '100 days')))).filter(Boolean)).toHaveLength(1);
-    expect(await days()).toBe(100);
-    expect(await pay(a, 'older', '200 days')).toBe(true);
-    expect(await days()).toBe(100);
-    expect(await pay(a, 'two', '10 days')).toBe(true);
+    expect(await until()).toBe(await days("now() - interval '100 days' + interval '1 year'"));
     // The first order is told again, with another time.
     expect(await pay(a, 'one', '0 days')).toBe(false);
-    expect(await days()).toBe(10);
+    expect(await until()).toBe(await days("now() - interval '100 days' + interval '1 year'"));
     await expect(pay(b, 'one', '0 days')).rejects.toThrow('another team');
-    await expect(pay(randomUUID(), 'three', '0 days')).rejects.toThrow('foreign key');
-    expect(await pay(a, 'ahead', '-50 days')).toBe(true);
-    expect(await days()).toBe(0);
+    expect(await pay(randomUUID(), 'three', '0 days')).toBeNull();
+    // A clock that runs ahead gives no more than the others, and orders that come together all count.
+    expect((await Promise.all([pay(a, 'ahead', '-50 days'), pay(a, 'two', '10 days'), pay(a, 'older', '200 days')]))).toEqual([true, true, true]);
+    expect(await until()).toBe(await days("now() - interval '200 days' + interval '4 years'"));
+    expect((await Promise.all(['two', 'two', 'ahead'].map((o) => as('service_role', `select public.refund_order('${o}', now())`)))).sort()).toEqual([false, true, true]);
+    expect(await until()).toBe(await days("now() - interval '200 days' + interval '2 years'"));
+    expect(await as('service_role', "select public.refund_order('nobody', now())")).toBeNull();
     for (const role of ['anon', 'authenticated']) await expect(as(role, `select public.mark_paid('${a}', 'x', now())`)).rejects.toThrow('permission denied');
   });
   it('takes the team, its links and tokens along when somebody deletes their account', async () => {
@@ -970,11 +1208,32 @@ describe('its secrets', () => {
 
 describe('its place in Deno', () => {
   it('imports what only Node has as a global', () => {
-    for (const file of ['index', 'server', 'supabase']) {
+    for (const file of ['index', 'server', 'billing', 'supabase']) {
       const code = readFileSync(new URL(`../supabase/functions/api/${file}.ts`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
       expect(code, file).not.toMatch(/\b(process|global|setImmediate|require|__dirname)\b/);
       if (/\bBuffer\b/.test(code)) expect(code, file).toContain("import { Buffer } from 'node:buffer'");
     }
+  });
+});
+
+describe('its calls to Polar', () => {
+  const keys: Record<string, string> = { POLAR_TOKEN: 'polar_oat_x', POLAR_PRODUCT: PRODUCT, POLAR_WEBHOOK_SECRET: SECRET };
+  it('is closed while a key is missing', () => {
+    for (const missing of Object.keys(keys)) expect(openShop((n) => (n === missing ? undefined : keys[n]))).toBeUndefined();
+  });
+  it('asks for one product, and passes the team along', async () => {
+    const asked: [string, RequestInit][] = [];
+    const reply = (status: number, body: Say) => (async (url: string, init: RequestInit) => { asked.push([url, init]); return new Response(JSON.stringify(body), { status }); }) as typeof fetch;
+    expect(await openShop((n) => keys[n], reply(201, { url: 'https://buy.polar.sh/x' }))!.start('t1', `${SITE}/account`)).toBe('https://buy.polar.sh/x');
+    expect(asked[0]![0]).toBe('https://api.polar.sh/v1/checkouts/');
+    expect(JSON.parse(String(asked[0]![1].body))).toEqual({ products: [PRODUCT], metadata: { team: 't1' }, success_url: `${SITE}/account?paid=1`, return_url: `${SITE}/account` });
+    for (const answer of [reply(422, { detail: 'secret' }), reply(201, { url: 'https://evil.example/polar.sh/' }), reply(201, {})]) await expect(openShop((n) => keys[n], answer)!.start('t1', SITE)).rejects.toThrow(/^Polar (answered 422|gave no address)/);
+  });
+  it('knows the signature of an older secret too', () => {
+    const body = '{}', at = String(Math.floor(Date.now() / 1000)), mac = createHmac('sha256', SECRET).update(`m.${at}.${body}`).digest('base64');
+    const headers = new Headers({ 'webhook-id': 'm', 'webhook-timestamp': at, 'webhook-signature': `v1,AAAA v1,${mac}` });
+    expect(signedByPolar(headers, body, SECRET, Date.now())).toBe(true);
+    expect(signedByPolar(headers, body, '', Date.now())).toBe(false);
   });
 });
 

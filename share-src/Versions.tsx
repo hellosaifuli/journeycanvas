@@ -43,7 +43,7 @@ export function Versions({ onPick }: { onPick: (c: Chosen) => void }) {
             <span className="ver-top"><b>Version {v.n}</b>{v.n === online && <i>Online now</i>}<time dateTime={v.at}>{when(v.at)}</time></span>
             <span className="ver-by">{[v.by, many(v.screens, 'screen'), !v.kept && 'pictures not kept'].filter(Boolean).join(', ')}</span>
             {v.approvals.map((a) => (a.takenBackAt
-              ? <span key={`${a.name} ${a.at}`} className="ver-by">{a.name} took their approval back</span>
+              ? <span key={`${a.name} ${a.at}`} className="ver-by"><span>{a.name} took their approval back</span>{!a.team && <i className="jc-ai">Client</i>}</span>
               : <span key={`${a.name} ${a.at}`} className="ver-ok"><CheckIcon size={11} /><span>Approved by {a.name}</span>{!a.team && <i className="jc-ai">Client</i>}</span>))}
           </>
         );
@@ -69,7 +69,8 @@ export function Compare({ list, left: was, right: is, onClose }: Chosen & { onCl
   const [bad, setBad] = useState(''), [again, setAgain] = useState(0), [all, setAll] = useState(false), [room, setRoom] = useState(0), /* On a phone one of the two shows at a time. */ [first, setFirst] = useState(false);
   const root = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null), kept = list.filter((v) => v.kept);
 
-  useEffect(() => { root.current!.focus({ preventScroll: true }); }, []);
+  // Also when the button that had the keys is gone, such as Try again.
+  useEffect(() => { if (!root.current!.contains(document.activeElement)) root.current!.focus({ preventScroll: true }); });
   useEffect(() => {
     const watch = new ResizeObserver(([e]) => setRoom(e.contentRect.width));
     watch.observe(body.current!);
@@ -90,7 +91,7 @@ export function Compare({ list, left: was, right: is, onClose }: Chosen & { onCl
   const narrow = room > 0 && room < 620, online = feedback?.version;
 
   const pick = (label: string, value: number, other: number, set: (n: number) => void) => (
-    <label className="jc-select"><select aria-label={label} value={value} onChange={(e) => set(Number(e.target.value))}>{kept.map((v) => <option key={v.n} value={v.n} disabled={v.n === other}>Version {v.n}{v.n === online ? ', online now' : ''}</option>)}</select><ChevronSmallDownIcon size={9} /></label>
+    <label className="jc-select"><select aria-label={label} value={value} onChange={(e) => set(Number(e.target.value))}>{kept.map((v) => <option key={v.n} value={v.n} disabled={v.n === other}>Version {v.n}{v.n === online && !narrow ? ', online now' : ''}</option>)}</select><ChevronSmallDownIcon size={9} /></label>
   );
   const show = (p: (typeof pairs)[number]) => {
     const at = (p.after ?? p.before)!, from = p.after ? both!.right.bundle : both!.left.bundle, name = screenName(at, from.stories);

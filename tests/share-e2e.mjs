@@ -410,7 +410,7 @@ const together = async () => {
   await expect('and can take it over', async () => await button('Create link').count() && !(await links()).length);
   await real.publish(token, Buffer.from('x'), { name: 'Sign up', slug: 'sign-up' });
   await press('Create link');
-  await expect('a link that somebody made meanwhile is named', async () => await panel.getByRole('alert').count() && await panel.getByText('“Sign up” in another project has your one free link.').count(), 60_000);
+  await expect('a link that somebody made meanwhile is named', async () => !await panel.getByRole('alert').count() && await panel.getByText('“Sign up” in another project has your one free link.').count(), 60_000);
   await shot('25-free-too-late');
   await press('Remove that link');
   await press('Remove');
@@ -512,7 +512,7 @@ const together = async () => {
   check('no token, password or link on the channel, in the console or in a file', quiet(frames) && quiet(said) && quiet([readFileSync(journeyFile, 'utf8'), readFileSync(settings, 'utf8'), page.url()]));
 
   console.log('While it isn’t released');
-  const shut = await browser.newContext({ viewport: { width: 1440, height: 900 } }), calm = await shut.newPage(), asks = [];
+  const shut = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shots ? 2 : 1 }), calm = await shut.newPage(), asks = [];
   await shut.addInitScript((t) => { try { localStorage.setItem('journey-canvas/token', t); } catch { /* a frame without storage */ } }, token);
   calm.on('request', (r) => { if (r.frame() === calm.mainFrame() && /^https?:/.test(r.url()) && !r.url().startsWith(base)) asks.push(r.url()); });
   await calm.goto(`${base}/?path=/journeys/order-a-snack`);

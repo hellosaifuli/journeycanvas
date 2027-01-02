@@ -32,7 +32,7 @@ const expect = async (name, test, ms) => check(name, await soon(test, ms));
 
 const bundle = makeBundle(), { world, close } = await startServer(port, bundle), browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 const { packed } = world;
-const fresh = () => { Object.assign(world, { password: 'donuts for all', trouble: {}, tries: 0, approved: false, calls: [], packed: packed, code: 'KMPT-4827', real: null }); };
+const fresh = () => { Object.assign(world, { password: 'donuts for all', trouble: {}, tries: 0, approved: false, calls: [], buy: false, packed: packed, code: 'KMPT-4827', real: null }); };
 
 /** A new tab in a new browser window, for who has the token `as`. `auth` collects what it sends to Supabase, `out` whatever tried to go anywhere else, and `asked` every address. */
 async function tab({ as = 'good', ...options } = {}) {
@@ -101,7 +101,7 @@ if (want('link')) for (const [size, options] of Object.entries({ 1440: {}, 390: 
   await expect('opens the journey', () => page.locator('.jc-canvas').isVisible());
   await expect('the title has its name', async () => (await page.title()) === 'Order a snack, Journey Canvas');
   await expect('the screens show', async () => (await page.locator('.jc-live[data-state=shown]').count()) >= (size === '1440' ? 6 : 1));
-  check('view only', await page.getByText('View only').isVisible() && !(await page.getByRole('button', { name: 'Add screens' }).count()));
+  check('nothing to change the journey with', !(await page.getByRole('button', { name: 'Add screens' }).count()));
   check('no way back to stories, no Share', !(await page.getByRole('button', { name: /Back to your stories|Share/ }).count()));
   await picture(page, `s-canvas-${size}`);
 
@@ -126,7 +126,7 @@ if (want('link')) for (const [size, options] of Object.entries({ 1440: {}, 390: 
   await page.waitForTimeout(400);
   check('and could do nothing', await page.evaluate(() => window.hacked === undefined && document.title === 'Order a snack, Journey Canvas') && !seen.out.length, seen.out.join(' '));
   await page.goto(`${base}/s/abc123#/play/placed`);
-  await page.getByRole('button', { name: 'Review', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Review and approve' }).last().click();
   await expect('the end of a path opens the review', () => page.getByText('Not approved yet.').isVisible());
   await picture(page, `s-review-${size}`);
 
@@ -148,15 +148,17 @@ if (want('link')) for (const [size, options] of Object.entries({ 1440: {}, 390: 
     fresh(); seen.file = 'ok'; set();
     await page.evaluate(() => sessionStorage.clear());
     await page.goto('about:blank'); await page.goto(`${base}/s/abc123`);
-    await type(page, 'donuts for all');
+    if (name === 'damaged') await type(page, 'donuts for all');
     await expect(`state: ${name}`, async () => title.test(await h1(page)));
     await picture(page, `s-${name}-${size}`);
   }
   world.trouble = {};
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect('Try again opens it', () => page.locator('.jc-canvas').isVisible());
+  await type(page, 'donuts for all');
+  await expect('Try again goes on, and the password opens it', () => page.locator('.jc-canvas').isVisible());
   await page.evaluate(() => sessionStorage.clear());
   await page.goto('about:blank'); await page.goto(`${base}/s/abc123`);
+  await page.locator('#password').waitFor();
   await page.context().setOffline(true);
   await type(page, 'donuts for all');
   await expect('state: offline', async () => /offline/.test(await h1(page)));
@@ -326,7 +328,7 @@ if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 39
   const real = await world.account(), snack = real.id('Order a snack'), { page, context, seen } = await tab(options);
   await signIn(page);
   await expect('lists the links', async () => (await page.locator('.strand').count()) === 5);
-  check('with the team and its plan', await page.getByText('Snack Shop').isVisible() && /Team plan until \d+ \w+ \d{4}/.test(await page.textContent('.tier')));
+  check('with the team and its plan', await page.getByText('Snack Shop').isVisible() && /Team plan until \d+ \w+ \d{4}/.test(await page.textContent('.plan .has')));
   await page.getByRole('button', { name: 'Copy link to Order a snack' }).click();
   await expect('answers a press on Copy link', async () => /Copied|Can’t copy/.test(await page.locator('.small').first().textContent()));
   check('nothing scrolls sideways', await narrow(page));
@@ -364,7 +366,7 @@ if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 39
   seen.auth.length = 0;
   await real.pay(real.team, 370);
   await page.reload();
-  await expect('renews the sign-in, and says when the year is over', async () => /Team plan ended \d/.test(await page.textContent('.tier')) && await page.getByText('Your links are offline.').isVisible());
+  await expect('renews the sign-in, and says when the year is over', async () => /Team plan ended \d/.test(await page.textContent('.plan .has')) && await page.getByText('Your links are offline.').isVisible());
   check('with one new sign-in for all calls', seen.auth.filter(([, p]) => p.includes('refresh_token')).length === 1);
   check('each link says that it’s offline, and has nothing to open or copy', (await page.locator('.meta').getByText('Offline').count()) === 4 && !(await page.getByRole('button', { name: /^Copy link/ }).count()) && !(await page.locator('a.name').count()));
   await page.getByRole('button', { name: 'More for Refund a ticket' }).click();
@@ -379,6 +381,36 @@ if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 39
   await page.locator('.cmd').click();
   await expect('copies the command, or selects it', async () => /Copied|Selected/.test(await page.locator('.cmd span').textContent()));
   check('that never paid', await page.getByText('Free plan').isVisible());
+  check('and can’t buy yet', !(await page.getByRole('button', { name: /\$9\.99/ }).count()));
+
+  // Buying. Polar itself is played by an empty page.
+  await page.route('https://polar.sh/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Polar</title>' }));
+  world.buy = true;
+  await page.reload();
+  const buy = page.getByRole('button', { name: 'Get Team, $9.99' });
+  await expect('offers the Team plan once it is for sale', () => buy.isVisible());
+  check('with the button as wide as it needs', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await picture(page, `account-buy-${size}`);
+  world.trouble['POST /checkout'] = [500, { error: 'server', message: 'Something went wrong on the server.' }];
+  await buy.click();
+  await expect('says when the checkout can’t start', () => page.getByText('Something went wrong on the server.').isVisible());
+  delete world.trouble['POST /checkout'];
+  await buy.click();
+  await expect('goes to the checkout', async () => page.url() === 'https://polar.sh/checkout/polar_c_test');
+  await page.goto(`${base}/account?paid=1`);
+  await expect('checks the payment', () => page.getByText('Checking your payment.').isVisible());
+  check('a slow payment changes nothing yet', await page.getByText('Free plan').isVisible());
+  await real.pay(real.team);
+  await expect('thanks when the payment is in', () => page.getByText(/^Thank you\. Your Team plan runs until \d+ \w+ \d{4}\.$/).isVisible());
+  check('with a clean address, and no button', page.url() === `${base}/account` && !(await page.getByRole('button', { name: /\$9\.99/ }).count()));
+  await real.pay(real.team, 335);
+  await page.reload();
+  await expect('offers another year near the end', () => page.getByRole('button', { name: 'Add a year, $9.99' }).isVisible());
+  await picture(page, `account-renew-${size}`);
+  world.buy = false;
+  await real.sql('update public.teams set paid_at = null');
+  await page.reload();
+  await page.getByText('Free plan').waitFor();
   await picture(page, `account-empty-${size}`);
   await page.getByRole('link', { name: 'Links' }).click();
   await expect('says there are no links, and that they are coming', async () => await page.getByRole('heading', { name: 'No links yet' }).isVisible() && /coming soon.*30 days, without a password/.test(await page.textContent('.none')));
@@ -427,6 +459,10 @@ if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 39
   check('and can change it then', await page.locator('.menu:visible').getByRole('button', { name: 'Change password' }).isVisible());
   await picture(page, `links-menu-${size}`);
   await page.keyboard.press('Escape');
+  world.trouble[`POST /shares/${snack}/enter`] = [429, { error: 'too_many', message: 'You opened a lot of links.' }];
+  await inMenu(page, 'More for Order a snack', 'Open');
+  await expect('says when somebody opened too many', async () => await page.getByText('You opened a lot of links.').isVisible() && page.url() === `${base}/account`);
+  world.trouble = {};
   // With the keyboard alone: Tab goes through the menu, Enter opens.
   await page.getByRole('button', { name: 'More for Order a snack' }).focus();
   await page.keyboard.press('Enter');
@@ -526,11 +562,20 @@ if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 39
   await real.join('Ana');
   await signIn(page);
   await expect('sees the team’s links', async () => (await page.locator('.strand').count()) === 5);
-  check('and its plan, with nothing to buy', /Team plan until/.test(await page.textContent('.tier')) && !(await page.locator('.plan').getByRole('button', { name: /buy|upgrade|pay/i }).count()));
+  check('and its plan, with nothing to buy', /Team plan until/.test(await page.textContent('.plan .has')) && !(await page.locator('.plan').getByRole('button', { name: /buy|upgrade|pay/i }).count()));
   await page.getByRole('link', { name: 'Team', exact: true }).click();
   await expect('sees who is in the team', async () => (await page.locator('.strand').count()) === 3);
   check('but can’t change it', !(await page.getByRole('button', { name: /^(Invite|Rename|More for)/ }).count()));
   await picture(page, `member-${size}`);
+  world.buy = true;
+  await real.sql('update public.teams set paid_at = null where id = $1', [real.team]);
+  await page.reload();
+  await expect('for sale, a member still sees only the plan', async () => (await page.textContent('.plan .has')) === 'Free plan' && !(await page.getByRole('button', { name: /\$/ }).count()));
+  check('though the team could be bought, by its owner', (await real.ask('GET', '/me', { as: 'good-mia' })).team.buy === true && (await real.ask('POST', '/checkout', { as: 'good-mia' })).error === 'not_owner');
+  world.buy = false;
+  await real.pay(real.team, 3);
+  await page.reload();
+  await expect('and the plan is back', async () => /Team plan until/.test(await page.textContent('.plan .has')));
   const pick = page.locator('.pick');
   await pick.focus(); await page.keyboard.press('Enter');
   check('the team’s name opens the others', (await page.locator('.menu:visible button').allTextContents()).join() === 'Mia,Snack Shop' && await page.locator('.menu [aria-current=true]').textContent() === 'Snack Shop');
@@ -583,6 +628,7 @@ if (want('account')) for (const [size, options] of Object.entries({ 1440: {}, 39
   await page.getByRole('button', { name: 'Sign in with GitHub' }).click();
   await expect('signed in: who invites, and to what', async () => (await h1(page)) === 'Robin Doe invites you to Snack <s>Shop</s>');
   check('never joins by itself', !called('POST /invite/join'));
+  check('says that Storybooks go along', /your Storybooks work in that team/.test(await page.textContent('.gate')));
   check('nothing scrolls sideways', await narrow(page));
   await picture(page, `join-${size}`);
   await page.getByRole('button', { name: 'Not now' }).click();

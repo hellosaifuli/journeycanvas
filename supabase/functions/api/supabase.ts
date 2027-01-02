@@ -76,6 +76,8 @@ export function connect(url: string, key: string, fetcher: typeof fetch = fetch)
     findVersion: (share, n) => rpc('find_version', { p_share: share, p_n: n }),
     cleanUp: () => rpc('clean_up'),
     takeTrash: (limit) => rpc('take_trash', { p_limit: limit }),
+    markPaid: (team, order, paidAt) => rpc('mark_paid', { p_team: team, p_order: order, p_paid_at: paidAt }),
+    refundOrder: (order, refundedAt) => rpc('refund_order', { p_order: order, p_refunded_at: refundedAt }),
     dropTrash: (files) => rpc('drop_trash', { p_files: files }),
   };
 

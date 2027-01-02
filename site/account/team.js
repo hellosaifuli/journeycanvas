@@ -126,7 +126,7 @@ export async function invitation(load, ask) {
     }
   } }, 'Join');
   gate('in', `${info.by} invites you to ${info.team}`, el('div', { class: 'block' }, yes),
-    el('p', {}, 'You share links and comments there. Your Storybooks go along, and you can switch back any time.'),
+    el('p', {}, 'You share links and comments there. From then on, your Storybooks work in that team. You can switch back any time.'),
     said, el('button', { type: 'button', class: 'text', onclick: () => { drop(); void load(true); } }, 'Not now'),
     el('p', { class: 'fine' }, `You’re signed in as ${me.user.name}. `, el('button', { type: 'button', class: 'text', onclick: async () => { await signOut(); ask(); } }, 'Use another account')));
 }

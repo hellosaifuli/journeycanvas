@@ -79,7 +79,7 @@ function Hosted({ slug, journey, prints, stories, project, onProject, onHold }: 
       if (error === 'signed_out') { setAccount(null); setLinks([]); setStep('home'); setFresh(''); }
       if (error === 'not_paid') { setAccount((a) => a && { ...a, team: { ...a.team, paid: false } }); if (step === 'password') setStep('home'); }
       // Somebody of the team paid or made a link since this box opened.
-      if (/^(not_paid|one_free|bad_request)$/.test(error)) void look(shut.current.signal).catch(() => {});
+      if (/^(not_paid|one_free|bad_request)$/.test(error)) void look(shut.current.signal).then(() => { if (error === 'one_free') { setWrong(''); setSaid('Another journey has your one free link'); } }, () => {});
       if (error === 'gone') { setLinks((all) => all.filter((l) => l !== mine)); setStep('home'); setFresh(''); }
       setWrong(message);
     } finally { if (job.current === mineJob) { job.current = undefined; setBusy(false); setAsking(undefined); setProgress(undefined); } }

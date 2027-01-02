@@ -211,7 +211,7 @@ export function Comments({ slug, journey: j, stories, user, onName, readOnly, re
   const put = (c: Comment) => onEdit({ comments: { [c.id]: c } });
 
   const thread = (c: Comment) => {
-    const holder = holderOf(c), number = j.comments.indexOf(c) + 1, can = may(c), where = [name(c.screen), can.on].filter(Boolean).join(', ');
+    const holder = holderOf(c), number = j.comments.indexOf(c) + 1, can = may(c), where = name(c.screen);
     // The box to reply in only shows on the comment you're reading.
     const on = c.id === active || (open.length === 1 && !c.done && !draftPin) || held(c);
     // Its screen may be gone from the version that is open.
@@ -219,7 +219,7 @@ export function Comments({ slug, journey: j, stories, user, onName, readOnly, re
     return (
       <article key={c.id} ref={(el) => { if (el) refs.current.set(c.id, el); }} className="jc-thread" data-on={on || undefined} data-done={!!c.done || undefined} onClick={(e) => { if (c.id !== active && !(e.target as Element).closest('button, textarea, a')) read(); }}>
         <button type="button" className="jc-num" aria-label={`Comment ${number}${where && `, on ${where}`}`} aria-expanded={on} onClick={read}>{c.done ? <CheckIcon size={10} /> : number}</button>
-        <Who {...c} on={where} /><Words text={c.text} />
+        <Who {...c} on={where} /><Words text={c.text} />{can.on && <small className="jc-about">{can.on}</small>}
         {c.replies?.map((r, i) => <div key={i} className="jc-reply"><Who {...r} /><Words text={r.text} /></div>)}
         {holder && <p className="jc-busy">{holder.by} is working on this</p>}
         {held(c) && <p className="jc-hint">Resolved by {c.done!.by}</p>}
