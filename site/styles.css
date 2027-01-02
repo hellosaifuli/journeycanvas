@@ -161,7 +161,7 @@ main>.hero{position:relative;isolation:isolate;padding-top:0;overflow:clip}
 .plans thead :is(th,td){padding-block:28px 14px;vertical-align:top}
 .plans thead th:nth-child(2){border-radius:32px 32px 0 0/20px 20px 0 0;border-top-left-radius:20px}.plans thead th:nth-child(3){border-radius:20px 20px 0 0}
 .plans tfoot td{padding-block:22px 28px}.plans tfoot td:nth-child(2){border-radius:0 0 32px 20px/0 0 20px 20px}.plans tfoot td:nth-child(3){border-radius:0 0 20px 20px}
-.plans thead b{display:block;font:600 20px/1.2 var(--display);letter-spacing:-.02em}
+.amt s{font-weight:500;font-size:.5em;letter-spacing:-.02em;color:var(--soft)}.plans thead b{display:block;font:600 20px/1.2 var(--display);letter-spacing:-.02em}
 .amt{display:block;margin-top:6px;font:600 clamp(36px,3.400vw,50px)/1.080 var(--display);letter-spacing:-.045em}
 .for{display:block;margin-top:8px;font-size:15.500px;line-height:1.350;color:var(--soft);text-wrap:balance}
 .plans tbody th{padding-right:24px;font-size:17px;line-height:1.400}.plans tbody td{font-size:16px;line-height:1.350;text-wrap:balance}.plans small{display:block;margin-top:2px;font-size:15px;color:var(--soft)}
