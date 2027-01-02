@@ -4,9 +4,9 @@ import { paidNow, paying, plan } from './plan.js';
 import { DOTS, box, copier, day, doing, icon, item, many, menu, tell } from './parts.js';
 import { catchInvite, invitation, invited, switcher, teamView } from './team.js';
 
-/* Links with a password aren't in the released addon yet. Make this false together with RELEASED in src/share/api.ts. */
+/* Nobody can buy the Team plan yet. Make this false once everybody can. */
 const SOON = true;
-/* A team that can buy, or did, has all of it already. */
+/* Only where it can't be bought and never was. */
 const soonFor = ({ paid, buy }) => SOON && !paid && !buy;
 
 const LINK = icon('<path d="M10 14a4 4 0 0 0 5.700 0l3.300-3.300a4 4 0 0 0-5.700-5.700L12 6.300M14 10a4 4 0 0 0-5.700 0L5 13.300A4 4 0 0 0 10.700 19l1.300-1.300"/>');
@@ -17,7 +17,7 @@ const BOOK = icon('<path d="M12 6.500C10 5 7 4.500 3 4.500v14c4 0 7 .5 9 2 2-1.5
 
 const ask = wrong => (invited()
   ? door('You’re invited to a team', 'Sign in to see who invited you, then join.', wrong)
-  : door('See your Storybook screens as one journey', SOON ? 'Journey Canvas joins them into user journeys. Your account will keep the links you send to clients. Those are coming soon.' : 'Journey Canvas joins them into user journeys. Sign in to send those to clients as links.', wrong,
+  : door('See your Storybook screens as one journey', 'Journey Canvas joins them into user journeys. Sign in to send those to clients as links.', wrong,
     el('p', { class: 'fine' }, 'The addon is free and needs no account. ', el('a', { href: '/#demo' }, 'Try the demo'))));
 const failed = e => (e.code === 'signed_out' ? ask() : gate('cut', 'Your account can’t load', says(e.message), el('button', { type: 'button', class: 'btn', onclick: () => void load(true) }, 'Try again')));
 addEventListener('signed-out', () => ask());
@@ -76,8 +76,7 @@ function row(s, paid) {
 
 const noLinks = team => el('div', { class: 'none' }, (team.paid ? SEND : FREE).cloneNode(true), el('h2', {}, 'No links yet'),
   el('p', {}, team.paid ? 'Share a journey from your Storybook, and its link shows up here.'
-    : soonFor(team) ? 'Links for clients are coming soon. The free plan will have one at a time, for 30 days, without a password.'
-      : 'Share a journey from your Storybook. The free plan has one link at a time, for 30 days, without a password.'),
+    : 'Share a journey from your Storybook. The free plan has one link at a time, for 30 days, without a password.'),
   el('a', { class: 'btn', href: '#start' }, 'See how to start'));
 
 /* ---------- Before the first link ---------- */
@@ -94,7 +93,7 @@ const FREE = picture('<rect x="38" y="36" width="244" height="46" rx="14" fill="
 const steps = team => el('ol', { class: 'start', role: 'list' },
   step(ADD, 'Add the free addon', el('p', {}, 'Run this in your Storybook project.'), copier('npx storybook add storybook-addon-journey-canvas')),
   step(JOIN, 'Join your screens', el('p', {}, 'Start Storybook, press Journeys and put your screens in order.'), el('a', { href: '/#demo' }, 'Try it in the demo')),
-  step(team.paid ? SEND : FREE, 'Send it to a client', el('p', {}, soonFor(team) ? 'They open one link, and comment or approve there.' : 'Press Share. Your link shows up here, ready to send.'), soonFor(team) && el('span', { class: 'tag' }, 'Coming soon')));
+  step(team.paid ? SEND : FREE, 'Send it to a client', el('p', {}, 'Press Share. They open one link, and comment or approve there.')));
 
 /* For a lost laptop, or a code that somebody was talked into. */
 const apart = () => box({

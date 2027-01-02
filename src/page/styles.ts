@@ -301,9 +301,6 @@ a.jc-row{color:inherit;text-decoration:none}
 .jc-connect{font:600 26px/1.3 var(--mono);letter-spacing:.06em;text-align:center;user-select:all}
 .jc-bar-fill{height:4px;border-radius:2px;background:var(--tint2);overflow:hidden}
 .jc-bar-fill i{display:block;height:100%;border-radius:2px;background:var(--ink);transition:width .2s}
-.jc-soon{display:flex;align-items:center;gap:8px;color:var(--soft)}
-.jc-soon span{margin-left:auto;font-size:12px}
-.jc-more .jc-soon{min-height:30px;padding:4px 8px}
 .jc-chips{display:flex;flex-wrap:wrap;gap:5px;padding:4px 4px 6px}
 .jc-chips>span{width:100%;color:var(--soft);font-size:12px}
 .jc-chip{max-width:100%;height:26px;padding:0 9px;border:0;border-radius:13px;background:var(--tint);font-size:12px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
