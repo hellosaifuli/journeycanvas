@@ -1,0 +1,17 @@
+/* One use case in a frame. What is inside .sb looks as in the demo (demo.css). Here it fills the whole frame, without Storybook's sidebar. */
+:root{--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--out:cubic-bezier(.2,.8,.2,1);color-scheme:light}
+html,body{height:100%;margin:0;overflow:hidden;background:#f6f9fc}
+.host{position:absolute;inset:0;height:auto}
+.sb[data-alone]{grid-template:minmax(0,1fr)/minmax(0,1fr)}
+/* From one case to the next. What lies under it has the colour of the canvas, so nothing flashes */
+.sb{transition:opacity .22s}
+.turning .sb{opacity:0;transition-duration:.14s}
+/* The hand of the storyboard. Its tip is at the left top */
+.hand{position:fixed;left:0;top:0;z-index:40;width:26px;height:28px;pointer-events:none;filter:drop-shadow(0 3px 4px rgb(13 59 51/.35));transition:opacity .25s}
+.hand svg{display:block;transform-origin:2px 2px;transition:transform .1s}
+.hand::before{content:"";position:absolute;left:-17px;top:-17px;width:38px;height:38px;border-radius:50%;background:rgb(0 109 235/.28);transform:scale(.3);opacity:0;transition:transform .25s,opacity .25s}
+.hand.down svg{transform:scale(.84)}.hand.down::before{transform:none;opacity:1;transition-duration:.08s}
+.hand.away{opacity:0}
+/* A tool says what it is called when somebody points at it, and the hand can't point like a mouse does. So the addon's own sign shows this way */
+.jc-tool[data-hand]::after{opacity:1}
+@media(prefers-reduced-motion:reduce){*,::before,::after{transition:none!important;animation:none!important}}

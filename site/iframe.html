@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- One story of the demo app on its own. The addon opens this address in a frame for each screen, as it does in a real Storybook.
-     The screens are pictures with working buttons on top. Replace the files in demo/app/ with your own: same names, 750 by 1624. -->
+     The screens are pictures with working buttons on top. Event and Tickets also have a tablet and a desktop layout: which one you see goes by the width of the window.
+     Replace the files in demo/app/ with your own: same names, 750 by 1624 for a phone, 1640 by 2360 for a tablet, 2560 by 1600 for a desktop. -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -11,6 +12,7 @@
 html{height:100%;overflow:auto;scrollbar-width:none}
 body{height:100%;margin:0;background:#fff;color:#0b0b0b;font:400 15px/1.4 Rubik,system-ui,sans-serif}
 #storybook-root{position:relative;width:390px;max-width:100%;margin:auto}
+#storybook-root.wide{width:100%}
 .screen img{display:block;width:100%;height:auto;user-select:none}
 .screen button{position:absolute;padding:0;border:0;border-radius:10px;background:none;font-size:0;cursor:pointer}
 .screen button:hover{background:rgb(23 160 154/.12)}
@@ -30,9 +32,16 @@ const SCREENS = {
   'screens-explore--loading': ['explore-loading', 'Explore while it loads', TABS],
   'screens-search--default': ['search', 'Search: a list of events, with Harbour Jazz Night first', [['Jazz Night', 20, 200, 335, 288], ['Blossom Festival', 20, 503, 335, 224], ...TABS]],
   'screens-event--default': ['event', 'Event: Harbour Jazz Night, with a Purchase Ticket button', [...HEAD, ['Purchase Ticket', 20, 728, 335, 44]]],
+  'screens-event--big-picture': ['event-big', 'Event with a big picture: Harbour Jazz Night, and a Purchase Ticket button', [...HEAD, ['Purchase Ticket', 20, 728, 335, 44]]],
+  'screens-event--tickets-first': ['event-tickets', 'Event with the tickets first: Harbour Jazz Night, two tickets picked, and a Purchase Ticket button', [...HEAD, ['Purchase Ticket', 20, 728, 335, 44]]],
   'screens-sold-out--default': ['sold-out', 'Sold out: a message, and a button to see similar events', [...HEAD, ['See similar events', 20, 728, 335, 44]]],
   'screens-tickets--default': ['tickets', 'Tickets: two tickets picked, and a Checkout button', [CLOSE, ['Checkout', 20, 728, 335, 44]]],
   'screens-tickets--empty': ['tickets-empty', 'Tickets with none picked', [CLOSE]]
+};
+/* Screens with a layout of their own in a wide window, widest first: from which width, the picture, its size, and where the same buttons are on it, in the same order */
+const WIDE = {
+  'screens-event--default': [[1024, 'event-desktop', 1280, 800, [[70, 84, 80, 40], [1023, 84, 94, 40], [1125, 84, 87, 40], [852, 391, 328, 48]]], [600, 'event-tablet', 820, 1180, [[30, 84, 80, 40], [603, 84, 94, 40], [705, 84, 87, 40], [500, 787, 260, 48]]]],
+  'screens-tickets--default': [[1024, 'tickets-desktop', 1280, 800, [[1167, 14, 44, 44], [852, 423, 328, 48]]], [600, 'tickets-tablet', 820, 1180, [[747, 14, 44, 44], [480, 1096, 300, 48]]]]
 };
 const PARTS = {
   'components-button--primary': '<button class="go">Purchase Ticket</button>', 'components-button--disabled': '<button class="go" disabled>Checkout</button>',
@@ -44,6 +53,11 @@ const id = new URLSearchParams(location.search).get('id'), root = document.getEl
 if (screen) {
   const [file, alt, buttons] = screen, at = ([t, x, y, w, h]) => `<button type="button" style="left:${x / 3.75}%;top:${y / 8.12}%;width:${w / 3.75}%;height:${h / 8.12}%">${t}</button>`;
   root.className = 'screen'; root.innerHTML = `<img src="demo/app/${file}.webp" width="750" height="1624" alt="${alt}" draggable="false">${buttons.map(at).join('')}`;
+  const img = root.firstChild, all = [...root.querySelectorAll('button')], phone = [0, file, 375, 812, buttons.map(b => b.slice(1))]; let now = phone;
+  const fit = () => { const size = (WIDE[id] || []).find(([from]) => innerWidth >= from) || phone; if (size === now) return; const [, name, w, h, places] = now = size;
+    root.classList.toggle('wide', size !== phone); img.src = `demo/app/${name}.webp`; img.width = w * 2; img.height = h * 2;
+    places.forEach(([x, y, bw, bh], i) => { all[i].style.cssText = `left:${x / w * 100}%;top:${y / h * 100}%;width:${bw / w * 100}%;height:${bh / h * 100}%`; }); };
+  fit(); addEventListener('resize', fit);
 } else {
   document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500&display=swap">');
   root.innerHTML = `<div class="part">${PARTS[id] || '<p>This story isn’t there.</p>'}</div>`;
