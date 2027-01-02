@@ -57,7 +57,7 @@ const SizeBox = ({ value, readOnly, onSize }: { value: Size; readOnly: boolean; 
 
 const SIDES: [Side, string, string][] = [
   ['left', 'Line up on the left', 'M1.5 1v12M4 4h8M4 10h5'], ['center', 'Line up the middles', 'M7 1v12M2.5 4h9M4.5 10h5'], ['right', 'Line up on the right', 'M12.5 1v12M10 4H2M10 10H5'],
-  ['top', 'Line up at the top', 'M1 1.5h12M4 4v8M10 4v5'], ['middle', 'Line up the centres', 'M1 7h12M4 2.5v9M10 4.5v5'], ['bottom', 'Line up at the bottom', 'M1 12.5h12M4 10V2M10 10V5'],
+  ['top', 'Line up at the top', 'M1 1.5h12M4 4v8M10 4v5'], ['middle', 'Line up the centers', 'M1 7h12M4 2.5v9M10 4.5v5'], ['bottom', 'Line up at the bottom', 'M1 12.5h12M4 10V2M10 10V5'],
 ];
 
 const Arrange = ({ label, d, onClick }: { label: string; d: string; onClick: () => void }) => <Button aria-label={label} title={label} icon={<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" aria-hidden="true"><path d={d} /></svg>} onClick={() => { onClick(); if (!keyboard.last) toCanvas(); }} />;

@@ -32,7 +32,7 @@ export function Tools({ tool, onTool, readOnly, empty, adding, onAdd, zoom, act,
           <>
             {pick('connect', 'Connect', 'X', <ConnectIcon />)}
             {pick('comment', 'Comment', 'C', <CommentIcon size={14} />)}
-            <Button className="jc-tool jc-tool-add" icon={<AddIcon size={14} />} data-tip="Add screens" data-key="F" aria-keyshortcuts="F" title={undefined} on={adding} onClick={onAdd}>Add screens</Button>
+            <Button className="jc-tool jc-tool-add" icon={<AddIcon size={14} />} aria-label="Add screens" data-tip="Add screens" data-key="F" aria-keyshortcuts="F" title={undefined} on={adding} onClick={onAdd}>Add screens</Button>
           </>
         )}
         <button ref={at} type="button" className="jc-zoom" aria-haspopup="dialog" aria-expanded={open} aria-label={`Zoom, ${Math.round(zoom * 100)}%`} onClick={() => setOpen(!open)}><output>{Math.round(zoom * 100)}%</output><ChevronSmallDownIcon size={8} /></button>
