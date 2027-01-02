@@ -6,11 +6,12 @@ import { addons, api, change, read, watch } from './manager-api';
 import type { Entry } from './manager-api';
 import { agents, changeCode, everything, freePlace, journey, load, onChange, patch, pointer, sendPrints } from './server';
 import { reset as resetLinks } from './client';
+import type { Shared } from './client';
 import { forgetSteps } from 'addon/page/useJourneys';
 import { ADDON, EVENT, PAGE_URL } from 'addon/protocol';
 
 type Journeys = Parameters<typeof load>[0];
-interface Start { journeys: Journeys; stories: [title: string, names: string[], tags?: string[]][]; path: string }
+interface Start { journeys: Journeys; stories: [title: string, names: string[], tags?: string[]][]; path: string; /** The links that are there, and whether the team paid. */ shared?: Shared }
 
 const idOf = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const entriesOf = (list: Start['stories']): Record<string, Entry> => Object.fromEntries(list.flatMap(([title, names, tags]) => names.map((name) => {
@@ -43,7 +44,7 @@ function mount(host: HTMLElement, start: () => Start, { sidebar = true } = {}) {
     // Close leads to the story somebody came from, and that one may not be there at the start.
     try { sessionStorage.removeItem(`${ADDON}/from`); } catch { /* private window */ }
     const s = start(); change({ path: s.path, internal_index: { entries: entriesOf(s.stories) } });
-    resetLinks();
+    resetLinks(s.shared);
     load(s.journeys);
   };
   // The one part of the dev server that only links with a password need. The page never has to ask for it.
