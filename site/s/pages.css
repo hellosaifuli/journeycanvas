@@ -34,7 +34,7 @@ button{cursor:pointer}
 .btn[aria-disabled=true]{opacity:.6}
 
 /* One thing to do, with the line running into it */
-.gate{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:start;gap:26px;width:min(640px,100% - 2*var(--side));min-height:calc(100dvh - 68px);margin-left:max(var(--side),28vw);padding:24px 0 15vh}
+.gate{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:start;gap:26px;width:min(640px,100% - 2*var(--side));min-height:calc(100dvh - 68px);margin-left:max(var(--side),min(28vw,100% - 640px - var(--side)));padding:24px 0 15vh}
 .block{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:96px;padding:14px;border-radius:20px;background:var(--ink);color:#fff}
 .block.end{padding-inline:28px;font-size:19px}
 /* Fixed to the block, so that the line always meets it, however tall it is */

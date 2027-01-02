@@ -88,6 +88,12 @@ if (want('link')) for (const [size, options] of Object.entries({ 1440: {}, 390: 
   check('the keyboard is in the box', await page.evaluate(() => document.activeElement.id === 'password'));
   check('nothing scrolls sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await picture(page, `s-password-${size}`);
+  if (size === '1440') {
+    await page.setViewportSize({ width: 792, height: 1024 });
+    check('on a tablet held upright the whole form shows', await page.evaluate(() => document.querySelector('.gate').getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth));
+    await picture(page, 's-password-792');
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
   await type(page, 'nope nope');
   await expect('says that a password is wrong', async () => /isn’t the password/.test(await page.textContent('#note')));
   check('and goes on in the box', await page.evaluate(() => document.activeElement.id === 'password'));
