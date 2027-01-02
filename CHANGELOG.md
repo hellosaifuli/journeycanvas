@@ -1,5 +1,10 @@
 # Changes
 
+## 0.5.0
+
+- **A link for clients who can't open your Storybook.** Press Share, sign in with GitHub and make the link. Your client can look, play, comment and approve. It's free: one link at a time, online for 30 days. The addon uploads still copies of the screens, without your code.
+- Without an account everything else works as before, and nothing is sent anywhere.
+
 ## 0.4.0
 
 - **A canvas that works like Figma and Framer.** The tools are at the bottom: move, hand, connect, comment and add screens. Drag on the background to choose several screens, hold Space or scroll to move, and use the shortcuts you know: V, H, C, Shift 1, Alt and drag, Ctrl D, copy and paste. Screens snap to each other and to equal gaps. A right press opens a menu.

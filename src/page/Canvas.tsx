@@ -25,6 +25,7 @@ interface Props {
   stories: Stories;
   storiesLoaded: boolean;
   readOnly: boolean;
+  mayComment: boolean;
   selection: Selection;
   tool: Tool;
   /** Shows how to connect two screens, with a line that draws itself. */
@@ -112,7 +113,7 @@ function example(j: Journey) {
 }
 
 export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, handle) {
-  const { slug, journey: j, stories, storiesLoaded, readOnly, selection, tool, hint, pointed, activeComment, draftPin, onTool, onAdd, onPlay, onSelect, onEdit, onNudge, onPin, onComment, onOpenStory, onPickStory, onView, onPoint } = props;
+  const { slug, journey: j, stories, storiesLoaded, readOnly, mayComment, selection, tool, hint, pointed, activeComment, draftPin, onTool, onAdd, onPlay, onSelect, onEdit, onNudge, onPin, onComment, onOpenStory, onPickStory, onView, onPoint } = props;
   const root = useRef<HTMLDivElement>(null), commenting = tool === 'comment';
   const [view, setView] = useState<View>(() => views.get(slug) ?? { x: 0, y: 0, k: 1 });
   const [glide, setGlide] = useState(false);
@@ -685,10 +686,10 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, han
                 {!s.missing && <Do onClick={done(() => toReal(s.id))}>Real size</Do>}
               </>
             )}
+            {s && !readOnly && !many && <Do onClick={done(() => setMenu({ from: s.id }))}>Connect to…</Do>}
+            {s && mayComment && !many && <Do onClick={done(() => { const b = boxOf(j, s); onPin({ screen: s.id, x: clamp((press.at.x - b.x) / b.width, 0, 1), y: clamp((press.at.y - b.y) / b.height, 0, 1) }); })}>Comment here</Do>}
             {s && !readOnly && (
               <>
-                {!many && <Do onClick={done(() => setMenu({ from: s.id }))}>Connect to…</Do>}
-                {!many && <Do onClick={done(() => { const b = boxOf(j, s); onPin({ screen: s.id, x: clamp((press.at.x - b.x) / b.width, 0, 1), y: clamp((press.at.y - b.y) / b.height, 0, 1) }); })}>Comment here</Do>}
                 {!many && <Do onClick={done(() => onPickStory(s.id))}>{s.missing ? 'Pick a story' : 'Use another story'}</Do>}
                 <Do keys="mod D" onClick={done(() => duplicate())}>Duplicate</Do>
                 <Do keys="delete" onClick={done(removeChosen)}>Remove</Do>

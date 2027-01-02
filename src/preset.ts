@@ -12,7 +12,7 @@ import { isSlug, makeApproval, printJourney } from './journey';
 import type { Journey, Patch, Prints, Size, Stories } from './journey';
 import { ADDON, AGENT_NOTES, EVENT, SERVER_NOTE, STATIC_FILE } from './protocol';
 import type { JourneyMessage, Pointer, Snapshot } from './protocol';
-import { changeJourney, createJourney, ensureProject, journeysDir, listJourneys, loadJourney, patchJourney, readAgentNotes, readOnline, readProject, readServerNote, removeJourney, removeServerNote, restoreJourney, trace, writeOnline, writeServerNote } from './store';
+import { changeJourney, createJourney, ensureProject, fitComments, journeysDir, listJourneys, loadJourney, patchJourney, readAgentNotes, readOnline, readProject, readServerNote, removeJourney, removeServerNote, restoreJourney, trace, writeOnline, writeServerNote } from './store';
 
 interface Channel {
   on(event: string, listener: (message?: any) => void): unknown;
@@ -196,7 +196,7 @@ function serve(channel: Channel, options: Options) {
     if (e?.code === 'ENOSPC') return 'The disk is full, so nothing was saved. Free up some space, then try again.';
     return e?.code ? `Nothing was saved. ${e.message}` : e instanceof Error ? e.message : String(e);
   };
-  type Message = { ask?: string; slug: string; patch: Patch; name: string; size?: Size; by?: string; online?: string };
+  type Message = { ask?: string; slug: string; patch: Patch; was?: Patch; name: string; size?: Size; by?: string; online?: string };
   const on = (event: string, act: (message: Message) => void | Promise<void>) =>
     channel.on(event, async (sent) => {
       let message: any = {};
@@ -228,8 +228,8 @@ function serve(channel: Channel, options: Options) {
   });
   /** A page that was reloaded before its answer came sends the edit once more. */
   const saved = new Set<string>();
-  on(EVENT.PATCH, ({ ask, slug, patch }) => {
-    tell(slug, ask && saved.has(ask) ? loadJourney(dir, slug) : patchJourney(dir, slug, patch), ask);
+  on(EVENT.PATCH, ({ ask, slug, patch, was }) => {
+    tell(slug, ask && saved.has(ask) ? loadJourney(dir, slug) : was && patch?.comments ? fitComments(dir, slug, was, patch) : patchJourney(dir, slug, patch), ask);
     if (ask) saved.add(ask);
     if (saved.size > 1000) saved.delete(saved.values().next().value!);
     if (patch.screens) checkCode();

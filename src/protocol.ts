@@ -16,7 +16,7 @@ export const EVENT = {
   LOAD: `${ADDON}/load`,
   /** server to page: Snapshot */
   STATE: `${ADDON}/state`,
-  /** page to server: { ask, slug, patch }. Answered with JOURNEY. */
+  /** page to server: { ask, slug, patch, was? }. Answered with JOURNEY. With `was`, for comments from a client link, it is fitted to what is in the file by now. */
   PATCH: `${ADDON}/patch`,
   /** page to server: { ask, name, size }. Answered with JOURNEY. */
   CREATE: `${ADDON}/create`,
