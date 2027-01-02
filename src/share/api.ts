@@ -4,10 +4,15 @@ export const SERVICE = 'https://journeycanvas.hellosaiful.com';
 export const RELEASED = false;
 export const isOpen = () => RELEASED || !!(globalThis as any).JOURNEY_CANVAS_SERVICE;
 
-export interface Team { id?: string; name: string; paid: boolean; until?: string | null }
+export interface Team { id?: string; name: string; /** Missing in an older answer. */ role?: 'owner' | 'member'; paid: boolean; until?: string | null }
 export interface Account { user: { name: string }; team: Team }
 export interface Started { device: string; code: string; url: string; expiresIn: number; every: number }
 export type Polled = { status: 'waiting' } | ({ status: 'done'; token: string } & Account);
-export interface SharedLink { id: string; url: string; project: string; name: string; slug: string; screens: number; bytes: number; views: number; createdAt: string; updatedAt: string }
-export interface Viewed { name: string; file: string; pass: string }
+export interface SharedLink { id: string; url: string; project: string; name: string; slug: string; screens: number; bytes: number; views: number; createdAt: string; updatedAt: string; password?: boolean; online?: boolean; until?: string | null; version?: number; /** How many are open. */ comments?: number; approvals?: { name: string; team: boolean; version: number; at: string }[] }
+export interface Viewed { name: string; file: string; pass?: string; version: number; feedback: Feedback; me: Me | null; history: boolean }
+export interface Me { name: string; team: boolean }
+/** What clients and teammates said on a link. See docs/hosted-links.md. */
+export interface Feedback { version: number; updatedAt: string; comments: Remark[]; removed: string[]; approvals: { name: string; team: boolean; version: number; at: string; mine: boolean }[] }
+export interface Remark { id: string; version: number; screen: string; x: number; y: number; scroll?: number; text: string; by: string; team: boolean; mine: boolean; at: string; done?: { by: string; at: string; agent: boolean }; replies: { text: string; by: string; team: boolean; agent: boolean; mine: boolean; at: string }[] }
+export interface Version { n: number; name: string; screens: number; by?: string; at: string; /** Its pictures can still be seen. */ kept: boolean; approvals: { name: string; team: boolean; at: string; takenBackAt?: string }[] }
 export interface Failure { error: string; message: string }
