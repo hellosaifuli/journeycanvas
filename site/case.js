@@ -160,7 +160,7 @@ const ASKS = 'What happens if it’s sold out?';
 
 /* ---------- The cases ---------- */
 /* TEAM: whether people can buy the Team plan. Without it a link has no password, and the two cases that need the plan aren't on the page */
-const TEAM = false, SHARED = { paid: TEAM }, SARA = { by: 'Sara', client: true, link: true };
+const TEAM = true, SHARED = { paid: TEAM }, SARA = { by: 'Sara', client: true, link: true };
 /* first: what it says while the case stands ready. view: where it looks then. tell: the storyboard, and peak() is where it stands for somebody who wants nothing to move. last: what it says at the end */
 const peak = () => { if (quick) throw PEAK; };
 /* A part of the canvas: the middle of it, when it isn't a screen */
