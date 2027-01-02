@@ -62,7 +62,7 @@
     <div class="head">
       <h1>Prototype in Storybook, <br class="lb">from your own design system</h1>
       <p class="lead">Connect your coded screens, play the path, spot what’s missing and approve the journey.</p>
-      <div class="acts-row"><a class="btn" href="#demo">Try the demo</a><button type="button" class="cmd" data-copy><code>npx storybook add <span>storybook-addon-journey-canvas</span></code><span aria-live="polite">Copy</span></button></div>
+      <div class="acts-row"><a class="btn" href="#demo">Try the demo</a><button type="button" class="btn film" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l10.500-6.500z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Watch the film</button><button type="button" class="cmd" data-copy><code>npx storybook add <span>storybook-addon-journey-canvas</span></code><span aria-live="polite">Copy</span></button></div>
     </div>
     <div class="art" id="ab" aria-hidden="true"><div class="fan"></div><span class="stop" data-k="explore" style="--c:#e0447f;--n:0"><span class="tile"><svg class="ic"><use href="#s-explore"/></svg></span>Explore</span><span class="stop" data-k="search" style="--c:#2f74e8;--n:1"><span class="tile"><svg class="ic"><use href="#s-search"/></svg></span>Search</span><span class="stop" data-k="event" style="--c:#e8600f;--n:2"><span class="tile"><svg class="ic"><use href="#s-event"/></svg></span>Event</span><span class="stop" data-k="soldout" style="--c:#d93a1a;--n:3"><span class="tile"><svg class="ic"><use href="#s-alert"/></svg></span>Sold out?</span><span class="stop" data-k="tickets" style="--c:#178a5c;--n:4"><span class="tile"><svg class="ic"><use href="#s-tickets"/></svg></span>Tickets</span></div>
   </div>
@@ -109,9 +109,9 @@
     </div>
     <div class="stage" role="tabpanel" id="stage-explore" aria-labelledby="tab-versions">
       <canvas class="strands" aria-hidden="true"></canvas>
+      <div class="tell"><p class="said" role="status">Three versions of one screen, side by side.</p><button type="button" class="again">Pause</button></div>
       <div class="live"></div>
     </div>
-    <div class="tell"><p class="said" role="status">Three versions of one screen, side by side.</p><button type="button" class="again">Pause</button></div>
   </section>
   <section class="use" id="show">
     <div class="wrap">
@@ -121,9 +121,9 @@
     </div>
     <div class="stage" role="tabpanel" id="stage-show" aria-labelledby="tab-play">
       <canvas class="strands" aria-hidden="true"></canvas>
+      <div class="tell"><p class="said" role="status">Press a button on the screen to move on.</p><button type="button" class="again">Pause</button></div>
       <div class="live"></div>
     </div>
-    <div class="tell"><p class="said" role="status">Press a button on the screen to move on.</p><button type="button" class="again">Pause</button></div>
   </section>
   <section class="use" id="finish">
     <div class="wrap">
@@ -133,9 +133,9 @@
     </div>
     <div class="stage" role="tabpanel" id="stage-finish" aria-labelledby="tab-missing">
       <canvas class="strands" aria-hidden="true"></canvas>
+      <div class="tell"><p class="said" role="status">The addon lists what nobody has built yet.</p><button type="button" class="again">Pause</button></div>
       <div class="live"></div>
     </div>
-    <div class="tell"><p class="said" role="status">The addon lists what nobody has built yet.</p><button type="button" class="again">Pause</button></div>
     <div class="wrap works" id="agent">
       <h3 id="works-h">Works with</h3>
       <ul aria-labelledby="works-h"><li><img src="icons/claude-code.svg" width="22" height="22" alt="" loading="lazy">Claude Code</li><li><img src="icons/cursor.svg" width="22" height="22" alt="" loading="lazy">Cursor (now Grok Build)</li><li><img src="icons/copilot.svg" width="22" height="22" alt="" loading="lazy">VS Code (Copilot)</li><li><img src="icons/codex.svg" width="22" height="22" alt="" loading="lazy">Codex CLI</li><li><img src="icons/gemini-cli.svg" width="22" height="22" alt="" loading="lazy">Gemini CLI</li><li><img src="icons/antigravity.svg" width="22" height="22" alt="" loading="lazy">Antigravity CLI</li><li><img src="icons/windsurf.svg" width="22" height="22" alt="" loading="lazy">Windsurf (now Devin Desktop)</li></ul>
@@ -231,6 +231,12 @@
     <nav aria-labelledby="f-find"><h3 id="f-find">Find me</h3><a href="https://www.hellosaiful.com/about/">hellosaiful.com</a><a href="https://www.linkedin.com/in/hellosaiful/">LinkedIn</a><a href="https://dribbble.com/hellosaiful">Dribbble</a><a href="https://x.com/hellosaiful">X</a></nav>
   </div>
 </footer>
+<!-- The film has a voice, so it only starts when somebody asks for it. Nothing of it loads before that -->
+<dialog id="film" aria-label="The film about Journey Canvas">
+  <video controls playsinline preload="none" data-poster="film/poster.jpg" width="1920" height="1080"><source src="film/film.mp4" type="video/mp4"><track kind="captions" src="film/captions.vtt" srclang="en" label="English"></video>
+  <form method="dialog"><button class="btn small" aria-label="Close the film">Close</button></form>
+</dialog>
+
 <script src="main.js"></script>
 <script src="lines.js"></script>
 <script src="hero.js"></script>

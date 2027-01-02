@@ -242,7 +242,7 @@ const CASES = {
   },
   missing: {
     screens: { ...ROW, soldout: [990, 620, null] }, lines: [...PATH, 'event soldout'], stories: { 'Screens/Explore': ['Default', 'Loading'], 'Screens/Tickets': ['Default', 'Empty'] }, view: ['explore', 'search', 'event', 'tickets'],
-    first: 'Looks finished. Is anything missing?', last: 'One screen left to build. Now you: press Show.',
+    first: 'Four screens. Is anything missing?', last: 'One screen left to build. Now you: press Show.',
     async tell() {
       await pass(700); await say('Press Review to see what’s missing.'); await review('fix'); await pass(700);
       await say('Nobody has built Sold out yet. Show it.'); await press(button(/^Show Sold out$/)); await pass(900); peak();
@@ -258,7 +258,7 @@ const CASES = {
     async tell() {
       await pass(1100); await say('Claude Code puts your screens on the canvas.');
       add({ search: FORK.search }, PATH.slice(0, 1)); agents({ claude: 'search' }); await see(['search', part(0, 0, 860, 433)]); await pass(700); add({ event: FORK.event }, PATH.slice(1, 2)); agents({ claude: 'event' }); await pass(900);
-      await see(AHEAD); await say('It connects them by the buttons that are on them.'); if (small()) await see(UP); add({ tickets: FORK.tickets }, PATH.slice(2)); agents({ claude: 'tickets' }); await pass(1400);
+      await see(AHEAD); await say('It connects them by the buttons that are on them.'); await see(UP); add({ tickets: FORK.tickets }, PATH.slice(2)); agents({ claude: 'tickets' }); await pass(1400);
       await say('Codex sees what nobody thought of: sold out.'); agents({ claude: 'tickets', codex: 'event' }); await see(BOTH, { least: .5 }); add({ soldout: [...FREE, null] }, ['event soldout']); agents({ claude: 'tickets', codex: 'soldout' }); await pass(900); peak(); await pass(700);
       await say('You look at it, and press Play.'); await see([...BOTH, part(0, -75, 1235, 698)], { least: .5 }); await press(button(/^Play$/, '.jc-top')); await pass(1300);
     }

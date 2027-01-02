@@ -104,7 +104,7 @@
   /* Points shared out the way they are on the road: as many beside the heading on the left, under the words, and on the right. So every strand keeps to its own side on its way to the line, and doesn't sweep over the words */
   const share = (p, road, [i, j], { W, h }) => {
     const t = JC.trace(JC.through(p), 700), n = road.n, x = new Float32Array(n), y = new Float32Array(n); let a = 0, b; while (t.x[a] < h) a++; b = a; while (t.x[b] < W - h) b++;
-    for (let q = 0; q < n; q++) { const f = q <= i ? a * q / i : q <= j ? a + (b - a) * (q - i) / (j - i) : b + (t.n - 1 - b) * (q - j) / (n - 1 - j), g = Math.round(f); x[q] = t.x[g]; y[q] = t.y[g]; }
+    for (let q = 0; q < n; q++) { const f = q <= i ? a * q / i : q <= j ? a + (b - a) * (q - i) / (j - i) : b + (t.n - 1 - b) * (q - j) / (n - 1 - j), g = Math.min(t.n - 2, Math.floor(f)), k = f - g; x[q] = t.x[g] + (t.x[g + 1] - t.x[g]) * k; y[q] = t.y[g] + (t.y[g + 1] - t.y[g]) * k; }
     return { x, y, n };
   };
   /* On a smaller window the same happens in .art, and these are shares of it */

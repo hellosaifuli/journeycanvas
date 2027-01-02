@@ -19,6 +19,14 @@ document.querySelectorAll('[data-copy]').forEach(b => { const word = b.lastEleme
   clearTimeout(back); back = setTimeout(() => { word.textContent = 'Copy'; }, 2000);
 }); });
 
+/* The film. It plays when it opens, because somebody asked for it, and stops when it closes */
+const film = $('film'), reel = film?.querySelector('video');
+if (film) {
+  document.querySelector('.film').addEventListener('click', () => { reel.poster = reel.dataset.poster; film.showModal(); reel.play().catch(() => {}); });
+  film.addEventListener('close', () => reel.pause());
+  film.addEventListener('click', e => { if (e.target === film) film.close(); });   // beside the film
+}
+
 /* Buttons further down that open the demo at a certain step */
 document.querySelectorAll('[data-open]').forEach(a => a.addEventListener('click', () => document.querySelector(`[data-step="${a.dataset.open}"]`).click()));
 }
