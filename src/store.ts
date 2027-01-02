@@ -9,6 +9,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { EVERY, applyPatch, isSlug, parseJourney, printJourney, readJourney, slugify } from './journey';
 import type { Journey, Patch, Prints, Size, Stories } from './journey';
 import { AGENT_NOTES, AGENT_SEEN, SERVER_NOTE } from './protocol';
+import { fit } from './share/clients';
 import type { AgentNote } from './protocol';
 
 const EXT = '.journey.json';
@@ -155,6 +156,9 @@ export function patchJourney(dir: string, slug: string, patch: Patch): Journey {
   // Applied here and not in changeJourney, so that nothing in a patch from outside can pass for a whole journey.
   return changeJourney(dir, slug, (journey) => applyPatch(journey, patch));
 }
+
+/** For comments from a client link, which the page writes by itself: what an agent did to them meanwhile stays. */
+export const fitComments = (dir: string, slug: string, was: Patch, patch: Patch): Journey => changeJourney(dir, slug, (journey) => fit(journey, was, patch));
 
 /** Writes a journey under a slug that is still free. Returns false when it is taken. */
 function addJourney(dir: string, slug: string, journey: Journey): boolean {

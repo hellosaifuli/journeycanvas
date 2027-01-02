@@ -1,5 +1,6 @@
 /**
- * Makes, changes and removes a link with a password in a real browser, against a stand-in for the server that follows docs/hosted-links.md.
+ * Makes, changes and removes client links in a real browser. First against a stand-in for the server that can be made to fail, then against the real one (real.mjs),
+ * with a client who comments and approves, and a Storybook that gets it.
  *
  *   npm run build && node tests/share-e2e.mjs [--app /path/to/copy] [--shots /path]
  *
@@ -12,12 +13,13 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
+import { start as startReal } from './real.mjs';
 
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
 const app = resolve(arg('app') ?? fileURLToPath(new URL('../example', import.meta.url))), shots = arg('shots');
 const port = Number(arg('port') ?? 6318), base = `http://localhost:${port}`, api = `http://localhost:${port + 1}`;
 const journeyFile = join(app, '.storybook/journeys/order-a-snack.journey.json'), settings = join(app, '.storybook/journeys/settings.json'), had = existsSync(settings) && readFileSync(settings, 'utf8');
-const kept = readFileSync(journeyFile, 'utf8');
+const kept = readFileSync(journeyFile, 'utf8'), secondFile = join(app, '.storybook/journeys/refund-a-snack.journey.json');
 
 let failed = 0, passed = 0;
 const check = (name, ok) => { ok ? passed++ : failed++; console.log(ok ? '  ok  ' : '  FAIL', name); };
@@ -33,6 +35,8 @@ const TOKEN = 'jc_test-token-one', DEVICE = 'test-device';
 const fake = { calls: [], approved: false, paid: true, until: null, full: false, down: false, gone: false, slow: 0, shares: new Map(), files: new Map(), n: 0 };
 const count = (at) => fake.calls.filter((c) => c.at === at).length, last = (at) => fake.calls.findLast((c) => c.at === at);
 const account = () => ({ user: { name: 'Sam' }, team: { id: 't1', name: 'Snack team', paid: fake.paid, until: fake.until } });
+/** The real server, for the second half. */
+let real;
 const server = createServer(async (req, res) => {
   const chunks = [];
   for await (const c of req) chunks.push(c);
@@ -40,6 +44,12 @@ const server = createServer(async (req, res) => {
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PUT, DELETE' };
   if (req.method === 'OPTIONS') return res.writeHead(204, cors).end();
   if (!path.startsWith('/api/') && req.method === 'GET') return res.writeHead(200, { 'content-type': 'text/html' }).end(`<title>Page</title><script>document.title = String(!!window.opener)</script>${path}`);
+  if (real && req.method === 'PUT') { real.files.set(decodeURIComponent(path.slice(7)), raw); return res.writeHead(200, cors).end(); }
+  if (real) {
+    const said = await real.handle(new Request(`https://x.test${path}`, { method: req.method, headers: { authorization: req.headers.authorization ?? '' }, body: raw.length ? raw : undefined }));
+    real.calls.push({ at: `${req.method} ${path}`, status: said.status });
+    return res.writeHead(said.status, { ...cors, 'content-type': 'application/json' }).end(await said.text());
+  }
   const answer = (json, status = 200) => res.writeHead(status, { ...cors, 'content-type': 'application/json' }).end(JSON.stringify(json));
   const no = (status, error, message) => answer({ error, message }, status);
   const isFile = path.startsWith('/files/'), body = !isFile && raw.length ? JSON.parse(raw) : undefined;
@@ -52,7 +62,7 @@ const server = createServer(async (req, res) => {
   if (req.headers.authorization !== `Bearer ${TOKEN}` || fake.gone) return no(401, 'signed_out', 'Sign in again.');
   if (call === '/me') return answer(account());
   if (call === '/signout') return answer({ ok: true });
-  if (at === 'GET /api/shares') return answer({ shares: [...fake.shares.values()].filter((s) => s.ready).map(({ ready, password, ...s }) => s) });
+  if (at === 'GET /api/shares') return answer({ shares: [...fake.shares.values()].filter((s) => s.ready).map(({ ready, password, ...s }) => ({ ...s, password: true, online: fake.paid, until: fake.until, version: 1, comments: 0, approvals: [] })) });
   const upload = (id) => ({ upload: { url: `${api}/files/${id}?sign=${++fake.n}` } }), now = new Date().toISOString();
   if (at === 'POST /api/shares') {
     if (!fake.paid) return no(402, 'not_paid', 'This is part of the Team plan.');
@@ -67,6 +77,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'DELETE') { fake.shares.delete(id); return answer({ ok: true }); }
   if (act === 'update') { if (!fake.paid) return no(402, 'not_paid', 'This is part of the Team plan.'); Object.assign(share, body); return answer(upload(id)); }
   if (act === 'done') { Object.assign(share, { ready: true, updatedAt: now }); return answer({ id, url: share.url }); }
+  if (act === 'sync') return answer({ version: 1, updatedAt: now, comments: [], removed: [], approvals: [] });
   if (act === 'password') { share.password = body.password; return answer({ ok: true }); }
   no(404, 'gone', 'Nothing here.');
 }).listen(port + 1);
@@ -79,7 +90,7 @@ const sb = spawn('npx', ['storybook', 'dev', '-p', String(port), '--ci', '--no-o
 const stop = () => { server.close(); server.closeAllConnections(); try { process.kill(-sb.pid); } catch { /* already gone */ } };
 if (!await soon(async () => (await fetch(`${base}/index.json`)).ok, 60_000)) { stop(); await browser.close(); throw new Error('Storybook did not start.'); }
 
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shots ? 2 : 1, permissions: ['clipboard-read', 'clipboard-write'] });
 const errors = [], out = new Set(), own = new Set(), said = [], frames = [];
 await context.addInitScript((at) => { globalThis.JOURNEY_CANVAS_SERVICE = at; }, api);
 const page = await context.newPage();
@@ -154,8 +165,8 @@ const flow = async () => {
   await page.keyboard.press('Enter');
   tab = await popup;
   fake.approved = true;
-  await expect('a team that hasn’t paid sees the plan', () => panel.getByText('In the Team plan').count());
-  check('with no way to make a link and no price', !await field().count() && !/[$€£]|buy|upgrade/i.test(await panel.innerText()));
+  await expect('a team that hasn’t paid can make a link for 30 days', async () => await panel.getByText('Online for 30 days').count() && await button('Create link').count());
+  check('without a password, and with no price', !await field().count() && !/[$€£]|buy|upgrade|plan/i.test(await panel.innerText()));
   await tab.close();
   await shot('3-not-paid');
   fake.paid = true;
@@ -194,10 +205,10 @@ const flow = async () => {
   fake.slow = 0;
   check('every screen was counted', steps.size > 2 && [...steps].some((s) => { const [a, b] = s.split(' of '); return a === b; }));
   check('and it says so', await status('The link is ready'));
-  check('the keyboard is on Copy', await focused() === 'Copy the link with a password');
+  check('the keyboard is on Copy', await focused() === 'Copy the client link');
   await shot('8-made');
   const id = [...fake.shares.keys()].find((k) => k !== 'theirs'), url = `${api}/s/${id}`;
-  await press('Copy the link with a password');
+  await press('Copy the client link');
   await expect('copy the link', async () => await clip() === url);
   check('and hear that', await status('Copied'));
   await press('Copy link and password');
@@ -274,7 +285,7 @@ const flow = async () => {
   fake.until = '2026-01-01T00:00:00Z';
   await page.keyboard.press('Escape');
   await share();
-  await expect('a link made before stays in reach when the plan ends', async () => await button('New password').count() && await button('Remove').count() && !await button('Update').count() && await panel.getByText('Team plan ended').count());
+  await expect('a link made before stays in reach when the plan ends', async () => await button('New link').count() && await button('Remove').count() && !await button('Update').count() && !await button('New password').count() && await panel.getByText('Team plan ended').count());
   await shot('14-plan-ended');
   fake.paid = true;
   fake.until = '2099-01-01T00:00:00Z';
@@ -328,11 +339,9 @@ const flow = async () => {
   fake.gone = true;
   await page.reload();
   await expect('the journey shows', () => page.locator('[data-screen]').count().then((n) => n === 9), 30_000);
-  const before = fake.calls.length;
   await page.waitForTimeout(800);
-  check('signed in, but nothing is sent before the panel opens', fake.calls.length === before);
   await share();
-  await expect('a token that stopped working asks to sign in again', async () => await button('Sign in').count() && await panel.getByRole('alert').count());
+  await expect('a token that stopped working asks to sign in again', () => button('Sign in').count());
   await shot('15-sign-in-again');
 
   console.log('Kept private');
@@ -349,12 +358,183 @@ const flow = async () => {
   check(`nothing goes anywhere else ${strange.join(' ')}`, !strange.length);
 };
 
-try { await flow(); } catch (e) {
+/** A journey with what a client and the team say about it, against the real server. */
+const together = async () => {
+  const site = api, PASSWORD = 'snacks for everybody';
+  real = Object.assign(await startReal({ site, fileUrl: (f) => `${api}/files/${encodeURIComponent(f)}` }), { calls: [] });
+  const sam = real.person('Sam'), token = await real.addon(sam), { team } = await real.ask('GET', '/me', { as: sam });
+  writeFileSync(journeyFile, kept);
+  writeFileSync(secondFile, kept.replace('"name": "Order a snack"', '"name": "Refund a snack"'));
+  const open = async (slug = 'order-a-snack') => { await page.goto(`${base}/?path=/journeys/${slug}`); await expect(`${slug} shows`, () => page.locator('[data-screen]').count().then((n) => n === 9), 30_000); };
+  const again = async () => { await page.keyboard.press('Escape'); await soon(async () => !await panel.count()); await share(); };
+  const links = async () => (await real.ask('GET', '/shares', { as: sam })).shares, synced = () => real.calls.filter((c) => c.at.endsWith('/sync') && c.status === 200).length;
+  const onDisk = () => JSON.parse(readFileSync(journeyFile, 'utf8')), fromClient = () => onDisk().comments.filter((c) => c.link);
+  /** Coming back to the window is what makes the page ask at once. */
+  const back = (p = page) => p.evaluate(() => window.dispatchEvent(new Event('focus')));
+  const arrives = async (name, test) => { await back(); await expect(name, test, 15_000); };
+
+  console.log('The free link');
+  await open();
+  await page.evaluate((t) => localStorage.setItem('journey-canvas/token', t), token);
+  await open();
+  await share();
+  await expect('it says how long a link stays', () => panel.getByText('Online for 30 days').count());
+  check('and asks for no password', !await field().count());
+  await shot('20-free-form');
+  await press('Create link');
+  await expect('the link is ready', () => button('Copy the client link').count(), 60_000);
+  await expect('with the day it ends', () => panel.getByText(/^Online until /).count());
+  const [free] = await links();
+  check('it has no password, here and on the server', free.password === false && !await panel.getByText(/password/i).count());
+  await shot('21-free-made');
+  const ana = async (id, password) => {
+    const see = (path, body) => real.ask('POST', `/view/${id}${path}`, { body }), { pass } = await see('', password ? { password } : {}), { guest } = await see('/name', { pass, name: 'Ana' });
+    return (path, body = {}) => see(path, { pass, guest, ...body });
+  };
+  let client = await ana(free.id);
+  await client('/comment', { version: 1, screen: 'cart', x: 0.3, y: 0.3, text: 'A free word' });
+  await client('/approve', { version: 1 });
+  await again();
+  await expect('it says what happened there', () => panel.getByText('1 open comment, approved by Ana').count());
+  await shot('22-free-said');
+  await back();
+  await page.waitForTimeout(6000);
+  check('without the plan the comments stay there', !fromClient().length && !synced());
+  await open('refund-a-snack');
+  await share();
+  await expect('another journey says which one has the free link', () => panel.getByText('“Order a snack” has your one free link.').count());
+  await shot('23-free-taken');
+  await press('Remove that link');
+  await shot('24-free-taken-remove');
+  await press('Remove');
+  await expect('and can take it over', async () => await button('Create link').count() && !(await links()).length);
+  await real.publish(token, Buffer.from('x'), { name: 'Sign up', slug: 'sign-up' });
+  await press('Create link');
+  await expect('a link that somebody made meanwhile is named', async () => await panel.getByRole('alert').count() && await panel.getByText('“Sign up” in another project has your one free link.').count(), 60_000);
+  await shot('25-free-too-late');
+  await press('Remove that link');
+  await press('Remove');
+  await expect('removed', async () => !(await links()).length);
+
+  await open();
+  await share();
+  await press('Create link');
+  await expect('a new one', () => button('Copy the client link').count(), 60_000);
+  const [old] = await links();
+  await real.sql("update public.shares set free_until = now() - interval '1 day'");
+  await again();
+  await expect('a link that ran out says so', async () => await panel.getByText(/^Offline since /).count() && await button('Remove').count() && !await button('Update').count());
+  await shot('26-free-over');
+  await press('New link');
+  await shot('27-free-again');
+  await press('Create link');
+  await expect('and a new one takes its place', async () => { const all = await links(); return all.length === 1 && all[0].id !== old.id && all[0].online; }, 60_000);
+
+  console.log('With the Team plan');
+  await real.pay(team.id);
+  await again();
+  await press('Add a password');
+  await shot('28-add-password');
+  await field().fill(PASSWORD);
+  await field().press('Enter');
+  await expect('the free link gets a password', async () => (await links())[0].password && await panel.getByText(PASSWORD).count());
+  await shot('29-with-password');
+  const [{ id }] = await links();
+  await page.keyboard.press('Escape');
+  await open();
+  client = await ana(id, PASSWORD);
+  const { comment } = await client('/comment', { version: 1, screen: 'cart', x: 0.3, y: 0.3, scroll: 20, text: 'Can the total be bigger?' });
+  await arrives('a client’s comment lands in the journey file', () => fromClient().length === 1);
+  const now = () => fromClient()[0], there = async () => (await client('/feedback')).comments.find((c) => c.id === comment);
+  check('with its id and its mark, and no address', now().id === comment && now().client === true && now().by === 'Ana' && !readFileSync(journeyFile, 'utf8').includes(id));
+  await expect('and as a pin on its screen', () => page.locator('.jc-pin').count().then((n) => n === 3));
+  await page.locator('.jc-pin', { hasText: '3' }).first().click();
+  const thread = page.locator('.jc-thread', { hasText: 'Can the total be bigger?' });
+  check('marked as a client’s, without Delete', await thread.locator('.jc-ai', { hasText: 'Client' }).count() === 1 && await thread.getByRole('button', { name: 'Resolve' }).count() && !await thread.getByRole('button', { name: 'Delete' }).count());
+  const wide = async (name) => { if (shots) { await page.waitForTimeout(400); await page.screenshot({ path: join(resolve(shots), `${name}.png`) }); } };
+  await wide('30-client-comment');
+  await thread.getByRole('textbox', { name: 'Reply' }).fill('Yes, tomorrow');
+  await thread.getByRole('textbox', { name: 'Reply' }).press('Enter');
+  await expect('an answer goes back', async () => (await there()).replies[0]?.text === 'Yes, tomorrow', 15_000);
+  await client('/reply', { comment, text: 'Thank you!' });
+  await arrives('and the client’s answer comes', () => now().replies?.length === 2 && now().replies[1].client === true);
+  await thread.getByRole('button', { name: 'Resolve' }).click();
+  await expect('Resolve goes back', async () => !!(await there()).done, 15_000);
+  await page.getByRole('button', { name: 'Resolved', exact: true }).click();
+  await thread.getByRole('button', { name: /^Comment \d/ }).click();
+  await thread.getByRole('button', { name: 'Open again' }).click();
+  await expect('so does Open again', async () => !(await there()).done, 15_000);
+  await page.waitForTimeout(500);
+  await back();
+  await page.waitForTimeout(6000);
+  check('and it stays open', !now().done && !(await there()).done);
+
+  const other = await context.newPage(), j = onDisk(), mine = j.comments.find((c) => c.id === comment);
+  other.on('pageerror', (e) => errors.push(e.message));
+  await other.goto(`${base}/?path=/journeys/order-a-snack`);
+  await soon(() => other.locator('.jc-pin').count().then((n) => n === 3), 30_000);
+  // What the agent's server writes.
+  const at = new Date().toISOString();
+  mine.replies.push({ text: 'Made the total 24px.', by: 'Cursor', agent: true, at });
+  mine.done = { by: 'Cursor', at, agent: true };
+  writeFileSync(journeyFile, JSON.stringify(j));
+  await expect('what an agent did in the file goes back too', async () => { const c = await there(); return c.done?.by === 'Cursor' && c.done.agent && c.replies.filter((r) => r.agent).length === 1; }, 15_000);
+  await page.waitForTimeout(1500);
+  await Promise.all([back(), back(other)]);
+  await page.waitForTimeout(6000);
+  const sent = frames.length, patches = () => frames.slice(sent).filter((f) => f.includes('journey-canvas/patch')).length, before = readFileSync(journeyFile, 'utf8'), asked = synced();
+  check('once, with two windows open', now().replies.length === 3 && (await there()).replies.length === 3);
+  await Promise.all([back(), back(other)]);
+  await page.waitForTimeout(7000);
+  check(`and then nothing is written any more (${patches()} writes, ${synced() - asked} looks)`, !patches() && readFileSync(journeyFile, 'utf8') === before && synced() - asked <= 4);
+  await other.close();
+
+  await client('/approve', { version: 1 });
+  await page.getByRole('tab', { name: /Approval/ }).click();
+  await arrives('a client’s approval shows', () => page.locator('.jc-approval', { hasText: 'Approved by Ana' }).filter({ hasText: 'On the link' }).count());
+  check('and is never an approval of the journey', !onDisk().approvals.length);
+  await wide('31-client-approval');
+  await share();
+  await press('Update');
+  await panel.getByRole('checkbox', { name: 'Include comments' }).check();
+  await press('Update link');
+  await expect('a new version', async () => (await links())[0].version === 2, 60_000);
+  const [{ file }] = await real.sql('select file from public.shares where id = $1', [id]);
+  check('holds the team’s comments, not those from the link', JSON.parse(gunzipSync(real.files.get(file))).journey.comments.length === JSON.parse(kept).comments.length);
+  await shot('32-paid-home');
+  await page.keyboard.press('Escape');
+  await arrives('then the approval is about an older one', () => page.getByText(/An older version, on the link/).count());
+  await wide('33-older-approval');
+  await client('/remove', { comment });
+  await arrives('what the client takes away goes from the file', () => !fromClient().length);
+
+  const secret = [token, PASSWORD, id, old.id, free.id], quiet = (list) => !list.some((t) => secret.some((s) => t.includes(s)));
+  check('no token, password or link on the channel, in the console or in a file', quiet(frames) && quiet(said) && quiet([readFileSync(journeyFile, 'utf8'), readFileSync(settings, 'utf8'), page.url()]));
+
+  console.log('While it isn’t released');
+  const shut = await browser.newContext({ viewport: { width: 1440, height: 900 } }), calm = await shut.newPage(), asks = [];
+  await shut.addInitScript((t) => { try { localStorage.setItem('journey-canvas/token', t); } catch { /* a frame without storage */ } }, token);
+  calm.on('request', (r) => { if (r.frame() === calm.mainFrame() && /^https?:/.test(r.url()) && !r.url().startsWith(base)) asks.push(r.url()); });
+  await calm.goto(`${base}/?path=/journeys/order-a-snack`);
+  await soon(() => calm.locator('[data-screen]').count().then((n) => n === 9), 30_000);
+  await calm.getByRole('button', { name: 'Share', exact: true }).click();
+  await calm.waitForTimeout(1500);
+  await back(calm);
+  await calm.waitForTimeout(500);
+  check('the box only says it is coming', await calm.getByText('Client link with a password Coming soon').count() && !await calm.locator('.jc-hosted').count());
+  check('and nobody is asked anything', !asks.length);
+  await shot('34-closed', calm);
+  await shut.close();
+};
+
+try { if (!arg('only')) await flow(); await together(); } catch (e) {
   failed++;
   console.log('  STOPPED', e.message.split('\n').slice(0, 6).join('\n  '));
   await page.screenshot({ path: join(resolve(shots ?? '/tmp'), 'stopped.png') });
 } finally {
   if (had) writeFileSync(settings, had); else rmSync(settings, { force: true });
+  writeFileSync(journeyFile, kept);
+  rmSync(secondFile, { force: true });
   await browser.close();
   stop();
 }

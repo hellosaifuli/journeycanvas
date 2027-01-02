@@ -18,9 +18,13 @@ export function connect(url: string, key: string, fetcher: typeof fetch = fetch)
     throw new Error(`${what} answered ${response.status}${typeof said.code === 'string' ? ` ${said.code.slice(0, 40)}` : ''}`);
   }
 
-  async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  async function rpc<T>(name: string, args: Record<string, unknown> = {}, again = 2): Promise<T> {
     const response = await call(`/rest/v1/rpc/${name}`, 'POST', args);
-    if (!response.ok) return fail(name, response);
+    if (!response.ok) {
+      // Two calls waited for each other, and the database ended this one. Nothing of it happened, so it can simply go again.
+      const { code } = await response.clone().json().catch(() => ({})) as { code?: unknown };
+      return again > 0 && code === '40P01' ? rpc(name, args, again - 1) : fail(name, response);
+    }
     const text = await response.text();
     return (text ? JSON.parse(text) : null) as T;
   }

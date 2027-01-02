@@ -1,4 +1,4 @@
-/* Builds site/s/app.js: the page behind a link with a password. It is the addon's own page (src/page), with only one journey in it.
+/* Builds site/s/app.js: the page behind a link. It is the addon's own page (src/page), with only one journey in it.
    npm install && npm run build */
 import { build } from 'esbuild';
 import { statSync } from 'node:fs';
@@ -21,8 +21,9 @@ await build({
       b.onResolve({ filter: /^addon\// }, ({ path }) => b.resolve(`./${path.slice(6)}`, { resolveDir: src, kind: 'import-statement' }));
       // One React and one set of icons, from this folder.
       b.onResolve({ filter: /^(react|react-dom|@storybook\/icons)(\/|$)/ }, ({ path, pluginData, kind }) => (pluginData === 'here' ? undefined : b.resolve(path, { resolveDir: here, kind, pluginData: 'here' })));
-      // Whoever opens a link can't share it from here, so the Share panel and its sign-in stay out.
-      b.onResolve({ filter: /^\.\/Share$/ }, () => ({ path: join(here, 'Share.ts') }));
+      // Whoever opens a link can't share it from here, so the Share panel, its sign-in, and what brings comments into Storybook stay out.
+      // The journeys are the same ones, with what people said on this link and a way to answer.
+      b.onResolve({ filter: /^\.\/(Share|useClients|useJourneys)$/ }, ({ path }) => ({ path: join(here, `${path}.ts`) }));
     },
   }],
   banner: { js: "/* Built by share-src/build.mjs from the addon's own code (src/page). Don't edit. With React (MIT) and Storybook's icons (MIT). */" },

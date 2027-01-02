@@ -15,4 +15,6 @@ export interface Me { name: string; team: boolean }
 export interface Feedback { version: number; updatedAt: string; comments: Remark[]; removed: string[]; approvals: { name: string; team: boolean; version: number; at: string; mine: boolean }[] }
 export interface Remark { id: string; version: number; screen: string; x: number; y: number; scroll?: number; text: string; by: string; team: boolean; mine: boolean; at: string; done?: { by: string; at: string; agent: boolean }; replies: { text: string; by: string; team: boolean; agent: boolean; mine: boolean; at: string }[] }
 export interface Version { n: number; name: string; screens: number; by?: string; at: string; /** Its pictures can still be seen. */ kept: boolean; approvals: { name: string; team: boolean; at: string; takenBackAt?: string }[] }
+/** The link of a journey. By its project too, because a team's other project can have a journey with the same slug. One that is online goes first: an older one may have run out. */
+export const linkOf = (links: SharedLink[], project: string | undefined, slug: string) => { const all = links.filter((l) => l.project === project && l.slug === slug); return all.find((l) => l.online !== false) ?? all[0]; };
 export interface Failure { error: string; message: string }

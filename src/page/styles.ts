@@ -1,3 +1,15 @@
+import type { CSSProperties } from 'react';
+
+/** The colours of Storybook's theme, by the names that the stylesheet uses. */
+export const colorsIn = (theme: any) => {
+  const dark = theme.base === 'dark';
+  return {
+    '--app': theme.appBg, '--surface': theme.appContentBg, '--bar': theme.barBg ?? theme.appContentBg, '--ink': theme.textColor, '--soft': theme.textMutedColor, '--edge': theme.appBorderColor,
+    '--font': theme.fontBase, '--mono': theme.fontCode, '--red': dark ? '#ff6a45' : '#d92d0a', '--pick': theme.colorSecondary ?? '#006deb', '--shade': dark ? 'rgb(0 0 0 / .5)' : 'rgb(27 26 23 / .16)',
+    colorScheme: dark ? 'dark' : 'light',
+  } as CSSProperties;
+};
+
 /** The page's stylesheet. Greys come from Storybook's theme, so it follows light, dark and custom themes. */
 export const styles = /* css */ `
 .jc{--canary:#ffdf5c;--black:#1b1a17;--ok:#1a7f45;--warn:#8f5b00;--tint:color-mix(in srgb,var(--ink) 7%,transparent);--tint2:color-mix(in srgb,var(--ink) 12%,transparent);--focus:0 0 0 2px var(--surface),0 0 0 4px var(--pick);--ground:color-mix(in srgb,var(--surface) 95.5%,#000);--pickfill:var(--pick);
@@ -239,6 +251,10 @@ a.jc-row{color:inherit;text-decoration:none}
 .jc-note .jc-write textarea{flex:1;min-width:0;min-height:32px;max-height:180px;padding:6px 8px;background:none}
 .jc-note .jc-write textarea:focus-visible{box-shadow:none}
 .jc-note .jc-field{margin:4px 4px 6px}
+.jc-note .jc-write:has(.jc-field){flex-wrap:wrap}
+.jc-note .jc-write .jc-send{order:1}
+.jc-note .jc-write .jc-field{order:2;flex:1 0 calc(100% - 8px)}
+.jc-note .jc-write:has(.jc-field) textarea{flex-basis:calc(100% - 40px)}
 .jc-btn.jc-send{width:28px;height:28px;margin:2px;border-radius:50%;background:var(--pickfill);color:#fff!important}
 .jc-btn.jc-send:disabled{background:var(--tint2);color:var(--soft)!important}
 .jc-pop-title{padding:3px 8px 6px!important;font-weight:600}
@@ -404,6 +420,7 @@ a.jc-row{color:inherit;text-decoration:none}
 .jc-quiet{margin:3px 0 0 -9px;gap:0}
 .jc-quiet .jc-btn{color:var(--soft)!important;font-weight:400!important}
 .jc-quiet .jc-btn:hover{color:var(--ink)!important}
+.jc-quiet .jc-sure,.jc-quiet .jc-sure:hover{color:var(--red)!important;font-weight:600!important}
 .jc-who{display:flex;align-items:center;gap:6px;min-width:0}
 .jc-who b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .jc-who span{flex:0 9 auto;color:var(--soft);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

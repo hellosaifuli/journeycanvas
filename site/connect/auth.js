@@ -50,7 +50,13 @@ export async function signOut() {
 }
 
 export class Trouble extends Error { constructor(code, message) { super(message); this.code = code; } }
-const renew = async s => (s.refresh && await token('refresh_token', { refresh_token: s.refresh })) || null;
+/* Several calls can find out at once that the sign-in ran out. They wait for one new one, because each works only once. */
+let renewing;
+async function renew(old) {
+  const s = read(SESSION);
+  if (s && s.access !== old.access) return s.access;
+  return renewing ??= (async () => (old.refresh && await token('refresh_token', { refresh_token: old.refresh })) || null)().finally(() => { renewing = undefined; });
+}
 
 /* Asks the server as the person who is signed in. A Trouble with the code signed_out means: sign in again. */
 export async function api(path, { method = 'GET', body } = {}) {

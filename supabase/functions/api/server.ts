@@ -56,10 +56,10 @@ export interface Db {
   findInvite(hash: string): Promise<{ team: string; name: string; by: string } | null>;
   joinTeam(hash: string, user: string, name: string): Promise<Person | null>;
   dropMember(team: string, by: string, user: string): Promise<boolean>;
-  addGuest(share: string, hash: string, name: string): Promise<boolean>;
+  addGuest(share: string, hash: string, name: string): Promise<boolean | null>;
   addTeammate(share: string, hash: string, team: string, user: string): Promise<boolean>;
   findGuest(share: string, hash: string): Promise<Guest | null>;
-  feedback(share: string, guest: string | null): Promise<Feedback>;
+  feedback(share: string, guest: string | null): Promise<Feedback | null>;
   addComment(share: string, guest: string, c: NewRemark): Promise<'ok' | 'gone' | 'full'>;
   addReply(share: string, comment: string, guest: string, text: string): Promise<'ok' | 'gone' | 'full'>;
   removeComment(share: string, comment: string, guest: string): Promise<boolean>;
@@ -104,6 +104,7 @@ const CODE_CAP: Cap = { max: 10, minutes: 15 };
 const START_CAP: Cap = { max: 30, minutes: 15 };
 const UPLOAD_CAP: Cap = { max: 60, minutes: 60 };
 const PASSWORD_CAP: Cap = { max: 30, minutes: 60 };
+const ENTER_CAP: Cap = { max: 120, minutes: 60 };
 const INVITE_CAP: Cap = { max: 60, minutes: 60 };
 const NAME_CAP: Cap = { max: 20, minutes: 60, allMax: 100, allMinutes: 60 };
 const WRITE_CAP: Cap = { max: 60, minutes: 10, allMax: 600, allMinutes: 60 };
@@ -315,7 +316,8 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
   /** As asGuest, and counted, because anybody with the link can write. */
   async function asWriter(id: string, body: Body) {
     const who = await asGuest(id, body);
-    if ((await db.countTry(`write ${id}`, who.guest.id, WRITE_CAP)) === null) throw tooMany('That is a lot at once. Wait a few minutes, then go on.');
+    // The team is counted by itself, so that a flood from outside can't keep it from answering.
+    if ((await db.countTry(`${who.guest.team ? 'team' : 'write'} ${id}`, who.guest.id, WRITE_CAP)) === null) throw tooMany('That is a lot at once. Wait a few minutes, then go on.');
     return who;
   }
   async function asHistorian(id: string, body: Body) {
@@ -324,7 +326,12 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
     if (!who.share.paid) throw notPaid();
     return who;
   }
-  const feedbackOf = async (id: string, guest: Guest | null) => stamps(await db.feedback(id, guest?.id ?? null));
+  const feedbackOf = async (id: string, guest: Guest | null) => {
+    const feedback = await db.feedback(id, guest?.id ?? null);
+    // Somebody removed the link a moment ago.
+    if (!feedback) throw gone();
+    return stamps(feedback);
+  };
   const put = (state: 'ok' | 'gone' | 'full') => {
     if (state === 'gone') throw new Refusal(404, 'not_found', 'This comment was removed.');
     if (state === 'full') throw new Refusal(409, 'full', 'There is no room for more comments here.');
@@ -431,7 +438,7 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
 
     async 'POST /team/invite'(request) {
       const me = await byUser(request);
-      if ((await db.countTry('invite', me.team, INVITE_CAP)) === null) throw tooMany('That is a lot of invitations. Wait an hour, then try again.');
+      if ((await db.countTry('invite', me.user, INVITE_CAP)) === null) throw tooMany('That is a lot of invitations. Wait an hour, then try again.');
       const secret = random(32), made = await db.makeInvite(me.team, me.user, sha256(secret));
       if (made === 'not_owner') throw notOwner();
       if (made === 'not_paid') throw notPaid(me.until);
@@ -543,6 +550,7 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
     /** A key to one link, so that somebody of the team gets in without the password and with their own name. */
     async 'POST /shares/:id/enter'(request, id) {
       const me = await byUser(request), guest = random(32);
+      if ((await db.countTry('enter', me.user, ENTER_CAP)) === null) throw tooMany('You opened a lot of links. Wait an hour, then try again.');
       if (!(await db.addTeammate(id, sha256(guest), me.team, me.user))) throw gone();
       return { guest };
     },
@@ -562,7 +570,7 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
       const body = await readBody(request);
       if (!(await db.findUpload(id, me.team))) throw gone();
       if (!(await db.turnComment(id, readId(body.comment, COMMENT), me.name, body.done === true))) put('gone');
-      return stamps(await db.feedback(id, null));
+      return feedbackOf(id, null);
     },
 
     async 'DELETE /shares/:id'(request, id) {
@@ -610,7 +618,9 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
       if (!name) throw bad('Type your name.');
       if ((await db.countTry(`name ${id}`, addressOf(request, id), NAME_CAP)) === null) throw tooMany('Too many names were given here. Wait a while, then try again.');
       const guest = random(32);
-      if (!(await db.addGuest(id, sha256(guest), name))) throw new Refusal(409, 'full', 'Too many people gave their name on this link.');
+      const added = await db.addGuest(id, sha256(guest), name);
+      if (added === null) throw gone();
+      if (!added) throw new Refusal(409, 'full', 'Too many people gave their name on this link.');
       return { guest, me: { name, team: false } };
     },
 
@@ -634,7 +644,7 @@ export function createServer({ db, files, auth, site, later, log, now = Date.now
     /** Resolves a comment, or opens it again. For the team, and for whoever wrote it. */
     async 'POST /view/:id/turn'(request, id) {
       const body = await readBody(request), comment = readId(body.comment, COMMENT), { guest } = await asWriter(id, body);
-      if (!guest.team && !(await db.feedback(id, guest.id)).comments.some((c) => c.id === comment && c.mine)) throw new Refusal(403, 'not_yours', 'Only the team can resolve this.');
+      if (!guest.team && !(await feedbackOf(id, guest)).comments.some((c) => c.id === comment && c.mine)) throw new Refusal(403, 'not_yours', 'Only the team can resolve this.');
       if (!(await db.turnComment(id, comment, guest.name, body.done === true))) put('gone');
       return feedbackOf(id, guest);
     },

@@ -1,0 +1,56 @@
+/* Only for the account. What it shares with /s and /connect is in /s/pages.css. */
+
+/* A list where each of the five strands leads to one thing: its name, one quiet line, and what to do with it. */
+.strands{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;list-style:none}
+.strand{--c:var(--pink);position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 16px;min-height:76px;padding:12px 12px 13px 24px;border-radius:16px;background:var(--mist)}
+.strand:nth-child(5n+2){--c:var(--yellow)}.strand:nth-child(5n+3){--c:var(--blue)}.strand:nth-child(5n+4){--c:var(--orange)}.strand:nth-child(5n){--c:var(--green)}
+.strand::before{content:"";position:absolute;z-index:-1;right:calc(100% - 20px);top:calc(50% - 7px);width:100vw;height:14px;background:var(--c)}
+.what{min-width:0}
+.name{display:block;width:fit-content;max-width:100%;overflow:hidden;font-size:18px;font-weight:700;line-height:1.4;letter-spacing:-.02em;text-overflow:ellipsis;white-space:nowrap;text-decoration:none}
+a.name:hover{text-decoration:underline;text-decoration-thickness:3px;text-decoration-color:var(--c)}
+.meta{display:flex;flex-wrap:wrap;gap:0 16px;font-size:15px;color:var(--soft);font-variant-numeric:tabular-nums}
+.meta>*{overflow:hidden;max-width:100%;text-overflow:ellipsis;white-space:nowrap}
+.meta b{font-weight:500;color:var(--ink)}
+.strand .acts{display:flex;justify-content:flex-end;gap:4px}
+.small.quiet{min-width:0;background:var(--mint);color:var(--ink)}.small.quiet:hover{background:#bde5d1}
+.menu{max-width:min(320px,100vw - 36px);max-height:min(420px,60vh);overflow-y:auto}
+.menu button{overflow:hidden;text-overflow:ellipsis}
+
+/* The team */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-height:52px;margin:-8px 0 20px}
+.top h1{min-width:0;margin:0;overflow-wrap:anywhere}
+.top .btn{margin-left:auto}
+.part{margin:36px 0 14px;font-size:21px;letter-spacing:-.025em}
+.hint{max-width:38em;margin-top:24px;color:var(--soft);text-wrap:pretty}
+.none .tag{margin-top:10px;background:var(--mint)}
+.none h2{overflow-wrap:anywhere}
+
+/* The team's name opens the others */
+.plan .more{justify-self:stretch;margin:-8px -8px 0}
+.pick{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:4px 8px;border:0;border-radius:11px;background:none;text-align:left}
+.pick:hover,.pick[aria-expanded=true]{background:var(--mist)}
+.pick b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick svg{flex:none;width:20px;height:20px}
+.plan .menu button{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.plan .menu svg{flex:none;width:18px;height:18px}
+.tier{display:grid;justify-items:start;gap:2px}.tier>span:not(.tag){font-size:15px;color:var(--soft);text-wrap:balance}
+
+/* Joining. The empty note takes no room, and no gap. */
+.gate h1{overflow-wrap:anywhere}
+.gate .note:empty{position:absolute}
+.gate>.text{margin:-10px 0 -10px -4px}
+dialog .cmd{margin-top:20px}dialog .cmd code{overflow-wrap:anywhere}
+
+@media(max-width:820px){
+  .strand{padding:12px 10px 12px 20px}
+  .strand:has(.small:not(.quiet)) .acts{display:contents}
+  .strand .small:not(.quiet){grid-area:2/1;justify-self:start;margin:6px 0 2px}
+  .strand::before{top:26px}
+  .meta{gap:0 14px}.meta .size{display:none}
+  .top{gap:6px 10px}.top .btn{min-height:44px;margin:0;padding:0 18px}
+  .strand .more{align-self:start;grid-area:1/2}
+  .plan .more{margin:0 0 0 -8px}.pick{width:auto}.pick b{max-width:60vw}
+  .side .plan .menu{left:0;right:auto}
+  .tier{display:flex}
+  .menu button{min-height:48px}
+}

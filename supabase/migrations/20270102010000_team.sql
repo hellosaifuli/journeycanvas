@@ -77,6 +77,8 @@ create table public.comments (
   done_agent boolean not null default false,
   -- When it was last resolved or opened again. What is older than this is old news.
   turned_at timestamptz not null default now(),
+  -- The last "done" that came from a Storybook. Its clock can run ahead, and then the same one would look new again after a reopen.
+  done_seen timestamptz,
   -- The text is gone then. The row stays, so that Storybooks hear that the comment went.
   removed_at timestamptz
 );
@@ -278,6 +280,7 @@ drop function public.finish_upload(text, uuid, text);
 /**
  * Puts the new copy online as the next version, and gives its number. Null when another upload replaced this one, and -1 when a free team
  * finished another link meanwhile. Older copies stay for the history while their team has the plan: 20 for a link, and 500 MB for a team.
+ * A team whose year is over can still make a free link. That leaves the copies of its other links alone, because paying again brings them back.
  */
 create function public.finish_upload(p_id text, p_team uuid, p_file text, p_by text) returns int language plpgsql set search_path = '' as $$
 declare v_n int; v_old text; v_free timestamptz; v_paid boolean;
@@ -295,7 +298,7 @@ begin
       sum(v.bytes) over (order by v.n = s.version desc, v.created_at desc, v.share_id, v.n rows unbounded preceding) as total
     from public.versions v join public.shares s on s.id = v.share_id where s.team_id = p_team and v.file is not null
   ), dropped as (
-    update public.versions v set file = null from kept k where v.share_id = k.share_id and v.n = k.n and not k.live and (not v_paid or k.place > 20 or k.total > 500 * 1024 * 1024) returning k.file
+    update public.versions v set file = null from kept k where v.share_id = k.share_id and v.n = k.n and not k.live and ((not v_paid and k.share_id = p_id) or k.place > 20 or k.total > 500 * 1024 * 1024) returning k.file
   )
   insert into public.trash (file) select file from dropped on conflict do nothing;
   return v_n;
@@ -328,9 +331,11 @@ $$;
 
 /* ---------- People who look at a link ---------- */
 
-/** For a client, with a name only. Null after 500 names on one link. */
+/** For a client, with a name only. False after 500 names on one link, null when the link is gone. */
 create function public.add_guest(p_share text, p_hash text, p_name text) returns boolean language plpgsql set search_path = '' as $$
 begin
+  perform from public.shares where id = p_share for update;
+  if not found then return null; end if;
   if (select count(*) from public.guests where share_id = p_share and user_id is null) >= 500 then return false; end if;
   insert into public.guests (hash, share_id, name) values (p_hash, p_share, p_name);
   return true;
@@ -340,7 +345,7 @@ end $$;
 create function public.add_teammate(p_share text, p_hash text, p_team uuid, p_user uuid) returns boolean language plpgsql set search_path = '' as $$
 begin
   insert into public.guests (hash, share_id, name, team_id, user_id)
-  select p_hash, s.id, m.name, m.team_id, m.user_id from public.shares s join public.members m on m.team_id = s.team_id and m.user_id = p_user where s.id = p_share and s.team_id = p_team and s.file is not null;
+  select p_hash, s.id, m.name, m.team_id, m.user_id from public.shares s join public.members m on m.team_id = s.team_id and m.user_id = p_user where s.id = p_share and s.team_id = p_team and s.file is not null for key share;
   return found;
 end $$;
 
@@ -351,6 +356,9 @@ create function public.find_guest(p_share text, p_hash text) returns jsonb langu
 $$;
 
 /* ---------- Comments and approval ---------- */
+
+-- Whatever writes here locks the link first. So the caps hold when many write at once, and nobody waits in a circle with somebody who removes the link.
+-- `for key share` is for a teammate who is removed at that very moment: then there is nobody to write for, instead of an error.
 
 /** A teammate gets a new key each time they come, and is still the same person. */
 create function public.same_guest(p_a uuid, p_b uuid) returns boolean language sql stable set search_path = '' as $$
@@ -379,28 +387,33 @@ begin
   perform from public.shares where id = p_share for update;
   if (select count(*) from public.comments where share_id = p_share) >= 1000 then return 'full'; end if;
   insert into public.comments (id, share_id, version, guest_id, by_name, team, screen, x, y, scroll, text)
-  select p_id, s.id, least(greatest(p_version, 1), s.version), g.id, g.name, g.user_id is not null, p_screen, p_x, p_y, p_scroll, p_text from public.shares s join public.guests g on g.share_id = s.id and g.id = p_guest where s.id = p_share;
+  select p_id, s.id, least(greatest(p_version, 1), s.version), g.id, g.name, g.user_id is not null, p_screen, p_x, p_y, p_scroll, p_text from public.shares s join public.guests g on g.share_id = s.id and g.id = p_guest where s.id = p_share for key share of g;
   return case when found then 'ok' else 'gone' end;
 end $$;
 
-/** ok, gone, or full after 100 answers. */
+create function public.count_replies(p_share text) returns bigint language sql stable set search_path = '' as $$
+  select count(*) from public.replies r join public.comments c on c.id = r.comment_id where c.share_id = p_share
+$$;
+
+/** ok, gone, or full after 100 answers to one comment or 2000 on a link. */
 create function public.add_reply(p_share text, p_comment text, p_guest uuid, p_text text) returns text language plpgsql set search_path = '' as $$
 begin
-  perform from public.comments where id = p_comment and share_id = p_share and removed_at is null for update;
-  if not found then return 'gone'; end if;
-  if (select count(*) from public.replies where comment_id = p_comment) >= 100 then return 'full'; end if;
+  perform from public.shares where id = p_share for update;
+  if not exists (select from public.comments where id = p_comment and share_id = p_share and removed_at is null) then return 'gone'; end if;
+  if (select count(*) from public.replies where comment_id = p_comment) >= 100 or public.count_replies(p_share) >= 2000 then return 'full'; end if;
   -- To the millisecond, because that is what a journey file keeps. Two in one are told apart by moving the second.
   insert into public.replies (comment_id, guest_id, by_name, team, text, created_at)
   select p_comment, g.id, g.name, g.user_id is not null, p_text,
     greatest(date_trunc('milliseconds', clock_timestamp()), (select max(created_at) + interval '1 millisecond' from public.replies where comment_id = p_comment and by_name = g.name))
-  from public.guests g where g.id = p_guest and g.share_id = p_share;
+  from public.guests g where g.id = p_guest and g.share_id = p_share for key share;
   return case when found then 'ok' else 'gone' end;
 end $$;
 
 /** Only whoever wrote it. */
 create function public.remove_comment(p_share text, p_comment text, p_guest uuid) returns boolean language plpgsql set search_path = '' as $$
 begin
-  update public.comments c set removed_at = now(), text = '', by_name = '' where c.id = p_comment and c.share_id = p_share and c.removed_at is null and public.same_guest(c.guest_id, p_guest);
+  perform from public.shares where id = p_share for update;
+  update public.comments c set removed_at = now(), text = '', by_name = '', done_by = null where c.id = p_comment and c.share_id = p_share and c.removed_at is null and public.same_guest(c.guest_id, p_guest);
   if not found then return false; end if;
   delete from public.replies where comment_id = p_comment;
   return true;
@@ -408,6 +421,7 @@ end $$;
 
 create function public.turn_comment(p_share text, p_comment text, p_by text, p_done boolean) returns boolean language plpgsql set search_path = '' as $$
 begin
+  perform from public.shares where id = p_share for update;
   update public.comments set done_by = case when p_done then p_by end, done_at = case when p_done then date_trunc('milliseconds', now()) end, done_agent = false, turned_at = now()
   where id = p_comment and share_id = p_share and removed_at is null;
   return found;
@@ -418,36 +432,42 @@ end $$;
  * so an old branch of a project can't undo anything. Then it gets everything back.
  */
 create function public.sync_comments(p_share text, p_team uuid, p_comments jsonb) returns jsonb language plpgsql set search_path = '' as $$
+declare v_had bigint;
 begin
   perform from public.shares where id = p_share and team_id = p_team for update;
   if not found then return null; end if;
+  v_had := public.count_replies(p_share);
   insert into public.replies (comment_id, by_name, team, agent, text, created_at)
   select id, by_name, true, agent, text, at from (
     select c.id, r->>'by' as by_name, coalesce((r->>'agent')::boolean, false) as agent, r->>'text' as text, date_trunc('milliseconds', (r->>'at')::timestamptz) as at,
-      (select count(*) from public.replies k where k.comment_id = c.id) + row_number() over (partition by c.id order by r->>'at') as place
+      (select count(*) from public.replies k where k.comment_id = c.id) + row_number() over (partition by c.id order by r->>'at') as place, row_number() over (order by r->>'at') as nth
     from jsonb_array_elements(p_comments) i join public.comments c on c.id = i->>'id' and c.share_id = p_share and c.removed_at is null, jsonb_array_elements(coalesce(i->'replies', '[]')) r
     where not exists (select from public.replies k where k.comment_id = c.id and k.by_name = r->>'by' and k.created_at = date_trunc('milliseconds', (r->>'at')::timestamptz))
-  ) fresh where place <= 100
+  ) fresh where place <= 100 and nth <= 2000 - v_had
   on conflict do nothing;
-  update public.comments c set done_by = i->'done'->>'by', done_at = date_trunc('milliseconds', (i->'done'->>'at')::timestamptz), done_agent = coalesce((i->'done'->>'agent')::boolean, false), turned_at = least((i->'done'->>'at')::timestamptz, now())
+  update public.comments c set done_by = i->'done'->>'by', done_at = date_trunc('milliseconds', (i->'done'->>'at')::timestamptz), done_agent = coalesce((i->'done'->>'agent')::boolean, false), turned_at = least((i->'done'->>'at')::timestamptz, now()),
+    done_seen = (i->'done'->>'at')::timestamptz
   from jsonb_array_elements(p_comments) i
-  where c.id = i->>'id' and c.share_id = p_share and c.removed_at is null and c.done_at is null and (i->'done'->>'at')::timestamptz > c.turned_at;
+  where c.id = i->>'id' and c.share_id = p_share and c.removed_at is null and c.done_at is null and (i->'done'->>'at')::timestamptz > c.turned_at
+    and (i->'done'->>'at')::timestamptz is distinct from c.done_seen;
   return public.feedback(p_share, null);
 end $$;
 
-/** ok, or changed when another version is online by now. Twice is once. */
+/** ok, or changed when another version is online by now. Twice is once. An earlier approval of the same version that this person took back makes place. */
 create function public.approve_share(p_share text, p_guest uuid, p_version int) returns text language plpgsql set search_path = '' as $$
 begin
   -- Waits for an upload that finishes right now, so nobody approves what they didn't see.
-  perform from public.shares where id = p_share and version = p_version for share;
+  perform from public.shares where id = p_share and version = p_version for update;
   if not found then return 'changed'; end if;
   if exists (select from public.approvals where share_id = p_share and version = p_version and taken_back_at is null and public.same_guest(guest_id, p_guest)) then return 'ok'; end if;
-  insert into public.approvals (share_id, version, guest_id, by_name, team) select p_share, p_version, g.id, g.name, g.user_id is not null from public.guests g where g.id = p_guest and g.share_id = p_share on conflict do nothing;
+  delete from public.approvals where share_id = p_share and version = p_version and public.same_guest(guest_id, p_guest);
+  insert into public.approvals (share_id, version, guest_id, by_name, team) select p_share, p_version, g.id, g.name, g.user_id is not null from public.guests g where g.id = p_guest and g.share_id = p_share for key share on conflict do nothing;
   return 'ok';
 end $$;
 
 create function public.take_back(p_share text, p_guest uuid) returns boolean language plpgsql set search_path = '' as $$
 begin
+  perform from public.shares where id = p_share for update;
   update public.approvals a set taken_back_at = now() from public.shares s where s.id = p_share and a.share_id = s.id and a.version = s.version and a.taken_back_at is null and public.same_guest(a.guest_id, p_guest);
   return found;
 end $$;

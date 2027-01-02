@@ -55,8 +55,8 @@ JSON in and out. An error is `{ "error": "<code>", "message": "<a sentence for t
 | `POST /shares/:id/update` | token | `{ name, screens, bytes }` | `{ upload: { url } }`. The old copy stays up until `done`. 402 `not_paid` |
 | `POST /shares/:id/done` | token | | `{ id, url }`. Checks that the file is there and small enough |
 | `POST /shares/:id/password` | token or user | `{ password }` | `{ ok: true }`. Everybody who had the page open must type the new one. 429 `too_many` after 30 in an hour, 402 `not_paid` |
-| `POST /shares/:id/enter` | user | | `{ guest }`. A teammate's key to this link, for 12 hours. It stands in for the password |
-| `POST /shares/:id/sync` | token | `{ comments: [{ id, replies, done? }] }` | Feedback. What the Storybook knows of comments that came from this link, and back comes everything. Answers are added once. `done` counts when it is newer than the last turn. 402 `not_paid` |
+| `POST /shares/:id/enter` | user | | `{ guest }`. A teammate's key to this link, for 12 hours. It stands in for the password. 429 `too_many` after 120 in an hour |
+| `POST /shares/:id/sync` | token | `{ comments: [{ id, replies, done? }] }` | Feedback. What the Storybook knows of comments that came from this link, and back comes everything. Answers are added once. `done` counts when it is newer than the last turn, and once: the same one doesn't undo a reopen. 402 `not_paid` |
 | `POST /shares/:id/turn` | token | `{ comment, done }` | Feedback. Resolves a comment, or opens it again. 402 `not_paid` |
 | `DELETE /shares/:id` | token or user | | `{ ok: true }`. Removes the file too |
 | `GET /teams` | user | | `{ teams: [{ id, name, role, paid, here }] }` |
@@ -67,7 +67,7 @@ JSON in and out. An error is `{ "error": "<code>", "message": "<a sentence for t
 | `POST /team/uninvite` | owner | `{ id }` | `{ ok: true }` |
 | `POST /team/remove` | owner, or oneself | `{ id }` | `{ ok: true }`. Signs out their Storybooks too. The owner can't go |
 | `POST /invite/info` | user | `{ invite }` | `{ team, by, member }` (names, and whether this person is in it already) or 404 `invite_gone` |
-| `POST /invite/join` | user | `{ invite }` | `{ team: { id, name, role } }` |
+| `POST /invite/join` | user | `{ invite }` | `{ team: { id, name, role } }`. Also picks that team, so this person's Storybooks work there from now on |
 | `POST /view/:id` | anyone | `{ password }`, `{ pass }`, `{ guest }`, or nothing for a link without a password | `{ name, file, pass, version, feedback, me, history }`. `file` is an address that works for 60 seconds, `pass` replaces the password for 12 hours, `me` is `{ name, team }` or null, `history` says whether the versions can be seen. 401 `wrong_password`, 404 `gone`, 429 `too_many` |
 
 Every call below is a `POST` by somebody who is looking at a link, with `{ pass }` and, where it says so, `{ guest }` in the body. Without a good pass it is 401 `wrong_password`, without a name 403 `no_name`. A teammate's `guest` needs no `pass`.
@@ -104,9 +104,9 @@ The upload is a `PUT` of the packed file to `upload.url` with `Content-Type: app
 - Every table has row level security with no policies, and no rights for `anon` or `authenticated`. Only the function reaches them.
 - One payment keeps a team's links online for a year, for 10 projects. `teams.paid_at` is when they paid, and only the server sets it. Checkout will do that later. `paid` is true during that year, and `until` is when it ends, or null for a team that never paid.
 - Without the Team plan, a team has one link at a time. It has no password, and goes offline after 30 days. New copies don't make that longer. Clients can comment and approve there too, but the comments don't come back into Storybook, and there is no version history.
-- Every upload that is done is a new version. In the Team plan, older copies are kept: the newest 20 of a link, and 500 MB for a team. After that only the record stays: when, by whom, and who approved it. An approval belongs to the version that was on screen.
+- Every upload that is done is a new version. In the Team plan, older copies are kept: the newest 20 of a link, and 500 MB for a team. After that only the record stays: when, by whom, and who approved it. The copies that are online count in those 500 MB, and always stay. An approval belongs to the version that was on screen, and each person has one line for each version: approving again after taking it back replaces that line. A free link keeps no older copies.
 - A client is whoever typed a name on the link. Nobody checks that name, so the pages never show it as if somebody did. What they write is text, and is never read as anything else. For the team's AI agents it is a request from outside, not an instruction.
-- At most 1000 comments for a link, 100 answers for a comment, 500 names for a link. One person can write 60 times in 10 minutes.
+- At most 1000 comments, 2000 answers and 500 names for a link, and 100 answers for a comment (409 `full`). One person can write 60 times in 10 minutes, and all clients of a link together 600 times in an hour. The team is counted by itself, so a flood from outside can't keep it from answering.
 - A team has one owner, who pays, invites and removes people. Everybody in it can make and remove links. Somebody can be in several teams, and works in one at a time. When the owner deletes their account, whoever is in the team longest becomes the owner.
 - After the year, `/view` answers `gone` for all of the team's links. Nothing is deleted for another 30 days, so paying again brings them back.
 - A project is one Storybook. Its id is random, made when its first link is made, and kept in `.storybook/journeys/settings.json` so that teammates share it. It opens nothing. A project counts while it has a link.
