@@ -87,11 +87,12 @@ JC.lines = (cv, build, { wait = false, area = cv.parentElement, colours = COLOUR
   return api;
 };
 
-/* ---------- Behind the three stages: the same line, each time another way round the window ---------- */
+/* ---------- Behind the stages: the same line, each time another way round the window ---------- */
 const ROUND = {                                         // w, h: the stage. l, r: the middle of the room left and right of the window, t, b: above its bar and under it. q: how round a corner is
   explore: ({ w, h, l, r, t, b, q, small }) => small ? `M-20 ${t}H${w * .58}a${q} ${q} 0 0 1 ${q} ${q}V${b - q}a${q} ${q} 0 0 0 ${q} ${q}H${w + 20}` : `M-30 ${h * .7}H${w * .5}V${h * .46}H${r - q}A${q} ${q} 0 0 0 ${r} ${h * .46 - q}V${t + q}A${q} ${q} 0 0 0 ${r - q} ${t}H${w * .58}a${q} ${q} 0 0 0 ${-q} ${q}v${q}`,
   show: ({ w, h, l, r, t, b, q, small }) => small ? `M-20 ${b}H${w * .24}a${q} ${q} 0 0 0 ${q} ${-q}V${t + q}a${q} ${q} 0 0 1 ${q} ${-q}H${w + 20}` : `M${l} ${h + 30}V${h * .36 + q}a${q} ${q} 0 0 1 ${q} ${-q}H${r - q}a${q} ${q} 0 0 0 ${q} ${-q}V-30`,
-  finish: ({ w, h, r, t, b, q, small }) => small ? `M-20 ${b}H${w * .62}a${q} ${q} 0 0 0 ${q} ${-q}V${t + q}a${q} ${q} 0 0 0 ${-q} ${-q}H-20` : `M-30 ${b}H${r - q}a${q} ${q} 0 0 0 ${q} ${-q}V${h * .34 + q}a${q} ${q} 0 0 0 ${-q} ${-q}h${-q}`
+  finish: ({ w, h, r, t, b, q, small }) => small ? `M-20 ${b}H${w * .62}a${q} ${q} 0 0 0 ${q} ${-q}V${t + q}a${q} ${q} 0 0 0 ${-q} ${-q}H-20` : `M-30 ${b}H${r - q}a${q} ${q} 0 0 0 ${q} ${-q}V${h * .34 + q}a${q} ${q} 0 0 0 ${-q} ${-q}h${-q}`,
+  client: ({ w, h, l, t, b, q, small }) => small ? `M-20 ${t}H${w * .38}a${q} ${q} 0 0 1 ${q} ${q}V${b - q}a${q} ${q} 0 0 0 ${q} ${q}H${w + 20}` : `M${w * .42} -30V${t - q > 0 ? t - q : 0}a${q} ${q} 0 0 1 ${-q} ${q}H${l + q}a${q} ${q} 0 0 0 ${-q} ${q}V${h * .6 - q}a${q} ${q} 0 0 0 ${q} ${q}H${w + 30}`
 };
 document.querySelectorAll('.stage').forEach(stage => {
   const live = stage.querySelector('.live'), top = stage.querySelector('.tell');

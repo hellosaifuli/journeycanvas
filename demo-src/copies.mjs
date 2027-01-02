@@ -12,7 +12,7 @@ const { outputFiles: [{ text }] } = await build({ stdin: { contents: "export * f
 
 const SCREENS = { explore: ['Explore', 'Default'], search: ['Search', 'Default'], event: ['Event', 'Default'], big: ['Event', 'Big picture'], tickets: ['Tickets', 'Default'], soldout: ['Sold out', 'Default'] };
 const idOf = ([title, name]) => `screens-${title}--${name}`.toLowerCase().replaceAll(' ', '-');
-const stories = Object.fromEntries(Object.values(SCREENS).map((s) => [idOf(s), { id: idOf(s), title: `Screens/${s[0]}`, name: s[1] }]));
+const stories = Object.fromEntries(Object.values(SCREENS).map((s) => [idOf(s), { id: idOf(s), title: `Screens/${s[0]}`, name: 'Default' }]));
 const screen = (id, x, y, story = id) => ({ id, x, y, story: idOf(SCREENS[story]) }), line = (from, to, label) => ({ id: `${from}-${to}`, from, to, label });
 const PATH = [line('explore', 'search', 'Search'), line('search', 'event', 'Jazz Night'), line('event', 'tickets', 'Purchase Ticket')], ROW = [screen('explore', 0, 0), screen('search', 330, 0)];
 const VERSIONS = [

@@ -1,4 +1,5 @@
-/* The use cases on the homepage. Each chapter has pills that choose a case, and a stage with the real addon in a frame of its own (case.html).
+/* The use cases on the homepage. Each chapter has pills that choose a case, and a stage with the real addon in a frame of its own (case.html),
+   or with the page that a client sees behind a link (link.html).
    A case plays by itself once, when the visitor can see it. As soon as they press something in it the addon is theirs, and it stays that way.
    For somebody who wants less motion nothing plays by itself: a case stands at its most telling moment until they ask for it.
    The frame tells what it is doing with messages, see the end of case.js. */
@@ -9,20 +10,21 @@ const AGAIN = { playing: 'Pause', paused: 'Go on', yours: 'Show me again', done:
 const all = chapters.map(chapter => {
   const pills = [...chapter.querySelectorAll('[role=tab]')], stage = chapter.querySelector('.stage'), live = chapter.querySelector('.live'), said = chapter.querySelector('.said'), again = chapter.querySelector('.again');
   /* held: it waits for the button. state: what the frame says it is doing, and nothing while a case is being set up */
-  let chosen = pills.find(p => p.ariaSelected === 'true') ?? pills[0], frame, ready = false, seen = false, held = calm, moved = false, state = '';
+  let chosen = pills.find(p => p.ariaSelected === 'true') ?? pills[0], frame, page, ready = false, seen = false, held = calm, moved = false, state = '';
   const tell = m => ready && frame.contentWindow.postMessage(m, location.origin);
-  const name = () => chosen.dataset.case, label = () => { again.textContent = calm && !moved ? 'Show me' : state ? AGAIN[state] : held ? 'Go on' : 'Pause'; };
+  const name = () => chosen.dataset.case, pageOf = () => chosen.dataset.page ?? 'case', address = () => (page = pageOf()) === 'link' ? `link.html?case=${name()}` : `case.html#${name()}`, label = () => { again.textContent = calm && !moved ? 'Show me' : state ? AGAIN[state] : held ? 'Go on' : 'Pause'; };
   const load = () => {
-    if (frame) return; frame = document.createElement('iframe'); frame.src = `case.html#${name()}`; named(); live.append(frame);
+    if (frame) return; frame = document.createElement('iframe'); frame.src = address(); named(); live.append(frame);
   };
-  const named = () => { if (frame) frame.title = `Journey Canvas in a Storybook you can use: ${chosen.textContent}`; };
+  const named = () => { if (frame) frame.title = `${pageOf() === 'link' ? 'The page your client sees, for you to try' : 'Journey Canvas in a Storybook you can use'}: ${chosen.textContent}`; };
   /* It goes on when somebody looks at it, and waits when nobody does */
   const go = () => { if (ready && !held && state !== 'yours' && state !== 'done') tell({ jc: seen && !document.hidden ? 'play' : 'pause' }); };
   const choose = (pill, focus) => {
     for (const p of pills) { p.ariaSelected = String(p === pill); p.tabIndex = p === pill ? 0 : -1; }
     if (focus) pill.focus(); stage.setAttribute('aria-labelledby', pill.id); said.ariaLive = 'polite';
     if (pill === chosen && frame && state !== 'yours' && state !== 'done') { held &&= calm; label(); return go(); }
-    chosen = pill; named(); held = calm; moved = false; state = ''; label(); tell({ jc: 'case', name: name() }); go();
+    chosen = pill; named(); held = calm; moved = false; state = ''; label();
+    if (frame && page !== pageOf()) { ready = false; frame.contentWindow.location.replace(address()); } else { tell({ jc: 'case', name: name() }); go(); }
   };
   for (const p of pills) { p.tabIndex = p === chosen ? 0 : -1; p.addEventListener('click', () => choose(p)); }
   chapter.querySelector('[role=tablist]').addEventListener('keydown', e => {

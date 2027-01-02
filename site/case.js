@@ -1,8 +1,9 @@
 /* One use case, in a frame of its own. The addon in it is the real one (addon.js), in a Storybook with its sidebar hidden.
+   In link.html it is the real page behind a client link instead (s/app.js), with link.js as its server.
    A storyboard plays it once: a hand that everybody can see goes to the addon's own buttons, fields and dots, and uses them.
    As soon as the visitor presses or types in here the storyboard stops, and the addon is theirs. uses.js talks to this page with messages. */
 {
-const host = document.getElementById('sb'), SLUG = 'buy-a-ticket', PAGE = `/journeys/${SLUG}`, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LINK = window.JCLink, host = document.getElementById('sb'), SLUG = 'buy-a-ticket', PAGE = `/journeys/${SLUG}`, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const q = s => host.querySelector(s), all = s => [...host.querySelectorAll(s)], clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v)), now = () => new Date().toISOString();
 
 /* The addon notes in the browser which panel is open, and what was half typed. A case starts the same each time and leaves nothing behind for the demo above it */
@@ -66,7 +67,7 @@ document.body.append(hand);
 let spot, held, over = [];
 /* What the hand points at looks the way the addon draws it for a mouse. Its own rules for that, copied for data-hand, and the ones for the field with the keyboard for data-keys */
 const likeMouse = document.body.appendChild(document.createElement('style'));
-const copyRules = () => { if (!likeMouse.textContent) likeMouse.textContent = [...q('.jc > style').sheet.cssRules].map(r => r.cssText).filter(t => /:hover|:focus/.test(t)).join('\n').replace(/:hover/g, '[data-hand]').replace(/:focus(-visible)?(?!-)/g, '[data-keys]'); };
+const copyRules = () => { if (!likeMouse.textContent && q('.jc > style')) likeMouse.textContent = [...q('.jc > style').sheet.cssRules].map(r => r.cssText).filter(t => /:hover|:focus/.test(t)).join('\n').replace(/:hover/g, '[data-hand]').replace(/:focus(-visible)?(?!-)/g, '[data-keys]'); };
 function point(p) {
   const under = []; for (let el = p && document.elementFromPoint(p.x, p.y); el && el !== host; el = el.parentElement) under.push(el);
   over.forEach(el => under.includes(el) || el.removeAttribute('data-hand')); under.forEach(el => el.setAttribute('data-hand', '')); over = under;
@@ -157,7 +158,9 @@ let other; const renew = frame => { if (other && frame.src.includes(other[0]) &&
 const recode = (story, as) => { other = [story, as]; all('iframe').forEach(renew); demo.changeCode(`screens-${story}`); };
 const ASKS = 'What happens if it’s sold out?';
 
-/* ---------- The nine cases ---------- */
+/* ---------- The cases ---------- */
+/* TEAM: whether people can buy the Team plan. Without it a link has no password, and the two cases that need the plan aren't on the page */
+const TEAM = false, SHARED = { paid: TEAM }, SARA = { by: 'Sara', client: true, link: true };
 /* first: what it says while the case stands ready. view: where it looks then. tell: the storyboard, and peak() is where it stands for somebody who wants nothing to move. last: what it says at the end */
 const peak = () => { if (quick) throw PEAK; };
 /* A part of the canvas: the middle of it, when it isn't a screen */
@@ -275,14 +278,63 @@ const CASES = {
       await say('Gemini CLI checks the work.'); agents({ claude: 'soldout', gemini: 'event' }); await pass(900); reply('Checked it. People can get there from Event.', 'Gemini CLI', true); await pass(900);
       await say('You decide: resolve the comment.'); await press(button(/^Resolve$/, '.jc-panel')); await pass(900);
     }
+  },
+  /* ---------- With a client ---------- */
+  send: {
+    screens: ROW, lines: PATH, view: ['event', 'search', 'tickets', 'explore'], shared: still ? { ...SHARED, links: [] } : SHARED,   // signing in takes a moment, and nobody would see it
+    first: 'Your client can’t open your Storybook. Send a link.', last: TEAM ? 'Send both, and your client is in. Now you: press Update.' : 'Your client opens it in any browser. Now you: press Update.',
+    async tell() {
+      await pass(700); await say('Press Share, and sign in once.'); await press(button(/^Share$/, '.jc-top')); if (!still) await press(button(/^Sign in$/, '.jc-hosted'));
+      await until(button(/^Create link$/, '.jc-hosted'), 9000);
+      if (TEAM) { await say('In Team you can put a password on it.'); await press(button(/^Suggest a password$/, '.jc-hosted')); await pass(500); }
+      await say('The screens are copied, without your code.'); await press(button(/^Create link$/, '.jc-hosted')); await until(button(TEAM ? /^Copy link and password$/ : /^Copy the client link$/, '.jc-hosted'), 15000); await pass(400);
+      await say(TEAM ? 'Copy the link and its password.' : 'Copy the link. It works for 30 days.'); await press(button(TEAM ? /^Copy link and password$/ : /^Copy the client link$/, '.jc-hosted')); peak(); await pass(900);
+    }
+  },
+  yes: {
+    link: true, view: ['event', 'search', 'tickets'], shared: { password: TEAM },
+    first: 'This is what your client sees. No install, no account.', last: 'You have a yes, with a name and a date. Now you: press Play.',
+    async tell() {
+      if (TEAM) { await pass(500); await say('They type the password you sent.'); await write(() => q('#password'), 'maple-otter-brass-47'); await press(() => q('.go')); }
+      await until(() => q('.jc-world')); copyRules(); await until(pictures, 6000); await see(CASES.yes.view, { ms: still ? 0 : 500 });
+      await say('They press Comment, then the spot they mean.'); await press(button(/^Comment$/, '.jc-tools')); await press(card('event'), { x: .5, y: .22 });
+      await write(() => q('.jc-write textarea'), 'This picture sells it. Keep it.'); await write(() => q('.jc-field input'), 'Sara'); await press(() => all('.jc-write button').find(b => b.type === 'submit')); await pass(900);
+      await say('Happy with it? They approve this version.'); await shut(); await review('approval'); await press(button(/^Approve/, '.jc-panel')); await pass(600); peak(); await pass(1600); if (small()) await shut();
+    }
+  },
+  answer: {
+    screens: ROW, lines: PATH, view: ['event', 'search', 'tickets', 'explore'], shared: { ...SHARED, links: [{ slug: SLUG, name: 'Buy a ticket', screens: 4, comments: 1, createdAt: new Date(Date.now() - 9e6).toISOString(), updatedAt: new Date(Date.now() - 9e6).toISOString() }] },
+    comments: () => [{ id: 'sara000000000001', screen: 'event', x: .5, y: .3, text: 'Can the picture be bigger?', ...SARA, at: new Date(Date.now() - 9e5).toISOString() }],
+    first: 'Sara commented on your link. In Team you see it here.', last: 'Sara finds your answer on the same link.',
+    async tell() {
+      const pin = () => press(() => q('.jc-pin')); await pass(700); await pin(); await pass(900);
+      await say('Your AI agent takes it and changes Event.'); answer({ taken: { by: 'Claude Code', at: now() } }); agents({ claude: 'event' }); await pass(1300); await shut(); recode(STORY.event, STORY.big); await pass(900);
+      reply('Done. The picture now fills the top.', 'Claude Code', true); if (small()) await pin(); peak(); await pass(900);
+      await say('Good? Resolve it.'); await press(button(/^Resolve$/, '.jc-panel')); await pass(500); await shut();
+      await say('Then update the link. Its address stays the same.'); await press(button(/^Share$/, '.jc-top')); await press(button(/^Update$/, '.jc-hosted')); await press(button(/^Update link$/, '.jc-hosted')); await until(button(/^Update$/, '.jc-hosted'), 15000); await pass(700);
+    }
+  },
+  history: {
+    link: true, view: ['event', 'search', 'tickets', 'explore'], get shared() { return { me: { name: 'You', team: true }, approvals: [{ name: 'Sara', team: false, version: 2, at: LINK.ago(42), mine: false }], versions: [
+      { n: 2, name: 'Buy a ticket', screens: 5, by: 'You', at: LINK.ago(95), kept: true, approvals: [{ name: 'Sara', team: false, at: LINK.ago(42) }] },
+      { n: 1, name: 'Buy a ticket', screens: 4, by: 'You', at: LINK.ago(2900), kept: true, approvals: [] }] }; },
+    first: 'In Team, every version of a link is kept.', last: 'Now you: go back, and press another version.',
+    async tell() {
+      await pass(700); await say('Press Versions to see who approved which.'); await press(button(/^Versions$/, '.jc-top')); await pass(1300);
+      await say('Press one to see what changed.'); await press(() => q('button.ver')); await until(() => q('.compare .pair')); await pass(900);
+      await say('Event has a bigger picture.'); const flip = n => press(() => all('.flip button')[n]); if (q('.flip')) { await flip(0); await pass(900); await flip(1); await pass(600); } peak(); await pass(900);
+      await say('And Sold out is new.'); const body = q('.compare-body'), to = () => { const p = all('.compare .pair').find(e => /^Sold out/.test(e.getAttribute('aria-label'))); return p ? Math.min(body.scrollHeight - body.clientHeight, body.scrollTop + p.getBoundingClientRect().top - body.getBoundingClientRect().top - 24) : body.scrollTop; }, a = body.scrollTop, b = to(); away();
+      await pass(still ? 0 : 900, p => { body.scrollTop = a + (b - a) * ease(p); }); await pass(1500);
+    }
   }
 };
 
 /* ---------- Starting, stopping, and who has the addon ---------- */
-let name = Object.hasOwn(CASES, location.hash.slice(1)) ? location.hash.slice(1) : 'play', fresh = false, wanted = false;
-const demo = JCAddon.mount(host, () => {
+const about = new URLSearchParams(location.search), here = n => Object.hasOwn(CASES, n) && !!CASES[n].link === !!LINK, asked = about.get('case') ?? location.hash.slice(1);
+let name = here(asked) ? asked : LINK ? 'yes' : 'play', fresh = false, wanted = false, used = false;
+const demo = LINK ?? JCAddon.mount(host, () => {
   const c = CASES[name]; localStorage.setItem('journey-canvas/start', '{"did":[],"shut":true}'); localStorage.setItem('journey-canvas/panel', c.panel ? 'on' : 'off');
-  return { path: PAGE, stories: stories(c.stories), journeys: { [SLUG]: { version: 1, name: 'Buy a ticket', size: 'phone', screens: Object.entries(c.screens).map(([id, at]) => screen(id, at)), links: (c.lines ?? []).map(line), comments: c.comments?.() ?? [], approvals: [] } } };
+  return { path: PAGE, shared: c.shared, stories: stories(c.stories), journeys: { [SLUG]: { version: 1, name: 'Buy a ticket', size: 'phone', screens: Object.entries(c.screens).map(([id, at]) => screen(id, at)), links: (c.lines ?? []).map(line), comments: c.comments?.() ?? [], approvals: [] } } };
 }, { sidebar: false });
 const j = () => demo.journey(SLUG), patch = p => j() && demo.patch(SLUG, p);
 /* Every picture that can be seen is there */
@@ -290,11 +342,13 @@ const pictures = () => all('.jc-live').every(l => l.dataset.state === 'far' || (
 
 /* Sets a case up from the start. What was there fades first, and the new one comes when its pictures are there */
 async function open(which, go) {
-  run++; letGo(); state = ''; fresh = quick = false; wanted = go; tom = other = undefined; const c = CASES[name = which]; post({ text: said = c.first });
+  if (LINK && used) return location.replace(`link.html?case=${which}${go ? '&go' : ''}`);   // the page behind a link starts once, so a new one comes instead
+  used = true; run++; letGo(); state = ''; fresh = quick = false; wanted = go; tom = other = undefined; const c = CASES[name = which]; post({ text: said = c.first });
   try {
     if (!host.classList.contains('turning')) { host.classList.add('turning'); await pass(150); }
-    away(); turn(); mine = true; all('.jc-write textarea').forEach(t => put(t, '')); demo.reset();
-    await until(() => q('.jc-world') && Object.keys(c.screens).every(card)); copyRules(); await see(c.view, { ms: 0, least: c.least }); await until(pictures, 3000).catch(e => { if (e === STOP) throw e; });
+    away(); turn(); mine = true; all('.jc-write textarea').forEach(t => put(t, '')); if (LINK) { localStorage.setItem('journey-canvas/start', '{"did":[],"shut":true}'); await LINK.mount(c); } else demo.reset();
+    await until(() => q('#password') || q('.jc-world') && (LINK ? j().screens.map(s => s.id) : Object.keys(c.screens)).every(card));
+    if (q('.jc-world')) { copyRules(); await see(c.view, { ms: 0, least: c.least }); await until(pictures, 3000).catch(e => { if (e === STOP) throw e; }); }
     due = clock + 900 + said.length * 30;
     /* Nothing moves by itself for somebody who wants it calm: the case stands at its most telling moment */
     if (still && !wanted) { quick = true; await c.tell().catch(e => { if (e !== PEAK) throw e; }); quick = false; away(); await pass(300); host.classList.remove('turning'); post({ text: said }); return set('done'); }
@@ -311,7 +365,7 @@ function play() { if (state === 'paused') set('playing'); else if (state === 'pl
 function pause() { if (state === 'playing') set('paused'); else wanted = false; }
 /* From here on the addon is the visitor's */
 let base = 1;
-function take() { if (!mine) return; run++; away(); turn(); mine = fresh = false; host.classList.remove('turning'); base = q('.jc-world') ? view().a : 1; post({ text: said = 'Your turn. This is the real addon.' }); set('yours'); }
+function take() { if (!mine) return; run++; away(); turn(); mine = fresh = false; host.classList.remove('turning'); base = q('.jc-world') ? view().a : 1; post({ text: said = `Your turn. This is the real ${LINK ? 'page behind a link' : 'addon'}.` }); set('yours'); }
 
 /* ---------- What the visitor does in here ---------- */
 /* Pressing and typing takes over. Moving the mouse doesn't, and a finger that scrolls the page doesn't either: that only counts when it was a tap */
@@ -339,7 +393,7 @@ new MutationObserver(() => host.toggleAttribute('data-close', near())).observe(h
 /* ---------- Messages with uses.js ---------- */
 addEventListener('message', e => {
   if (e.source !== parent || e.origin !== location.origin) return; const m = e.data ?? {};
-  if (m.jc === 'case' && Object.hasOwn(CASES, m.name)) open(m.name); else if (m.jc === 'play') play(); else if (m.jc === 'pause') pause();
+  if (m.jc === 'case' && here(m.name)) open(m.name); else if (m.jc === 'play') play(); else if (m.jc === 'pause') pause();
 });
-open(name, parent === window && !still); if (parent !== window) parent.postMessage({ jc: 'ready', name }, location.origin);
+open(name, about.has('go') || (parent === window && !still)); if (parent !== window) parent.postMessage({ jc: 'ready', name }, location.origin);
 }
