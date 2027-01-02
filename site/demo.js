@@ -26,7 +26,7 @@ if (parent !== window) {
 try { localStorage.getItem('journey-canvas/start') ?? localStorage.setItem('journey-canvas/start', '{"did":[],"shut":true}'); } catch { /* private window */ }
 /* It starts with the four screens, and with the first two lines between them */
 const screens = () => { const at = AT(); return FOUR.map(id => ({ id, x: at[id][0], y: at[id][1], story: STORY[id] })); }, links = () => ['hs', 'sn'].map(id => { const [from, to, label] = LINES[id]; return { id, from, to, label }; });
-const demo = JCAddon.mount(host, () => ({ path: PAGE, stories: STORIES, journeys: { [SLUG]: { version: 1, name: 'Buy a ticket', size: 'phone', screens: screens(), links: links(), comments: [], approvals: [] } } }));
+const demo = JCAddon.mount(host, () => ({ path: PAGE, shared: { paid: false }/* as in the free addon: a client link has no password */, stories: STORIES, journeys: { [SLUG]: { version: 1, name: 'Buy a ticket', size: 'phone', screens: screens(), links: links(), comments: [], approvals: [] } } }));
 const j = () => demo.journey(SLUG), patch = p => j() && demo.patch(SLUG, p);
 /* The screen on the canvas for one of the names above. People can add and remove screens themselves, so it goes by the story. */
 const card = k => j()?.screens.find(s => s.story === STORY[k] || (k === 'soldout' && s.id === 'soldout'));
