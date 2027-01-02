@@ -37,11 +37,15 @@ export interface Reply {
   by: string;
   /** True when an AI agent wrote it. */
   agent?: boolean;
+  /** True when somebody outside the team wrote it, on the client link. Nobody checked who they are. */
+  client?: boolean;
   at: string;
 }
 
 export interface Comment extends Reply {
   id: string;
+  /** True when it was written on the client link, by a client or by a teammate there. Which link isn't said, because its address opens it. */
+  link?: boolean;
   screen: string;
   /** Where the pin sits on the screen, from 0 to 1. */
   x: number;
@@ -159,14 +163,14 @@ const readLink = (v: any): Link => {
 };
 const readReply = (v: any): Reply => {
   if (!obj(v) || typeof v.text !== 'string') throw new Error('Every comment and reply needs a "text".');
-  return tidy({ text: v.text.slice(0, 4000), by: text(v.by, 120) || 'Someone', agent: v.agent === true || undefined, at: text(v.at, 40) || new Date(0).toISOString() });
+  return tidy({ text: v.text.slice(0, 4000), by: text(v.by, 120) || 'Someone', agent: v.agent === true || undefined, client: v.client === true || undefined, at: text(v.at, 40) || new Date(0).toISOString() });
 };
-const readComment = (v: any): Comment => {
+export const readComment = (v: any): Comment => {
   const base = readReply(v);
   if (typeof v.id !== 'string' || typeof v.screen !== 'string') throw new Error('Every comment needs an "id" and a "screen".');
   const mark = (m: any) => (obj(m) && typeof m.by === 'string' ? tidy({ by: m.by.slice(0, 120), at: text(m.at, 40) || base.at, agent: m.agent === true || undefined }) : undefined);
   const replies = Array.isArray(v.replies) ? v.replies.map(readReply) : [];
-  return tidy({ id: v.id, screen: v.screen, x: between(num(v.x, 0.5), 0, 1), y: between(num(v.y, 0.5), 0, 1), scroll: Math.round(between(num(v.scroll), 0, 1e6)) || undefined, ...base, done: mark(v.done), taken: mark(v.taken), replies: replies.length ? replies : undefined });
+  return tidy({ id: v.id, screen: v.screen, x: between(num(v.x, 0.5), 0, 1), y: between(num(v.y, 0.5), 0, 1), scroll: Math.round(between(num(v.scroll), 0, 1e6)) || undefined, ...base, link: v.link === true || undefined, done: mark(v.done), taken: mark(v.taken), replies: replies.length ? replies : undefined });
 };
 const readApproval = (v: any): Approval => {
   if (!obj(v) || typeof v.by !== 'string') throw new Error('Every approval needs a "by".');
@@ -296,7 +300,7 @@ export function stepOf(before: Journey, patch: Patch): Step {
 /** Two edits as one, for a screen that was moved a few times in a row. */
 export const joined = (a: Step, b: Step): Step => ({ was: { screens: { ...b.was.screens, ...a.was.screens } }, is: { screens: { ...a.is.screens, ...b.is.screens } } });
 
-const same = (a: any, b: any): boolean => a === b || (typeof a === 'object' && typeof b === 'object' && !!a && !!b && !differing(a, b).length);
+export const same = (a: any, b: any): boolean => a === b || (typeof a === 'object' && typeof b === 'object' && !!a && !!b && !differing(a, b).length);
 const differing = (a: any, b: any) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !same(a[k], b[k]));
 /** Fields that only make sense together: a place, and what a card shows. */
 const TOGETHER = [['x', 'y'], ['story', 'missing']];

@@ -81,12 +81,12 @@ export function watch(change: (u: Unsaved) => void, failed: (message: string) =>
 }
 
 /** Sends an edit, or keeps it for later. */
-export function save(slug: string, step: Step, patch: Patch) {
+export function save(slug: string, step: Step, patch: Patch, fit = false) {
   const ask = newId() + newId();
   set({ edits: [...now.edits, { ask, slug, step }] });
   if (!now.open) return;
   sent.add(ask);
-  addons.getChannel().emit(EVENT.PATCH, { ask, slug, patch });
+  addons.getChannel().emit(EVENT.PATCH, { ask, slug, patch, ...(fit && { was: step.was }) });
 }
 
 /** The journeys with these edits laid over them. */

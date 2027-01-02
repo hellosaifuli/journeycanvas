@@ -13,6 +13,9 @@ const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((done, fail
 });
 
 export const signedIn = () => inside;
+/** Nobody comments on a link that isn't there. */
+const none = async () => ({ version: 1, updatedAt: '', comments: [], removed: [], approvals: [] });
+export const sync = none, turn = none, watch = (_tell: () => void) => () => {};
 /** Nobody has to confirm the code here, and no tab opens. */
 export async function signIn({ onCode, signal }: { onCode: (a: Asking) => void; signal?: AbortSignal }): Promise<Account> {
   await wait(300, signal);

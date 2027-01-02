@@ -18,9 +18,13 @@ export function connect(url: string, key: string, fetcher: typeof fetch = fetch)
     throw new Error(`${what} answered ${response.status}${typeof said.code === 'string' ? ` ${said.code.slice(0, 40)}` : ''}`);
   }
 
-  async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  async function rpc<T>(name: string, args: Record<string, unknown> = {}, again = 2): Promise<T> {
     const response = await call(`/rest/v1/rpc/${name}`, 'POST', args);
-    if (!response.ok) return fail(name, response);
+    if (!response.ok) {
+      // Two calls waited for each other, and the database ended this one. Nothing of it happened, so it can simply go again.
+      const { code } = await response.clone().json().catch(() => ({})) as { code?: unknown };
+      return again > 0 && code === '40P01' ? rpc(name, args, again - 1) : fail(name, response);
+    }
     const text = await response.text();
     return (text ? JSON.parse(text) : null) as T;
   }
@@ -42,14 +46,39 @@ export function connect(url: string, key: string, fetcher: typeof fetch = fetch)
     }),
     startUpdate: (id, team, n) => rpc('start_update', { p_id: id, p_team: team, p_name: n.name, p_screens: n.screens, p_bytes: n.bytes, p_file: n.file }),
     findUpload: (id, team) => rpc('find_upload', { p_id: id, p_team: team }),
-    finishUpload: (id, team, file) => rpc('finish_upload', { p_id: id, p_team: team, p_file: file }),
+    finishUpload: (id, team, file, by) => rpc('finish_upload', { p_id: id, p_team: team, p_file: file, p_by: by }),
     dropUpload: (id, team, file) => rpc('drop_upload', { p_id: id, p_team: team, p_file: file }),
     setPassword: (id, team, hash, passKey) => rpc('set_password', { p_id: id, p_team: team, p_password_hash: hash, p_pass_key: passKey }),
     deleteShare: (id, team) => rpc('delete_share', { p_id: id, p_team: team }),
     openShare: (id) => rpc('open_share', { p_id: id }),
     addView: (id) => rpc('add_view', { p_id: id }),
+    listTeams: (user) => rpc('list_teams', { p_user: user }),
+    pickTeam: (user, team) => rpc('pick_team', { p_user: user, p_team: team }),
+    team: (team) => rpc('team_json', { p_team: team }),
+    nameTeam: (team, user, name) => rpc('name_team', { p_team: team, p_user: user, p_name: name }),
+    makeInvite: (team, user, hash) => rpc('make_invite', { p_team: team, p_user: user, p_hash: hash }),
+    dropInvite: (team, user, id) => rpc('drop_invite', { p_team: team, p_user: user, p_id: id }),
+    findInvite: (hash) => rpc('find_invite', { p_hash: hash }),
+    joinTeam: (hash, user, name) => rpc('join_team', { p_hash: hash, p_user: user, p_name: name }),
+    dropMember: (team, by, user) => rpc('drop_member', { p_team: team, p_by: by, p_user: user }),
+    addGuest: (share, hash, name) => rpc('add_guest', { p_share: share, p_hash: hash, p_name: name }),
+    addTeammate: (share, hash, team, user) => rpc('add_teammate', { p_share: share, p_hash: hash, p_team: team, p_user: user }),
+    findGuest: (share, hash) => rpc('find_guest', { p_share: share, p_hash: hash }),
+    feedback: (share, guest) => rpc('feedback', { p_share: share, p_guest: guest }),
+    addComment: (share, guest, c) => rpc('add_comment', { p_id: c.id, p_share: share, p_guest: guest, p_version: c.version, p_screen: c.screen, p_x: c.x, p_y: c.y, p_scroll: c.scroll, p_text: c.text }),
+    addReply: (share, comment, guest, text) => rpc('add_reply', { p_share: share, p_comment: comment, p_guest: guest, p_text: text }),
+    removeComment: (share, comment, guest) => rpc('remove_comment', { p_share: share, p_comment: comment, p_guest: guest }),
+    turnComment: (share, comment, by, done) => rpc('turn_comment', { p_share: share, p_comment: comment, p_by: by, p_done: done }),
+    syncComments: (share, team, known) => rpc('sync_comments', { p_share: share, p_team: team, p_comments: known }),
+    approveShare: (share, guest, version) => rpc('approve_share', { p_share: share, p_guest: guest, p_version: version }),
+    takeBack: (share, guest) => rpc('take_back', { p_share: share, p_guest: guest }),
+    listVersions: (share) => rpc('list_versions', { p_share: share }),
+    findVersion: (share, n) => rpc('find_version', { p_share: share, p_n: n }),
     cleanUp: () => rpc('clean_up'),
     takeTrash: (limit) => rpc('take_trash', { p_limit: limit }),
+    markPaid: (team, order, subscription, paidAt, until) => rpc('mark_paid', { p_team: team, p_order: order, p_subscription: subscription, p_paid_at: paidAt, p_until: until }),
+    saveSubscription: (team, id, s) => rpc('save_subscription', { p_team: team, p_id: id, p_renews: s.renews, p_late: s.late, p_ended_at: s.endedAt, p_changed_at: s.changedAt }),
+    refundOrder: (order, refundedAt) => rpc('refund_order', { p_order: order, p_refunded_at: refundedAt }),
     dropTrash: (files) => rpc('drop_trash', { p_files: files }),
   };
 

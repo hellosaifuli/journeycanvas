@@ -4,11 +4,11 @@ import type { FormEvent, KeyboardEvent } from 'react';
 import { LinkIcon } from './icons';
 import type { Journey, Prints, Stories } from '../journey';
 import { PAGE_URL } from '../protocol';
-import { isOpen } from '../share/api';
+import { linkOf } from '../share/api';
 import type { Account, SharedLink } from '../share/api';
 import { MIN_PASSWORD } from '../share/bundle';
 import * as client from '../share/client';
-import { Button, Popover, copyText, when } from './bits';
+import { Button, Popover, copyText, many, when } from './bits';
 import { LOCAL } from './where';
 
 export const linkTo = (address: string, slug: string, rest = '') => `${address}?path=${PAGE_URL}${slug}${rest}`;
@@ -45,15 +45,15 @@ export function Share({ slug, journey, prints, stories, rest, online = '', proje
       {wrong && <p className="jc-warn" role="alert">{wrong}</p>}
       <Button kind="solid" icon={<LinkIcon size={12} />} disabled={ask && !text.trim()} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</Button>
       <b className="jc-sr" role="status">{copied ? 'Copied' : ''}</b>
-      {ask && !isOpen() && <p className="jc-soon">Client link with a password <span>Coming soon</span></p>}
-      {ask && isOpen() && <Hosted slug={slug} journey={journey} prints={prints} stories={stories} project={project} onProject={onProject} onHold={(on) => { held.current = on; }} />}
+      {ask && <Hosted slug={slug} journey={journey} prints={prints} stories={stories} project={project} onProject={onProject} onHold={(on) => { held.current = on; }} />}
     </Popover>
   );
 }
 
-type Step = 'home' | 'update' | 'password' | 'remove';
+type Step = 'home' | 'update' | 'password' | 'remove' | 'new' | 'other';
+const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '');
 
-/** The link with a password, for somebody who can't open the team's Storybook. Asks the server nothing until this person has signed in. */
+/** The client link, for somebody who can't open the team's Storybook. Asks the server nothing until this person has signed in. */
 function Hosted({ slug, journey, prints, stories, project, onProject, onHold }: { slug: string; journey: Journey; prints: Prints; stories: Stories; project?: string; onProject: () => Promise<unknown>; onHold: (on: boolean) => void }) {
   /** undefined while it's being looked up, null when signed out. */
   const [account, setAccount] = useState<Account | null | undefined>(() => (client.signedIn() ? undefined : null));
@@ -62,9 +62,11 @@ function Hosted({ slug, journey, prints, stories, project, onProject, onHold }: 
   const [password, setPassword] = useState(''), [comments, setComments] = useState(false);
   /** The password that was just set. The server only keeps a hash, so this is the one moment to copy it. */
   const [fresh, setFresh] = useState(''), [wrong, setWrong] = useState(''), [said, setSaid] = useState('');
-  const box = useRef<HTMLElement>(null), job = useRef<AbortController>(undefined);
-  // Not by name, which can change. A team's other project can have a journey with the same slug.
-  const mine = links.find((l) => l.project === project && l.slug === slug), long = !!asking || !!progress;
+  const box = useRef<HTMLElement>(null), job = useRef<AbortController>(undefined), shut = useRef(new AbortController());
+  const mine = linkOf(links, project, slug), paid = !!account?.team.paid, off = mine?.online === false, long = !!asking || !!progress;
+
+  // Without the Team plan there is one link at a time, and another journey can have it.
+  const other = paid || (mine && !off) ? undefined : links.find((l) => l !== mine && l.online);
 
   const run = async (act: (signal: AbortSignal) => Promise<void>) => {
     if (job.current) return;
@@ -74,7 +76,9 @@ function Hosted({ slug, journey, prints, stories, project, onProject, onHold }: 
       if (mineJob.signal.aborted) return;
       const { error, message } = e as client.Refused;
       if (error === 'signed_out') { setAccount(null); setLinks([]); setStep('home'); setFresh(''); }
-      if (error === 'not_paid') setAccount((a) => a && { ...a, team: { ...a.team, paid: false } });
+      if (error === 'not_paid') { setAccount((a) => a && { ...a, team: { ...a.team, paid: false } }); if (step === 'password') setStep('home'); }
+      // Somebody of the team paid or made a link since this box opened.
+      if (/^(not_paid|one_free|bad_request)$/.test(error)) void look(shut.current.signal).then(() => { if (error === 'one_free') { setWrong(''); setSaid('Another journey has your one free link'); } }, () => {});
       if (error === 'gone') { setLinks((all) => all.filter((l) => l !== mine)); setStep('home'); setFresh(''); }
       setWrong(message);
     } finally { if (job.current === mineJob) { job.current = undefined; setBusy(false); setAsking(undefined); setProgress(undefined); } }
@@ -82,7 +86,7 @@ function Hosted({ slug, journey, prints, stories, project, onProject, onHold }: 
   const cancel = () => { job.current?.abort(); job.current = undefined; setBusy(false); setAsking(undefined); setProgress(undefined); };
   const look = async (signal: AbortSignal) => { const [who, all] = await Promise.all([client.me(signal), client.shares(signal)]); if (!signal.aborted) { setAccount(who); setLinks(all); } };
 
-  useEffect(() => { if (client.signedIn()) void run(look); return () => { job.current?.abort(); job.current = undefined; }; }, []);
+  useEffect(() => { shut.current = new AbortController(); if (client.signedIn()) void run(look); return () => { shut.current.abort(); job.current?.abort(); job.current = undefined; }; }, []);
   useEffect(() => {
     onHold(long);
     if (!long) return;
@@ -102,28 +106,36 @@ function Hosted({ slug, journey, prints, stories, project, onProject, onHold }: 
     if (signal.aborted) return;
     setLinks(all); setAccount(who); setSaid('Signed in');
   });
-  const publish = (to: { password: string } | SharedLink) => run(async (signal) => {
+  const publish = (to: { password?: string } | SharedLink) => run(async (signal) => {
     setProgress({ done: 0 }); setSaid('Copying the screens');
     const link = await client.publish({ project: async () => project ?? (await Promise.race([onProject(), late()]) as { project: string }).project, slug, journey, prints, stories, comments, signal, onProgress: (p) => { if (!signal.aborted) setProgress(p); } }, to);
     if (signal.aborted) return;
-    setLinks((all) => [link, ...all.filter((l) => l.id !== link.id)]);
-    if ('password' in to) setFresh(to.password);
-    setPassword(''); setComments(false); setStep('home'); setSaid('password' in to ? 'The link is ready' : 'The link is up to date');
+    // One that ran out makes room for the new one. One with a password comes back when the team pays again.
+    const old = !('id' in to) && off && !mine?.password ? mine : undefined;
+    if (old) void client.remove(old.id).catch(() => {});
+    setLinks((all) => [link, ...all.filter((l) => l.id !== link.id && l !== old)]);
+    if (!('id' in to) && to.password) setFresh(to.password);
+    setPassword(''); setComments(false); setStep('home'); setSaid('id' in to ? 'The link is up to date' : 'The link is ready');
   });
   const send = (e: FormEvent) => {
     e.preventDefault();
     if (step === 'update' && mine) return void publish(mine);
+    if (!paid) return void publish({});
     if (password.length < MIN_PASSWORD) { setWrong(`Use at least ${MIN_PASSWORD} characters.`); box.current?.querySelector<HTMLElement>('input')?.focus(); return; }
-    if (!mine) return void publish({ password });
-    void run(async (signal) => { await client.setPassword(mine.id, password, signal); setFresh(password); setPassword(''); setStep('home'); setSaid('The new password works now'); });
+    if (!mine || step === 'new') return void publish({ password });
+    void run(async (signal) => { await client.setPassword(mine.id, password, signal); setLinks((all) => all.map((l) => (l === mine ? { ...l, password: true } : l))); setFresh(password); setPassword(''); setStep('home'); setSaid('The new password works now'); });
   };
-  const remove = () => run(async (signal) => { await client.remove(mine!.id, signal); setLinks((all) => all.filter((l) => l !== mine)); setFresh(''); setStep('home'); setSaid('The link is removed'); });
+  const remove = (link: SharedLink) => run(async (signal) => { await client.remove(link.id, signal); setLinks((all) => all.filter((l) => l !== link)); setFresh(''); setStep('home'); setSaid('The link is removed'); });
   const signOut = () => { cancel(); void client.signOut(); setAccount(null); setLinks([]); setFresh(''); setPassword(''); setStep('home'); setWrong(''); setSaid('Signed out'); };
   const goTo = (to: Step) => { setStep(to); setPassword(''); setComments(false); setWrong(''); setSaid(''); };
 
-  const paid = !!account?.team.paid, back = <Button key="back" onClick={() => goTo('home')}>Cancel</Button>;
-  const form = account && !progress && (mine ? step === 'update' || step === 'password' : paid), problem = wrong && <p className="jc-warn" role="alert">{wrong}</p>;
-  const tick = !!journey.comments.length && <label className="jc-tick"><input type="checkbox" checked={comments} onChange={(e) => setComments(e.target.checked)} />Include comments</label>;
+  const yes = mine?.approvals?.filter((a) => a.version === mine.version) ?? [];
+  const news = mine && [mine.comments && many(mine.comments, 'open comment'), yes.length && (yes.length === 1 ? `approved by ${yes[0].name}` : many(yes.length, 'approval'))].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
+  const note = !account || progress ? '' : paid ? mine && `Updated ${when(mine.updatedAt)}` : mine && !off ? mine.until && `Online until ${day(mine.until)}` : off && step !== 'new' ? (mine!.password ? 'Team plan ended' : `Offline since ${day(mine!.until)}`) : !other && 'Online for 30 days';
+  const back = <Button key="back" onClick={() => goTo('home')}>Cancel</Button>;
+  const form = account && !progress && (mine ? step === 'update' || (step === 'password' && paid) || (step === 'new' && !other) : !other), problem = wrong && <p className="jc-warn" role="alert">{wrong}</p>;
+  // What was said on a link is there already.
+  const tick = journey.comments.some((c) => !c.link) && <label className="jc-tick"><input type="checkbox" checked={comments} onChange={(e) => setComments(e.target.checked)} />Include comments</label>;
   const field = (
     <div className="jc-fill">
       {/* Shown as text: it's made to be passed on. No spell check, because some browsers send the text away for that. */}
@@ -133,12 +145,11 @@ function Hosted({ slug, journey, prints, stories, project, onProject, onHold }: 
   );
 
   return (
-    <section ref={box} className="jc-hosted" aria-label="Link with a password" aria-busy={busy || undefined}>
+    <section ref={box} className="jc-hosted" aria-label="Client link" aria-busy={busy || undefined}>
       <div className="jc-pair">
-        <b>Link with a password</b>
+        <b>Client link</b>
         {account === null && !asking && <Button key="in" data-next kind="line" onClick={() => void signIn()}>Sign in</Button>}
-        {account && !paid && <small>{account.team.until ? 'Team plan ended' : 'In the Team plan'}</small>}
-        {account && paid && mine && !progress && <small>Updated {when(mine.updatedAt)}</small>}
+        {note && <small>{note}</small>}
       </div>
 
       {asking && (
@@ -166,26 +177,31 @@ function Hosted({ slug, journey, prints, stories, project, onProject, onHold }: 
 
       {account && !progress && mine && (
         <>
-          <div className="jc-fill"><a href={mine.url} target="_blank" rel="noopener noreferrer">{mine.url.replace(/^https?:\/\//, '')}</a><CopyIt key={`${mine.id} ${fresh}`} data-next={step === 'home' || undefined} text={mine.url} label="Copy" name="Copy the link with a password" onSay={setSaid} /></div>
+          {!off && <div className="jc-fill"><a href={mine.url} target="_blank" rel="noopener noreferrer">{mine.url.replace(/^https?:\/\//, '')}</a><CopyIt key={`${mine.id} ${fresh}`} data-next={step === 'home' || undefined} text={mine.url} label="Copy" name="Copy the client link" onSay={setSaid} /></div>}
           {fresh && step === 'home' && <div className="jc-fill"><output aria-label="Password">{fresh}</output><CopyIt text={`${mine.url}\nPassword: ${fresh}`} label="Copy both" name="Copy link and password" onSay={setSaid} /></div>}
+          {news && step === 'home' && !fresh && <small className="jc-when">{news}</small>}
           {step === 'home' && (
             <div className="jc-acts">
-              {paid && <Button onClick={() => goTo('update')}>Update</Button>}
-              <Button onClick={() => goTo('password')}>New password</Button>
+              {off ? <Button data-next onClick={() => goTo('new')}>New link</Button> : <Button onClick={() => goTo('update')}>Update</Button>}
+              {paid && <Button onClick={() => goTo('password')}>{mine.password === false ? 'Add a password' : 'New password'}</Button>}
               <Button onClick={() => goTo('remove')}>Remove</Button>
             </div>
           )}
-          {step === 'remove' && <div className="jc-pair"><span>Remove this link?</span><span className="jc-pair">{back}<Button data-next kind="line" className="jc-btn-danger" aria-disabled={busy || undefined} onClick={() => void remove()}>Remove</Button></span></div>}
+          {step === 'remove' && <div className="jc-pair"><span>Remove this link?</span><span className="jc-pair">{back}<Button data-next kind="line" className="jc-btn-danger" aria-disabled={busy || undefined} onClick={() => void remove(mine)}>Remove</Button></span></div>}
         </>
       )}
 
+      {account && !progress && other && (!mine || step === 'new' || step === 'other') && (step === 'other'
+        ? <div className="jc-pair"><span>Remove that link?</span><span className="jc-pair">{back}<Button data-next kind="line" className="jc-btn-danger" aria-disabled={busy || undefined} onClick={() => void remove(other)}>Remove</Button></span></div>
+        : <><p className="jc-hint">“{other.name}”{other.project !== project && ' in another project'} has your one free link.</p><div className="jc-acts"><Button data-next onClick={() => goTo('other')}>Remove that link</Button>{mine && back}</div></>)}
+
       {form && (
         <form key={step} className="jc-form" onSubmit={send}>
-          {step !== 'update' && field}
+          {step !== 'update' && paid && field}
           {step !== 'password' && tick}
           {problem}
           <div className="jc-pair">
-            <Button data-next={step === 'update' || undefined} type="submit" kind="line" className="jc-wide" aria-disabled={busy || undefined}>{!mine ? 'Create link' : step === 'update' ? 'Update link' : 'Save password'}</Button>
+            <Button data-next={step === 'update' || !paid || undefined} type="submit" kind="line" className="jc-wide" aria-disabled={busy || undefined}>{!mine || step === 'new' ? 'Create link' : step === 'update' ? 'Update link' : 'Save password'}</Button>
             {mine && back}
           </div>
         </form>

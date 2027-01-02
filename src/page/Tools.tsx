@@ -15,11 +15,11 @@ export const Do = ({ children, keys, icon, danger, first, ...rest }: { children:
 );
 
 interface ToolsProps {
-  tool: Tool; onTool: (t: Tool) => void; readOnly: boolean; empty: boolean; adding: boolean; onAdd: () => void;
+  tool: Tool; onTool: (t: Tool) => void; readOnly: boolean; mayComment: boolean; empty: boolean; adding: boolean; onAdd: () => void;
   zoom: number; act: (what: 'in' | 'out' | 'fit' | 'chosen' | 'real') => void; chosen: boolean; panels: boolean; onPanels: () => void;
 }
 
-export function Tools({ tool, onTool, readOnly, empty, adding, onAdd, zoom, act, chosen, panels, onPanels }: ToolsProps) {
+export function Tools({ tool, onTool, readOnly, mayComment, empty, adding, onAdd, zoom, act, chosen, panels, onPanels }: ToolsProps) {
   const [open, setOpen] = useState(false), at = useRef<HTMLButtonElement>(null);
   const pick = (t: Tool, label: string, key: string, icon: ReactNode) => <Button className="jc-tool" icon={icon} aria-label={label} data-tip={label} data-key={key} aria-keyshortcuts={key} on={tool === t && !adding} disabled={empty && (t === 'connect' || t === 'comment')} onClick={() => onTool(tool === t ? 'move' : t)} />;
   const go = (what: Parameters<typeof act>[0]) => () => { setOpen(false); act(what); };
@@ -28,13 +28,9 @@ export function Tools({ tool, onTool, readOnly, empty, adding, onAdd, zoom, act,
       <div className="jc-tools" role="toolbar" aria-label="Canvas tools">
         {pick('move', 'Move', 'V', <PointerDefaultIcon size={14} />)}
         {pick('hand', 'Hand', 'H', <PointerHandIcon size={14} />)}
-        {!readOnly && (
-          <>
-            {pick('connect', 'Connect', 'X', <ConnectIcon />)}
-            {pick('comment', 'Comment', 'C', <CommentIcon size={14} />)}
-            <Button className="jc-tool jc-tool-add" icon={<AddIcon size={14} />} aria-label="Add screens" data-tip="Add screens" data-key="F" aria-keyshortcuts="F" title={undefined} on={adding} onClick={onAdd}>Add screens</Button>
-          </>
-        )}
+        {!readOnly && pick('connect', 'Connect', 'X', <ConnectIcon />)}
+        {mayComment && pick('comment', 'Comment', 'C', <CommentIcon size={14} />)}
+        {!readOnly && <Button className="jc-tool jc-tool-add" icon={<AddIcon size={14} />} aria-label="Add screens" data-tip="Add screens" data-key="F" aria-keyshortcuts="F" title={undefined} on={adding} onClick={onAdd}>Add screens</Button>}
         <button ref={at} type="button" className="jc-zoom" aria-haspopup="dialog" aria-expanded={open} aria-label={`Zoom, ${Math.round(zoom * 100)}%`} onClick={() => setOpen(!open)}><output>{Math.round(zoom * 100)}%</output><ChevronSmallDownIcon size={8} /></button>
       </div>
       {open && (
@@ -53,13 +49,13 @@ export function Tools({ tool, onTool, readOnly, empty, adding, onAdd, zoom, act,
 
 /* ---------- Help ---------- */
 
-const KEYS: [string, [keys: string, what: string, edits?: boolean][]][] = [
-  ['Tools', [['V', 'Move'], ['H', 'Hand'], ['X', 'Connect', true], ['C', 'Comment', true], ['F', 'Add screens', true], ['P', 'Play'], ['J', 'Open and close Journeys']]],
+const KEYS: [string, [keys: string, what: string, /** Only for somebody who may do that. */ needs?: true | 'comments'][]][] = [
+  ['Tools', [['V', 'Move'], ['H', 'Hand'], ['X', 'Connect', true], ['C', 'Comment', 'comments'], ['F', 'Add screens', true], ['P', 'Play'], ['J', 'Open and close Journeys']]],
   ['Move around', [['scroll', 'Move the canvas'], ['mod scroll', 'Zoom'], ['+ / -', 'Zoom in and out'], ['space drag', 'Move from anywhere'], ['shift 1', 'Show every screen'], ['shift 2', 'Zoom to what is chosen'], ['shift 0', 'Real size'], ['N', 'Next screen'], ['mod \\', 'Hide the panels']]],
   ['Edit', [['alt drag', 'Copy a screen', true], ['mod D', 'Duplicate', true], ['mod C', 'Copy', true], ['mod V', 'Paste', true], ['mod A', 'Choose every screen'], ['arrows', 'Move a little', true], ['delete', 'Remove', true], ['mod Z', 'Undo', true], ['mod shift Z', 'Redo', true]]],
 ];
 
-export function Help({ readOnly, start, onStart, keys, onKeys }: { readOnly: boolean; start: boolean; onStart: () => void; keys: boolean; onKeys: (open: boolean) => void }) {
+export function Help({ readOnly, mayComment, start, onStart, keys, onKeys }: { readOnly: boolean; mayComment: boolean; start: boolean; onStart: () => void; keys: boolean; onKeys: (open: boolean) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -76,7 +72,7 @@ export function Help({ readOnly, start, onStart, keys, onKeys }: { readOnly: boo
           {KEYS.map(([group, list]) => (
             <section key={group}>
               <h3>{group}</h3>
-              <dl>{list.filter(([, , edits]) => !(edits && readOnly)).map(([k, what]) => <div key={k}><dt>{what}</dt><dd><kbd>{keyText(k)}</kbd></dd></div>)}</dl>
+              <dl>{list.filter(([, , needs]) => (needs === 'comments' ? mayComment : !(needs && readOnly))).map(([k, what]) => <div key={k}><dt>{what}</dt><dd><kbd>{keyText(k)}</kbd></dd></div>)}</dl>
             </section>
           ))}
         </Popover>
